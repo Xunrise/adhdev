@@ -42,6 +42,7 @@ struct ComboMeterView: View {
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(Capsule().fill(Color.black.opacity(0.6)).overlay(Capsule().stroke(tint.opacity(0.4))))
             .animation(.spring(response: 0.4, dampingFraction: 0.7), value: r.meter)
+            .fixedSize()
         }
     }
 }
@@ -60,10 +61,12 @@ struct RoundControls: View {
                 JuicyButton(color: .pink, lift: 1.06, radius: 14, action: { nav.go(r.fight.map(Screen.battle) ?? .prep) }) {
                     label("⚔ ROUND ON", .pink)
                 }
+                .fixedSize()
             } else {
                 JuicyButton(color: .purple, lift: 1.06, radius: 14, action: { nav.go(.prep) }) {
                     label("⚔ PREP ROUND", .purple, on: nav.screen == .prep)
                 }
+                .fixedSize()
             }
         }
     }

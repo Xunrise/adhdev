@@ -15,12 +15,12 @@ struct PrepScreen: View {
                 VStack(alignment: .leading, spacing: 14) {
                     header
                     BreakBanner()
+                    RoundPanel()
                     Panel("PICK BOSSES") { BossPicker(project: project) }
                 }
                 .frame(width: 440)
                 VStack(alignment: .leading, spacing: 14) {
                     LineupPanel(project: $project)
-                    RoundPanel()
                     QuestGiverPanel(project: project)
                 }
             }

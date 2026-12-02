@@ -67,6 +67,8 @@ struct RoundSummaryTests {
         #expect(l[2].text(progress: 0) == "×1.00" && l[2].text(progress: 1) == "×1.60")
         #expect(l[4].text(progress: 1) == "+12")
         #expect(l[0].text(progress: 7) == "50", "progress is clamped")
+        let zero = SummaryLine(id: "z", label: "z", detail: "", value: -0.0, format: .number)
+        #expect(zero.text(progress: 1) == "0", "no negative zero")
     }
 
     @Test func linesStartOneAfterAnother() {

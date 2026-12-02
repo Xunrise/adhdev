@@ -123,9 +123,13 @@ final class RoundStore {
     /// Bosses to pre-fill after a round: the undefeated ones.
     private func prefill(_ r: RoundRecord) {
         for b in r.carry {
-            let title = board.entries["cockpit:\(b.key)"]?.item.title ?? b.key
-            if !has(key: b.key) { lineup.append(Slot(key: b.key, title: title, agent: !b.solo, objectives: b.objectives)) }
+            if !has(key: b.key) { lineup.append(Slot(key: b.key, title: title(of: b.key) ?? b.key, agent: !b.solo, objectives: b.objectives)) }
         }
+    }
+
+    /// The board's title of a ticket (own or mirrored), when it is on the board.
+    private func title(of key: String) -> String? {
+        (board.entries["cockpit:\(key)"] ?? board.entries.values.first { $0.item.ticket == key })?.item.title
     }
 
     // MARK: prep: time and XP
@@ -194,7 +198,7 @@ final class RoundStore {
         guard let r = await board.call("quest.accept", QuestAccept(offer: q, project: project.isEmpty ? nil : project), as: QuestAccepted.self) else { return }
         prepPending = r.prep.pending
         accepted.insert(id)
-        add(r.key, title: q.title, objectives: true)
+        add(r.key, title: title(of: r.key) ?? q.title, objectives: true)
         Sound.relief(); Haptics.thud()
         await board.refresh()
     }

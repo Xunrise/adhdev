@@ -46,7 +46,8 @@ public struct SummaryLine: Equatable, Identifiable, Sendable {
     public var from: Double { format == .times ? 1 : 0 }
 
     public func text(progress p: Double) -> String {
-        let v = from + (value - from) * min(1, max(0, p))
+        var v = from + (value - from) * min(1, max(0, p))
+        if v == 0 { v = 0 }  // no "-0"
         switch format {
         case .number: return String(format: "%.0f", v)
         case .times: return String(format: "×%.2f", v)

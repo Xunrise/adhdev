@@ -105,8 +105,16 @@ struct TopBar: View {
     @Environment(BoardStore.self) private var store
 
     var body: some View {
+        // The stats go first when the bar runs out of room (fight cards, round controls and the pomodoro stay).
+        ViewThatFits(in: .horizontal) {
+            bar(stats: true)
+            bar(stats: false)
+        }
+    }
+
+    private func bar(stats: Bool) -> some View {
         let s = store.board?.stats
-        HStack(spacing: 24) {
+        return HStack(spacing: 24) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("LV \(s?.level ?? 1)").font(.system(size: 26, weight: .black, design: .monospaced)).fixedSize()
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: s?.level)
@@ -123,9 +131,11 @@ struct TopBar: View {
                     Text("\(s?.xpInto ?? 0) / \(s?.xpNext ?? 100) XP").font(.system(size: 10, design: .monospaced)).opacity(0.6)
                 }
             }
-            stat("🔥", Formatting.days(s?.streak ?? 0))
-            stat("⚡", "\(s?.doneToday ?? 0) today")
-            stat("◉", "\(s?.focusToday ?? 0) focus")
+            if stats {
+                stat("🔥", Formatting.days(s?.streak ?? 0))
+                stat("⚡", "\(s?.doneToday ?? 0) today")
+                stat("◉", "\(s?.focusToday ?? 0) focus")
+            }
             if let e = store.error { Text(e).font(.caption).foregroundColor(Neon.red).lineLimit(1) }
             Spacer()
             FightCards()
