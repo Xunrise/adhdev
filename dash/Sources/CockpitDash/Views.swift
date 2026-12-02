@@ -52,6 +52,7 @@ struct Dash: View {
         case .now: ListScreen(sections: store.nowSections, showWhere: true)
         case .client(let name): ListScreen(sections: store.clientSections[name] ?? [], showWhere: false)
         case .task(let ref): TaskScreen(ref: ref)
+        case .settings: SettingsScreen()
         case .battle: EmptyView()  // shown by `body`
         }
     }
@@ -71,6 +72,7 @@ struct Sidebar: View {
                 entry(.client(a.name), a.name, Neon.color(a), open: a.counts.open, late: a.counts.overdue)
             }
             Spacer()
+            entry(.settings, "SETTINGS", .white, symbol: "gearshape.fill")
             NavButton(label: "+ NEW TASK") { nav.composing = true }.frame(maxWidth: .infinity)
         }
         .padding(10)
@@ -166,7 +168,7 @@ struct LevelUpBanner: View {
         }
         .allowsHitTesting(false)
         .task(id: store.levelUps) {
-            guard store.levelUps > 0 else { return }
+            guard store.levelUps > 0, Prefs.bool(Prefs.Key.levelBanner) else { return }
             withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) { shown = true }
             try? await Task.sleep(for: .seconds(Tuning.Feedback.levelUpBanner))
             withAnimation(.easeOut(duration: 0.3)) { shown = false }

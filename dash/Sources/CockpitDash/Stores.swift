@@ -30,9 +30,9 @@ final class BoardStore {
     private(set) var breakOffer: Int?
     private var dismissedBreak: Int?
     /// The length the next block starts with (presets and +/-5 before starting).
-    var focusLength = Tuning.Focus.initial
+    var focusLength = FocusTimer.clamp(Prefs.int(Prefs.Key.focusLength))
     private var accountColors: [String: Color] = [:]
-    /// The latest completion, offered for undo for `Tuning.Feedback.undoToast` seconds.
+    /// The latest completion, offered for undo for the undo-toast setting's seconds.
     var undoOffer: UndoOffer?
     /// The round's tier step (1...4) that pitches the completion chord; 1 outside a round.
     private(set) var combo = 1

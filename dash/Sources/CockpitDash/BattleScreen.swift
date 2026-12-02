@@ -93,9 +93,10 @@ struct BattleScreen: View {
 
 private struct Starfield: View {
     @Environment(\.scenePhase) private var phase
+    @AppStorage(Prefs.Key.starfield) private var animated = true
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / B.starfieldFPS, paused: phase != .active)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / B.starfieldFPS, paused: !animated || phase != .active)) { tl in
             Canvas { ctx, size in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 for i in 0..<90 {
@@ -154,6 +155,7 @@ private struct BattleDialogue: View {
     let key: String
     let battle: Battle
     @State private var typing = false
+    @AppStorage(Prefs.Key.typeRate) private var rate = B.revealRate
 
     var body: some View {
         if let card = fights.boss(key)?.boss.session {
@@ -166,16 +168,16 @@ private struct BattleDialogue: View {
                     let since = attack.map { tl.date.timeIntervalSince($0) - B.orbFlight } ?? .infinity
                     let streaming = face.state == .working
                     let reveal = !streaming && typing
-                    // Hidden while the orb flies, then typed at `revealRate`; live text while streaming.
+                    // Hidden while the orb flies, then typed at the typewriter rate; live text while streaming.
                     if !reveal || since > 0 {
-                        let shown = reveal ? Dialogue.visibleCount(total: full.count, elapsed: since) : full.count
+                        let shown = reveal ? Dialogue.visibleCount(total: full.count, elapsed: since, rate: rate) : full.count
                         box(face, full: String(full.prefix(shown)), streaming: streaming, glow: col.opacity(reveal && since < 0.4 ? 1 : 0.3), pop: reveal && since < 0.15 ? 1 + (0.15 - since) * 1.2 : 1)
                     }
                 }
                 .task(id: attack) {
                     guard attack != nil, face.state != .working else { typing = false; return }
                     typing = true
-                    try? await Task.sleep(for: .seconds(B.orbFlight + Dialogue.revealDuration(total: full.count) + 0.2))
+                    try? await Task.sleep(for: .seconds(B.orbFlight + Dialogue.revealDuration(total: full.count, rate: rate) + 0.2))
                     typing = false
                 }
             }

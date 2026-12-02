@@ -14,6 +14,7 @@ enum Screen: Hashable {
     case task(String)
     /// A fight, by id.
     case battle(Int)
+    case settings
 }
 
 /// Current screen plus back/forward history. Every screen change, from a click or a swipe, hands off with the
@@ -86,7 +87,7 @@ enum Swipe {
             case .changed:
                 if abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) * Tuning.Feedback.swipeDominance { acc += e.scrollingDeltaX }
             case .ended:
-                if abs(acc) > Tuning.Feedback.swipeDistance {
+                if abs(acc) > Tuning.Feedback.swipeDistance, Prefs.bool(Prefs.Key.swipe) {
                     let dir = acc > 0 ? 1 : -1
                     MainActor.assumeIsolated { handler(dir); Haptics.align() }
                 }

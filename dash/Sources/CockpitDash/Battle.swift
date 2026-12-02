@@ -46,7 +46,7 @@ final class Battle {
             case .attack:
                 attacks[key] = Date()
                 Sound.attack()
-                if isTarget { Sound.blips(spoken, rate: B.revealRate, after: B.orbFlight) }
+                if isTarget { Sound.blips(spoken, rate: Prefs.double(Prefs.Key.typeRate), after: B.orbFlight) }
                 shake(10, after: B.orbFlight)
             case .warn(let text):
                 toast(key, text, isError: false)
@@ -79,7 +79,7 @@ final class Battle {
     func shake(_ power: Double, after delay: Double = 0) {
         Task {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            shakePower = power
+            shakePower = power * Prefs.double(Prefs.Key.shake)
             shakes += 1
         }
     }
@@ -87,6 +87,7 @@ final class Battle {
     // MARK: scene
 
     func burst(_ p: CGPoint, _ color: Color, _ n: Int, speed: CGFloat = 220) {
+        guard Prefs.bool(Prefs.Key.sparks) else { return }
         let now = Date()
         for i in 0..<n {
             let a = Double(i) / Double(n) * 2 * .pi + Double.random(in: 0...0.5)

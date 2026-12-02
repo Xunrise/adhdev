@@ -49,11 +49,12 @@ enum CrabArt {
 /// all while the window is inactive or the session has nothing to animate (ended, solo).
 struct MiniCrab: View {
     @Environment(\.scenePhase) private var phase
+    @AppStorage(Prefs.Key.crabs) private var animated = true
     let state: SessionState
 
     var body: some View {
         let look = BossLook.of(state)
-        TimelineView(.animation(minimumInterval: 1 / Tuning.Battle.miniCrabFPS, paused: look.still || phase != .active)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / Tuning.Battle.miniCrabFPS, paused: look.still || !animated || phase != .active)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 var c = CGPoint(x: size.width / 2, y: size.height / 2 + 1)

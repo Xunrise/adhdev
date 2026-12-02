@@ -194,6 +194,7 @@ private struct LineupPanel: View {
 private struct RoundPanel: View {
     @Environment(BoardStore.self) private var store
     @Environment(RoundStore.self) private var rounds
+    @AppStorage(Prefs.Key.presets) private var presets = Prefs.defaultPresets
 
     var body: some View {
         let minutes = store.focusLength
@@ -201,7 +202,7 @@ private struct RoundPanel: View {
         let claude = rounds.lineup.filter(\.agent).count, solo = rounds.lineup.count - claude
         Panel("ROUND") {
             HStack(spacing: 6) {
-                ForEach(Tuning.Focus.presets, id: \.self) { m in Chip(label: "\(m) MIN", on: minutes == m, color: .green) { store.focusLength = m } }
+                ForEach(Prefs.presets(presets), id: \.self) { m in Chip(label: "\(m) MIN", on: minutes == m, color: .green) { store.focusLength = m } }
                 Chip(label: "−5", on: false, color: .green) { store.focusLength = FocusTimer.clamp(minutes - Tuning.Focus.step) }
                 Chip(label: "+5", on: false, color: .green) { store.focusLength = FocusTimer.clamp(minutes + Tuning.Focus.step) }
                 Text("\(minutes) min").font(.system(size: 11, weight: .heavy, design: .monospaced)).opacity(0.6).padding(.leading, 6)

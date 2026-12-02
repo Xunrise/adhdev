@@ -154,7 +154,7 @@ private struct RoundSummaryCard: View {
             while !Task.isCancelled, t < end {
                 t = min(end, Date().timeIntervalSince(start))
                 let step = Int(t * 10)
-                if step != lastTick, step % 3 == 0 { Sound.tick(min(1, t / end)); lastTick = step }
+                if step != lastTick, step % 3 == 0 { Sound.tick(.roundTick, min(1, t / end)); lastTick = step }
                 try? await Task.sleep(for: .milliseconds(33))
             }
             t = end

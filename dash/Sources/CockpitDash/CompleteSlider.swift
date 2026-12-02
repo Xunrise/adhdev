@@ -69,7 +69,7 @@ struct CompleteSlider: View {
                 withAnimation(.interactiveSpring(response: T.knobResponse, dampingFraction: T.knobDamping)) { x = physics.target(raw: raw) }
                 let d = physics.detent(raw: raw)
                 if d != detent {
-                    if d > detent { Sound.tick(Double(d) / Double(T.detents)); Haptics.align() }
+                    if d > detent { Sound.tick(.detent, Double(d) / Double(T.detents)); Haptics.align() }
                     detent = d
                 }
                 Sound.drag(physics.progress(raw: raw))
