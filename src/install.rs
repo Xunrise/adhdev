@@ -248,6 +248,36 @@ fn settings_step(dry: bool, edit: impl Fn(&str) -> Result<(String, Vec<String>)>
     Ok(())
 }
 
+/// The agent binary that hosts the dashboard's Claude sessions, as the user's login shell finds it: launchd's PATH is
+/// not the user's, so the daemon gets the absolute path. The shell may print noise; the last absolute path wins.
+pub fn resolve_acp_bin(shell: &str) -> Option<String> {
+    let out = std::process::Command::new(shell)
+        .args(["-lc", "command -v claude-agent-acp"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.lines().rev().map(str::trim).find(|l| l.starts_with('/') && Path::new(l).is_file()).map(String::from)
+}
+
+/// Finds `claude-agent-acp` through the login shell and stores its path in the `acp_bin` setting.
+fn acp_step(dry: bool) {
+    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/zsh".into());
+    let Some(bin) = resolve_acp_bin(&shell) else {
+        say(dry, format!("claude-agent-acp: not found by `{shell} -lc`; `npm i -g @agentclientprotocol/claude-agent-acp`, then run install again"));
+        return;
+    };
+    if dry {
+        say(dry, format!("claude-agent-acp: {bin} (would be stored as acp_bin)"));
+        return;
+    }
+    match crate::db::open(&paths::db_path()).and_then(|c| crate::settings::set(&c, "acp_bin", &json!(bin))) {
+        Ok(_) => say(dry, format!("claude-agent-acp: {bin} (stored as acp_bin)")),
+        Err(e) => say(dry, format!("claude-agent-acp: {bin}, but acp_bin could not be stored: {e:#}")),
+    }
+}
+
 pub fn install(dry: bool) -> Result<()> {
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
     let mut failed = None;
@@ -276,6 +306,7 @@ pub fn install(dry: bool) -> Result<()> {
             if dry && st != "unchanged" { format!("would be {st}") } else { st.into() }
         ),
     );
+    acp_step(dry);
     let loaded = daemon::loaded();
     let target = daemon::target();
     let plist_arg = plist_path.to_string_lossy().into_owned();
@@ -363,6 +394,26 @@ mod tests {
     use super::*;
 
     const EXE: &str = "/bin/cockpit";
+
+    fn script(dir: &Path, name: &str, body: &str) -> String {
+        let p = dir.join(name);
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        p.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn the_agent_is_resolved_through_the_login_shell_to_an_absolute_path() {
+        let d = crate::db::tempdir::Dir::new();
+        let agent = script(d.path(), "claude-agent-acp", "true");
+        let shell = script(d.path(), "shell", &format!("echo 'last login: today'\necho {agent}"));
+        assert_eq!(resolve_acp_bin(&shell).as_deref(), Some(agent.as_str()));
+        // an alias, a missing file, no output and no shell at all are all "not found"
+        assert_eq!(resolve_acp_bin(&script(d.path(), "alias-shell", "echo \"alias claude-agent-acp='x'\"")), None);
+        assert_eq!(resolve_acp_bin(&script(d.path(), "gone-shell", "echo /no/such/claude-agent-acp")), None);
+        assert_eq!(resolve_acp_bin(&script(d.path(), "silent-shell", "exit 1")), None);
+        assert_eq!(resolve_acp_bin("/no/such/shell"), None);
+    }
 
     fn events(v: &str, ev: &str) -> Vec<String> {
         let v: Value = serde_json::from_str(v).unwrap();

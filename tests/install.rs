@@ -19,6 +19,9 @@ impl Env {
             "#!/bin/sh\necho \"$@\" >> {0}/launchctl.log\ncase \"$1\" in\n  bootstrap) touch {0}/loaded;;\n  bootout) rm -f {0}/loaded;;\n  print) test -f {0}/loaded;;\nesac\n",
             root.display()
         );
+        let none = bin.join("shell-none");
+        std::fs::write(&none, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&none, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let p = bin.join("launchctl");
         std::fs::write(&p, script).unwrap();
         std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
@@ -31,8 +34,14 @@ impl Env {
 
     /// `COCKPIT_PORT` is the daemon the install asks about its build; port 1 has none.
     fn run_on(&self, args: &[&str], port: &str) -> (bool, String) {
+        self.run_shell(args, port, &self.bin.join("shell-none"))
+    }
+
+    /// `shell` is the login shell `install` asks where claude-agent-acp is.
+    fn run_shell(&self, args: &[&str], port: &str, shell: &Path) -> (bool, String) {
         let out = Command::new(env!("CARGO_BIN_EXE_cockpit"))
             .args(args)
+            .env("SHELL", shell)
             .env("COCKPIT_PORT", port)
             .env("HOME", &self.home)
             .env("PATH", format!("{}:/usr/bin:/bin", self.bin.display()))
@@ -105,6 +114,36 @@ fn install_is_idempotent_and_uninstall_reverses_it() {
     let s = std::fs::read_to_string(e.settings()).unwrap();
     assert!(!s.contains("cockpit hook") && s.contains("keep.sh"));
     assert!(e.home.join(".config/cockpit/cockpit.tmux.conf").exists(), "config is kept");
+}
+
+#[test]
+fn install_stores_the_agent_found_by_the_login_shell_for_the_daemon() {
+    let e = Env::new("acp");
+    let agent = e.bin.join("claude-agent-acp");
+    std::fs::write(&agent, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&agent, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let shell = e.bin.join("login-shell");
+    std::fs::write(&shell, format!("#!/bin/sh\necho {}\n", agent.display())).unwrap();
+    std::fs::set_permissions(&shell, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let (ok, out) = e.run(&["install"]);
+    assert!(ok && out.contains("claude-agent-acp: not found"), "{out}");
+    let setting = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_cockpit"))
+            .args(["tool", "settings.get"])
+            .env("HOME", &e.home)
+            .env_remove("COCKPIT_DB")
+            .output()
+            .unwrap();
+        let all: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        all.as_array().unwrap().iter().find(|s| s["key"] == "acp_bin").unwrap()["value"].clone()
+    };
+    assert_eq!(setting(), "");
+    let (ok, out) = e.run_shell(&["install", "--dry-run"], "1", &shell);
+    assert!(ok && out.contains("would be stored as acp_bin"), "{out}");
+    assert_eq!(setting(), "", "a dry run stores nothing");
+    let (ok, out) = e.run_shell(&["install"], "1", &shell);
+    assert!(ok && out.contains("(stored as acp_bin)"), "{out}");
+    assert_eq!(setting(), agent.to_string_lossy().as_ref());
 }
 
 #[test]

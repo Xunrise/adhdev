@@ -48,6 +48,12 @@ pub const DEFS: &[Def] = &[
         desc: "Queue keys that send a reply: key=text; …",
         help: "One key in the queue sends a whole reply to the selected session, as if you had typed it and pressed Enter.\n\nFormat: key=text, separated by semicolons. The keys are listed under each session's panel.\n\nThe cockpit will not send when the prompt already has your own text in it, or while Claude shows a question (use 1-4 there).",
     },
+    Def {
+        key: "acp_bin",
+        default: || json!(""),
+        desc: "Absolute path of claude-agent-acp, which hosts the dashboard's Claude sessions",
+        help: "The dashboard's Claude sessions run through claude-agent-acp (npm @agentclientprotocol/claude-agent-acp).\n\n`cockpit install` finds it through your login shell and stores the absolute path here, because the daemon's launchd PATH is not yours.\n\nEmpty: the daemon looks for claude-agent-acp on its own PATH. `cockpit daemon status` says whether the stored path is usable.",
+    },
 ];
 
 fn def(key: &str) -> Result<&'static Def> {
@@ -119,6 +125,9 @@ fn validate(key: &str, value: &Value) -> Result<()> {
         "queue_key" if value.as_str().is_some_and(|s| s.trim().is_empty()) => {
             bail!("queue_key must not be empty")
         }
+        "acp_bin" if value.as_str().is_some_and(|s| !s.is_empty() && !s.starts_with('/')) => {
+            bail!("acp_bin must be an absolute path (or empty)")
+        }
         "quick_replies" => {
             parse_quick_replies(value.as_str().unwrap_or_default())?;
         }
@@ -162,6 +171,9 @@ mod tests {
         assert!(set(&c, "confirm_interrupt", &json!("no")).is_err());
         assert!(set(&c, "nope", &json!(1)).is_err());
         assert!(set(&c, "queue_key", &json!(" ")).is_err());
+        assert_eq!(get(&c, "acp_bin").unwrap(), json!(""));
+        assert!(set(&c, "acp_bin", &json!("claude-agent-acp")).is_err());
+        set(&c, "acp_bin", &json!("/opt/homebrew/bin/claude-agent-acp")).unwrap();
         assert_eq!(set(&c, "queue_width", &Value::Null).unwrap(), json!(38));
         assert_eq!(get_i64(&c, "queue_width"), 38);
     }
@@ -182,7 +194,7 @@ mod tests {
     fn all_lists_every_setting_with_help() {
         let (_d, c) = temp_db();
         let v = all(&c).unwrap();
-        assert_eq!(v.len(), 6);
+        assert_eq!(v.len(), 7);
         assert!(v.iter().all(|s| !s["help"].as_str().unwrap().is_empty() && s["value"] == s["default"]));
     }
 }

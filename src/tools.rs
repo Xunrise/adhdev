@@ -837,7 +837,7 @@ mod tests {
     #[test]
     fn settings_projects_and_links_through_tools() {
         let (_d, c) = ctx();
-        assert_eq!(t(&c, "settings.get", json!({})).as_array().unwrap().len(), 6);
+        assert_eq!(t(&c, "settings.get", json!({})).as_array().unwrap().len(), 7);
         t(&c, "settings.set", json!({"key": "queue_width", "value": 45}));
         let s = t(&c, "settings.get", json!({}));
         assert_eq!(s.as_array().unwrap().iter().find(|x| x["key"] == "queue_width").unwrap()["value"], 45);
