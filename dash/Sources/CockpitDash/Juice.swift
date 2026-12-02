@@ -7,23 +7,24 @@ private typealias J = Tuning.Juice
 /// Hover predicts: lift, glow, a tick and the pointing hand. Use it directly on elements that own their press
 /// (rows with a slider); everything clickable goes through `JuicyButton`.
 extension View {
-    func juicyHover(_ color: Color = .cyan, lift: Double = J.hoverLift) -> some View {
+    func juicyHover(_ color: Color? = nil, lift: Double? = nil) -> some View {
         modifier(JuicyHover(color: color, lift: lift))
     }
 }
 
 private struct JuicyHover: ViewModifier {
-    let color: Color
-    let lift: Double
+    @Environment(\.skin) private var skin
+    let color: Color?
+    let lift: Double?
     @AppStorage(Prefs.Key.hoverLift) private var lifts = true
     @State private var hover = false
 
     func body(content: Content) -> some View {
         content
             .brightness(hover ? 0.05 : 0)
-            .shadow(color: color.opacity(hover ? 0.6 : 0), radius: hover ? 18 : 0)
-            .scaleEffect(hover && lifts ? lift : 1)
-            .animation(.spring(response: J.hoverResponse, dampingFraction: J.hoverDamping), value: hover)
+            .glow((color ?? skin.ink.primary).opacity(hover ? 0.6 : 0), hover ? 18 : 0)
+            .scaleEffect(hover && lifts ? lift ?? skin.motion.hoverLift : 1)
+            .animation(.spring(response: skin.motion.hoverResponse, dampingFraction: skin.motion.hoverDamping), value: hover)
             .onHover { h in
                 hover = h
                 if h { Sound.hover(); NSCursor.pointingHand.push() } else { NSCursor.pop() }
@@ -38,8 +39,9 @@ private struct JuicyHover: ViewModifier {
 /// Built on `Button` (press state from `isPressed`, pointer position from `onContinuousHover`), so there is no
 /// per-element drag gesture or GeometryReader; the burst mounts its own GeometryReader only while it plays.
 struct JuicyButton<Label: View>: View {
-    var color: Color = .cyan
-    var lift: Double = J.hoverLift
+    @Environment(\.skin) private var skin
+    var color: Color?
+    var lift: Double?
     var radius: CGFloat = 12
     let action: () -> Void
     @ViewBuilder let label: () -> Label
@@ -59,7 +61,9 @@ struct JuicyButton<Label: View>: View {
     @State private var released = false  // the button's action ran for this press
     @State private var pointer = Pointer()
 
-    private var hoverScale: Double { lifts ? lift : 1 }
+    private var hoverScale: Double { lifts ? lift ?? skin.motion.hoverLift : 1 }
+    private var tint: Color { color ?? skin.ink.primary }
+    private var corner: CGFloat { skin.r(radius) }
 
     /// The last pointer position, kept out of view state so moving the mouse never invalidates the view.
     private final class Pointer { var location = CGPoint.zero }
@@ -69,27 +73,27 @@ struct JuicyButton<Label: View>: View {
             .buttonStyle(PressReader(pressed: $pressed))
             .overlay {
                 ZStack(alignment: .topLeading) {
-                    LinearGradient(colors: [color.opacity(0.1), color.opacity(0.5)], startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: [tint.opacity(0.1), tint.opacity(0.5)], startPoint: .leading, endPoint: .trailing)
                         .scaleEffect(x: charge, anchor: .leading)
-                    RoundedRectangle(cornerRadius: radius).fill(color.opacity(flash))
-                    RoundedRectangle(cornerRadius: radius).fill(Color.white.opacity(white))
+                    RoundedRectangle(cornerRadius: corner).fill(tint.opacity(flash))
+                    RoundedRectangle(cornerRadius: corner).fill(skin.ink.ink.opacity(white))
                     if rippling {
-                        Circle().fill(color.opacity(ripple ? 0 : 0.45))
+                        Circle().fill(tint.opacity(ripple ? 0 : 0.45))
                             .frame(width: 30, height: 30)
                             .scaleEffect(ripple ? 9 : 0.2)
                             .position(pointer.location)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: radius))
+                .clipShape(RoundedRectangle(cornerRadius: corner))
                 .allowsHitTesting(false)
             }
             .overlay {
-                if bursting && sparks { ReliefBurst(t: burst, color: color, radius: radius).allowsHitTesting(false) }
+                if bursting && sparks { ReliefBurst(t: burst, color: tint, radius: corner).allowsHitTesting(false) }
             }
             .brightness(hover ? 0.05 : 0)
-            .shadow(color: color.opacity(hover || bursting ? 0.6 : 0), radius: hover || bursting ? 18 : 0)
-            .scaleEffect(pop ? hoverScale + J.popExtraLift : pressed ? J.pressScale : hover ? hoverScale : 1)
-            .animation(.spring(response: J.hoverResponse, dampingFraction: J.hoverDamping), value: hover)
+            .glow(tint.opacity(hover || bursting ? 0.6 : 0), hover || bursting ? 18 : 0)
+            .scaleEffect(pop ? hoverScale + J.popExtraLift : pressed ? skin.motion.pressScale : hover ? hoverScale : 1)
+            .animation(.spring(response: skin.motion.hoverResponse, dampingFraction: skin.motion.hoverDamping), value: hover)
             .animation(.spring(response: J.pressResponse, dampingFraction: J.pressDamping), value: pressed)
             .animation(.spring(response: J.popResponse, dampingFraction: J.popDamping), value: pop)
             .onContinuousHover { phase in
@@ -149,6 +153,7 @@ private struct PressReader: ButtonStyle {
 
 /// Shockwave ring and sparks expanding past the element's edges; t runs 0 -> 1.
 private struct ReliefBurst: View {
+    @Environment(\.skin) private var skin
     let t: CGFloat
     let color: Color
     let radius: CGFloat
@@ -156,19 +161,19 @@ private struct ReliefBurst: View {
     var body: some View {
         GeometryReader { g in
             let c = CGPoint(x: g.size.width / 2, y: g.size.height / 2)
-            let n = J.sparks
+            let n = skin.motion.sparks
             ZStack {
                 RoundedRectangle(cornerRadius: radius + 18 * t)
                     .stroke(color, lineWidth: 3 * (1 - t) + 0.5)
                     .padding(-22 * t)
                     .opacity(Double(1 - t))
-                    .shadow(color: color, radius: 10)
+                    .glow(color, 10)
                 ForEach(0..<n, id: \.self) { i in
                     let a = Double(i) / Double(n) * 2 * .pi + 0.2
                     let r = 0.5 * max(g.size.width, g.size.height) * (0.45 + 0.75 * t)
-                    Circle().fill(i % 3 == 0 ? Color.white : color)
+                    Circle().fill(i % 3 == 0 ? skin.ink.ink : color)
                         .frame(width: 5 * (1 - t) + 1, height: 5 * (1 - t) + 1)
-                        .shadow(color: color, radius: 4)
+                        .glow(color, 4)
                         .position(x: c.x + cos(a) * r, y: c.y + sin(a) * r * 0.6)
                         .opacity(Double(1 - t))
                 }

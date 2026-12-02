@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Title, description (`- [ ]` lines become objectives) and a project; creates a cockpit ticket and opens it.
 struct NewTaskSheet: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     @State private var project = ""
@@ -12,14 +13,14 @@ struct NewTaskSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("NEW TASK").font(.system(size: 14, weight: .black, design: .monospaced)).foregroundColor(.cyan)
-            TextField("What needs doing?", text: $title).textFieldStyle(.plain).font(.system(size: 18, weight: .bold))
-                .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.06)))
+            Text("NEW TASK").font(skin.font(.label, 14, .black)).foregroundColor(skin.ink.primary)
+            TextField("What needs doing?", text: $title).textFieldStyle(.plain).font(skin.font(.title, 18, .bold))
+                .padding(10).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
             Text("DESCRIPTION · use \"- [ ] …\" lines for objectives (they become the boss's HP)")
-                .font(.system(size: 9, weight: .heavy, design: .monospaced)).opacity(0.5)
-            TextEditor(text: $bodyText).font(.system(size: 12)).scrollContentBackground(.hidden)
-                .frame(height: 110).padding(6).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.06)))
-            Text("PROJECT · \(project)").font(.system(size: 9, weight: .heavy, design: .monospaced)).opacity(0.5)
+                .font(skin.font(.label, 9, .heavy)).opacity(0.5)
+            TextEditor(text: $bodyText).font(skin.font(.body, 12)).scrollContentBackground(.hidden)
+                .frame(height: 110).padding(6).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
+            Text("PROJECT · \(project)").font(skin.font(.label, 9, .heavy)).opacity(0.5)
             ProjectPicker(project: $project)
             HStack {
                 NavButton(label: "CANCEL") { nav.composing = false }
@@ -38,7 +39,7 @@ struct NewTaskSheet: View {
         }
         .padding(20)
         .frame(width: 520)
-        .background(Neon.bg)
-        .foregroundColor(.white)
+        .background(skin.ink.bg)
+        .foregroundColor(skin.ink.ink)
     }
 }

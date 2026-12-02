@@ -53,8 +53,8 @@ struct BossBarsTests {
         #expect(BossBars.manaFree(Context(used: 50_000, size: 200_000, estimated: false)) == 0.75)
         #expect(BossBars.manaFree(Context(used: 300_000, size: 200_000, estimated: false)) == 0)
         #expect(BossBars.manaLevel(free: 0.5) == .normal)
-        #expect(BossBars.manaLevel(free: 0.30) == .normal && BossBars.manaLevel(free: 0.299) == .amber)
-        #expect(BossBars.manaLevel(free: 0.15) == .amber && BossBars.manaLevel(free: 0.149) == .red)
+        #expect(BossBars.manaLevel(free: 0.30) == .normal && BossBars.manaLevel(free: 0.299) == .low)
+        #expect(BossBars.manaLevel(free: 0.15) == .low && BossBars.manaLevel(free: 0.149) == .critical)
     }
 
     @Test func manaLabelUsesTheRealWindowSize() {
@@ -66,10 +66,10 @@ struct BossBarsTests {
 
 struct BossLookTests {
     @Test func theLookFollowsTheSession() {
-        #expect(BossLook.of(.working).scurries && BossLook.of(.working).crab == .orange)
-        #expect(BossLook.of(.needs).shakes && BossLook.of(.needs).crab == .red)
-        #expect(!BossLook.of(.turn).scurries && BossLook.of(.turn).crab == .orange && BossLook.of(.turn).pill == .amber)
-        for s: SessionState in [.ended, .solo, .none] { #expect(BossLook.of(s).crab == .grey && BossLook.of(s).still) }
+        #expect(BossLook.of(.working).scurries && BossLook.of(.working).crab == .boss)
+        #expect(BossLook.of(.needs).shakes && BossLook.of(.needs).crab == .alarm)
+        #expect(!BossLook.of(.turn).scurries && BossLook.of(.turn).crab == .boss && BossLook.of(.turn).pill == .turn)
+        for s: SessionState in [.ended, .solo, .none] { #expect(BossLook.of(s).crab == .idle && BossLook.of(s).still) }
     }
 
     @Test func theViewOverridesTheCardWhenThereIsOne() throws {
@@ -156,7 +156,7 @@ struct CombatLogTests {
 
     @Test func everyRoleHasAnIcon() {
         for r in ["user", "say", "ask", "status", "warn", "error", "tool", "answer", "turn", "note"] { #expect(!CombatLog.look(r).icon.isEmpty) }
-        #expect(CombatLog.look("error").tone == .red && CombatLog.look("warn").tone == .amber)
+        #expect(CombatLog.look("error").tone == .error && CombatLog.look("warn").tone == .warn)
     }
 }
 

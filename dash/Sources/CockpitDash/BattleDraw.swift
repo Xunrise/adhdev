@@ -17,8 +17,9 @@ struct BattleBoss {
 
 extension Battle {
     /// Everything that moves, in one Canvas. The starfield and the SwiftUI overlays are separate layers.
-    func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ now: Date, bosses: [BattleBoss], target: String?, typedLines: Int) {
+    func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ now: Date, skin: Skin, bosses: [BattleBoss], target: String?, typedLines: Int) {
         self.size = size
+        self.skin = skin
         let dt = min(0.1, now.timeIntervalSince(lastFrame))
         lastFrame = now
         let t = now.timeIntervalSinceReferenceDate
@@ -36,15 +37,15 @@ extension Battle {
             a.mana += ((boss.manaFree ?? 0) - a.mana) * ease
             anim[k] = a
 
-            let col = CrabArt.color(boss.look)
+            let col = skin.crab(boss.look)
             let dead = a.victoryAt.map { now.timeIntervalSince($0) } ?? -1
             if dead < 0.6 {
                 let flash = now.timeIntervalSince(a.hitAt) < 0.1
                 let p = CrabArt.paths(center: c, px: 8, step: Int(t * (boss.look.scurries ? 10 : 3)) % 2 == 0, blink: t.truncatingRemainder(dividingBy: 4) < 0.12)
                 ctx.opacity = dead < 0 ? 1 : 1 - dead / 0.6
-                ctx.drawLayer { l in l.addFilter(.blur(radius: 18)); l.fill(p.body, with: .color((flash ? .white : col).opacity(0.9))) }
-                ctx.fill(p.body, with: .color(flash ? .white : col))
-                ctx.fill(p.eyes, with: .color(Color(white: 0.06)))
+                ctx.drawLayer { l in l.addFilter(.blur(radius: 18)); l.fill(p.body, with: .color((flash ? skin.ink.ink : col).opacity(0.9))) }
+                ctx.fill(p.body, with: .color(flash ? skin.ink.ink : col))
+                ctx.fill(p.eyes, with: .color(skin.ink.eye))
                 ctx.opacity = 1
                 hud(&ctx, boss, a, c, on: k == target)
             }
@@ -58,8 +59,8 @@ extension Battle {
         let ship = CGPoint(x: w / 2, y: h - 128 - CGFloat(max(1, typedLines) - 1) * Self.lineH + sin(t * 3) * 4)
         var tri = Path()
         tri.move(to: CGPoint(x: ship.x, y: ship.y - 14)); tri.addLine(to: CGPoint(x: ship.x - 11, y: ship.y + 9)); tri.addLine(to: CGPoint(x: ship.x + 11, y: ship.y + 9)); tri.closeSubpath()
-        ctx.drawLayer { l in l.addFilter(.blur(radius: 8)); l.fill(tri, with: .color(.cyan)) }
-        ctx.fill(tri, with: .color(.cyan))
+        ctx.drawLayer { l in l.addFilter(.blur(radius: 8)); l.fill(tri, with: .color(skin.ink.primary)) }
+        ctx.fill(tri, with: .color(skin.ink.primary))
 
         projectiles(&ctx, now, bosses)
         effects(&ctx, now)
@@ -67,12 +68,12 @@ extension Battle {
 
     // MARK: pieces
 
-    private func text(_ s: String, _ size: CGFloat, _ weight: Font.Weight = .bold, _ color: Color) -> Text {
-        Text(s).font(.system(size: size, weight: weight, design: .monospaced)).foregroundColor(color)
+    private func text(_ s: String, _ size: CGFloat, _ weight: Font.Weight = .bold, _ color: Color, role: FontRole = .label) -> Text {
+        Text(s).font(skin.font(role, size, weight)).foregroundColor(color)
     }
 
     private func bar(_ ctx: inout GraphicsContext, _ rect: CGRect, fraction: Double, colors: [Color], glow: Color) {
-        ctx.fill(Path(roundedRect: rect, cornerRadius: rect.height / 2), with: .color(.white.opacity(0.08)))
+        ctx.fill(Path(roundedRect: rect, cornerRadius: rect.height / 2), with: .color(skin.ink.ink.opacity(0.08)))
         guard fraction > 0.001 else { return }
         let fill = CGRect(x: rect.minX, y: rect.minY, width: rect.width * fraction, height: rect.height)
         ctx.fill(Path(roundedRect: fill.insetBy(dx: -1.5, dy: -1.5), cornerRadius: rect.height), with: .color(glow.opacity(0.25)))
@@ -84,27 +85,27 @@ extension Battle {
         ctx.opacity = on ? 1 : 0.6
         defer { ctx.opacity = 1 }
         let x = c.x, y = c.y - 122, bw = 160.0
-        let pill = boss.look.pill.color
-        let name = ctx.resolve(text(boss.key, 11, .black, .white))
-        let label = ctx.resolve(text(boss.look.label, 9, .heavy, pill))
+        let pill = skin.tone(boss.look.pill)
+        let name = ctx.resolve(text(boss.key, 11, .black, skin.ink.ink, role: .code))
+        let label = ctx.resolve(text(boss.look.label, 9, .heavy, pill.text))
         let (ns, ls) = (name.measure(in: CGSize(width: 300, height: 30)), label.measure(in: CGSize(width: 300, height: 30)))
         let total = ns.width + 6 + ls.width + 10
         ctx.draw(name, at: CGPoint(x: x - total / 2, y: y + 8), anchor: .leading)
         let pillRect = CGRect(x: x - total / 2 + ns.width + 6, y: y + 8 - ls.height / 2 - 1, width: ls.width + 10, height: ls.height + 2)
-        ctx.fill(Path(roundedRect: pillRect, cornerRadius: pillRect.height / 2), with: .color(pill.opacity(0.15)))
+        ctx.fill(Path(roundedRect: pillRect, cornerRadius: pillRect.height / 2), with: .color(pill.fill))
         ctx.draw(label, at: CGPoint(x: pillRect.midX, y: pillRect.midY))
 
-        bar(&ctx, CGRect(x: x - bw / 2, y: y + 20, width: bw, height: 7), fraction: a.hp, colors: [Neon.red, .pink], glow: Neon.red)
+        bar(&ctx, CGRect(x: x - bw / 2, y: y + 20, width: bw, height: 7), fraction: a.hp, colors: [skin.ink.danger, skin.ink.hp], glow: skin.ink.danger)
         let o = boss.objectives
-        ctx.draw(text(o.total == 0 ? "♥ HP · no objectives yet" : "♥ HP · \(o.done)/\(o.total) objectives done", 8, .bold, .pink.opacity(0.9)), at: CGPoint(x: x, y: y + 33))
-        let mc = boss.manaLevel.color
+        ctx.draw(text(o.total == 0 ? "♥ HP · no objectives yet" : "♥ HP · \(o.done)/\(o.total) objectives done", 8, .bold, skin.ink.hp.opacity(0.9)), at: CGPoint(x: x, y: y + 33))
+        let mc = skin.mana(boss.manaLevel)
         bar(&ctx, CGRect(x: x - bw / 2, y: y + 42, width: bw, height: 5), fraction: a.mana, colors: [mc.opacity(0.7), mc], glow: mc)
         ctx.draw(text("🧠 MANA · " + BossBars.manaLabel(boss.face.context), 8, .bold, mc.opacity(0.9)), at: CGPoint(x: x, y: y + 55))
         if boss.face.state == .working, let s = boss.face.status {
-            ctx.draw(text("⟳ " + String(s.prefix(40)), 10, .semibold, .cyan), at: CGPoint(x: x, y: y + 69))
+            ctx.draw(text("⟳ " + String(s.prefix(40)), 10, .semibold, skin.ink.primary), at: CGPoint(x: x, y: y + 69))
         } else {
             ctx.opacity *= 0.5
-            ctx.draw(Text(String(boss.title.prefix(40))).font(.system(size: 9)).foregroundColor(.white), at: CGPoint(x: x, y: y + 69))
+            ctx.draw(Text(String(boss.title.prefix(40))).font(skin.font(.body, 9)).foregroundColor(skin.ink.ink), at: CGPoint(x: x, y: y + 69))
         }
     }
 
@@ -115,7 +116,7 @@ extension Battle {
             let a = spin + .degrees(Double(i) * 90)
             var p = Path()
             p.addArc(center: c, radius: r, startAngle: a - .degrees(18), endAngle: a + .degrees(18), clockwise: false)
-            ctx.stroke(p, with: .color(.cyan.opacity(0.85)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            ctx.stroke(p, with: .color(skin.ink.primary.opacity(0.85)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
         }
     }
 
@@ -125,15 +126,15 @@ extension Battle {
         let p = CGPoint(x: c.x + (end.x - c.x) * kk, y: c.y + (end.y - c.y) * kk * kk)
         let orb = Path(ellipseIn: CGRect(x: p.x - 13, y: p.y - 13, width: 26, height: 26))
         ctx.drawLayer { l in l.addFilter(.blur(radius: 12)); l.fill(orb, with: .color(color)) }
-        ctx.fill(orb, with: .color(.white))
+        ctx.fill(orb, with: .color(skin.ink.ink))
     }
 
     private func bubble(_ ctx: inout GraphicsContext, _ s: String, at p: CGPoint, color: Color) {
-        let resolved = ctx.resolve(text(String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(42)), 10, .semibold, .white))
+        let resolved = ctx.resolve(text(String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(42)), 10, .semibold, skin.ink.ink))
         let m = resolved.measure(in: CGSize(width: 400, height: 30))
         let r = CGRect(x: p.x - m.width / 2 - 8, y: p.y - m.height / 2 - 5, width: m.width + 16, height: m.height + 10)
-        ctx.fill(Path(roundedRect: r, cornerRadius: 4), with: .color(.black.opacity(0.85)))
-        ctx.stroke(Path(roundedRect: r, cornerRadius: 4), with: .color(color), lineWidth: 2)
+        ctx.fill(Path(roundedRect: r, cornerRadius: skin.r(4)), with: .color(skin.ink.shade.opacity(0.85)))
+        ctx.stroke(Path(roundedRect: r, cornerRadius: skin.r(4)), with: .color(color), lineWidth: 2)
         ctx.draw(resolved, at: p)
     }
 
@@ -143,7 +144,7 @@ extension Battle {
             let r = kk * 600
             ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(col.opacity(max(0, 1 - kk / 1.2))), lineWidth: 6)
         }
-        ctx.draw(Text("DEFEATED").font(.system(size: 40, weight: .black, design: .monospaced)).foregroundColor(.white.opacity(min(1, dead * 2) * max(0, 2.2 - dead))), at: CGPoint(x: c.x, y: c.y + 20))
+        ctx.draw(Text("DEFEATED").font(skin.font(.numeral, 40, .black)).foregroundColor(skin.ink.ink.opacity(min(1, dead * 2) * max(0, 2.2 - dead))), at: CGPoint(x: c.x, y: c.y + 20))
     }
 
     /// Homing letters: each flies from its place in the input to the target on an arc, with a short trail.
@@ -154,12 +155,12 @@ extension Battle {
             let k = (now.timeIntervalSince(s.fired) - s.delay) / B.flight
             if k < 0 {
                 keep.append(s)
-                ctx.draw(Text(String(s.ch)).font(.system(size: 22, weight: .black, design: .monospaced)).foregroundColor(.white), at: s.start)
+                ctx.draw(Text(String(s.ch)).font(skin.font(.numeral, 22, .black)).foregroundColor(skin.ink.ink), at: s.start)
                 continue
             }
             if k >= 1 {
                 anim[s.target]?.hitAt = now
-                if let look = bosses.first(where: { $0.key == s.target })?.look { burst(goal, CrabArt.color(look), 7) }
+                if let look = bosses.first(where: { $0.key == s.target })?.look { burst(goal, skin.crab(look), 7) }
                 continue
             }
             keep.append(s)
@@ -168,13 +169,13 @@ extension Battle {
                 return CGPoint(x: s.start.x + (goal.x - s.start.x) * e + sin(k * .pi) * 60 * s.side, y: s.start.y + (goal.y - s.start.y) * e)
             }
             let p = path(k)
-            let glyph = Text(String(s.ch)).font(.system(size: 22 - 8 * k, weight: .black, design: .monospaced))
-            ctx.drawLayer { l in l.addFilter(.blur(radius: 6)); l.draw(glyph.foregroundColor(.cyan), at: p) }
+            let glyph = Text(String(s.ch)).font(skin.font(.numeral, 22 - 8 * k, .black))
+            ctx.drawLayer { l in l.addFilter(.blur(radius: 6)); l.draw(glyph.foregroundColor(skin.ink.primary), at: p) }
             for j in 1...4 {
                 let tp = path(max(0, k - Double(j) * 0.04))
-                ctx.fill(Path(ellipseIn: CGRect(x: tp.x - 2, y: tp.y - 2, width: 4, height: 4)), with: .color(.cyan.opacity(0.5 - Double(j) * 0.1)))
+                ctx.fill(Path(ellipseIn: CGRect(x: tp.x - 2, y: tp.y - 2, width: 4, height: 4)), with: .color(skin.ink.primary.opacity(0.5 - Double(j) * 0.1)))
             }
-            ctx.draw(glyph.foregroundColor(.white), at: p)
+            ctx.draw(glyph.foregroundColor(skin.ink.ink), at: p)
         }
         shots = keep
     }
@@ -193,7 +194,7 @@ extension Battle {
             guard let c = anim[pop.target]?.pos else { continue }
             let a = now.timeIntervalSince(pop.born)
             let tool = pop.text.hasPrefix("⚙")
-            ctx.draw(Text(pop.text).font(.system(size: tool ? 12 : 22 + 8 * (1 - a), weight: .black, design: .monospaced)).foregroundColor(pop.color.opacity(max(0, 1 - a / 1.4))),
+            ctx.draw(Text(pop.text).font(skin.font(.numeral, tool ? 12 : 22 + 8 * (1 - a), .black)).foregroundColor(pop.color.opacity(max(0, 1 - a / 1.4))),
                      at: CGPoint(x: c.x + (tool ? -90 : 80), y: c.y - (tool ? -40 : 30) - a * 50))
         }
     }

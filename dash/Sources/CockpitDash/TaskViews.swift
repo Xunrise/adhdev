@@ -5,19 +5,20 @@ import SwiftUI
 /// The task view for any board ref. Cockpit tickets get the full ticket panel; external items a lighter card,
 /// which becomes the linked ticket's panel once mirrored.
 struct TaskScreen: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     let ref: String
 
     var body: some View {
         let entry = store.entries[ref]
-        let color = store.color(account: entry?.account ?? "Internal")
+        let color = skin.account(store.hex(account: entry?.account ?? "Internal"))
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
                     NavButton(label: "← \(entry?.account.uppercased() ?? "HOME")") { nav.go(entry.map { .client($0.account) } ?? .home) }
                     if let e = entry {
-                        Text("\(e.account) · \(e.project)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(color)
+                        Text("\(e.account) · \(e.project)").font(skin.font(.label, 11, .semibold)).foregroundColor(color)
                     }
                     Spacer()
                     if let e = entry, !e.item.isDone { StartFocusButton(ref: ref) }
@@ -38,6 +39,7 @@ struct TaskScreen: View {
 // MARK: - Cockpit ticket
 
 struct TicketPanel: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     let key: String
     let color: Color
@@ -74,26 +76,26 @@ struct TicketPanel: View {
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(t.key).font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(color)
+                Text(t.key).font(skin.font(.code, 13, .heavy)).foregroundColor(color)
                     .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color.opacity(0.15)))
                 TextField("Title", text: $titleDraft)
                     .focused($titleFocused)
                     .onSubmit { Task { await update(.init(key: key, title: titleDraft)); Sound.click() } }
-                    .textFieldStyle(.plain).font(.system(size: 26, weight: .black)).strikethrough(closed)
+                    .textFieldStyle(.plain).font(skin.font(.title, 26, .black)).strikethrough(closed)
             }
             HStack(spacing: 6) {
                 ForEach(TicketDetail.statuses, id: \.self) { s in
-                    Chip(label: s.uppercased(), on: t.status == s, color: s == "done" ? .green : s == "canceled" ? .gray : color) {
+                    Chip(label: s.uppercased(), on: t.status == s, color: s == "done" ? skin.ink.good : s == "canceled" ? skin.ink.muted : color) {
                         Task { await update(.init(key: key, status: s)) }
                     }
                 }
                 Divider().frame(height: 18).padding(.horizontal, 6)
                 ForEach(0..<4, id: \.self) { p in
-                    Chip(label: "P\(p)", on: t.priority == p, color: [Neon.red, .orange, .cyan, .gray][p]) { Task { await update(.init(key: key, priority: p)) } }
+                    Chip(label: "P\(p)", on: t.priority == p, color: skin.priority(p)) { Task { await update(.init(key: key, priority: p)) } }
                 }
                 Spacer()
-                if let b = t.blockedBy { Text("⛔ blocked by \(b)").font(.system(size: 11, design: .monospaced)).foregroundColor(Neon.red) }
-                Text(t.repo).font(.system(size: 11, design: .monospaced)).opacity(0.5)
+                if let b = t.blockedBy { Text("⛔ blocked by \(b)").font(skin.font(.label, 11)).foregroundColor(skin.ink.danger) }
+                Text(t.repo).font(skin.font(.label, 11)).opacity(0.5)
             }
         }
 
@@ -101,7 +103,7 @@ struct TicketPanel: View {
 
         Panel("DESCRIPTION") {
             TextEditor(text: $bodyDraft)
-                .font(.system(size: 13)).scrollContentBackground(.hidden).frame(minHeight: 110)
+                .font(skin.font(.body, 13)).scrollContentBackground(.hidden).frame(minHeight: 110)
                 .onChange(of: bodyDraft) { _, v in editingBody = v != t.body }
             if editingBody {
                 HStack {
@@ -117,12 +119,12 @@ struct TicketPanel: View {
                     let url = l.path.flatMap { $0.isEmpty ? nil : URL(string: $0) }
                     HStack(spacing: 8) {
                         Image(systemName: l.kind == "waypoint" ? "lifepreserver" : l.kind == "meeting" ? "person.2.wave.2" : "link").foregroundColor(color)
-                        Text(l.title ?? l.ref ?? "link").font(.system(size: 12, weight: .medium))
-                        if let w = l.why, !w.isEmpty { Text(w).font(.system(size: 11)).opacity(0.5).lineLimit(1) }
+                        Text(l.title ?? l.ref ?? "link").font(skin.font(.body, 12, .medium))
+                        if let w = l.why, !w.isEmpty { Text(w).font(skin.font(.body, 11)).opacity(0.5).lineLimit(1) }
                         Spacer()
                     }
                     .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.06)))
+                    .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(color.opacity(0.06)))
                     .contentShape(Rectangle())
                     .onTapGesture { if let url { NSWorkspace.shared.open(url) } }
                 }
@@ -131,7 +133,7 @@ struct TicketPanel: View {
         Panel("ACTIVITY") {
             HStack {
                 TextField("Add a comment…", text: $comment).onSubmit(postComment).textFieldStyle(.plain)
-                    .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.05)))
+                    .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05)))
                 NavButton(label: "POST", enabled: !comment.isEmpty, action: postComment)
             }
             ForEach(t.events.reversed()) { EventRow(event: $0, color: color) }
@@ -140,15 +142,15 @@ struct TicketPanel: View {
         Panel(closed ? t.status.uppercased() : "FINISH") {
             if closed {
                 HStack {
-                    Image(systemName: "checkmark.seal.fill").foregroundColor(.green).shadow(color: .green, radius: 8)
-                    Text("Closed.").font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "checkmark.seal.fill").foregroundColor(skin.ink.good).glow(skin.ink.good, 8)
+                    Text("Closed.").font(skin.font(.body, 13, .semibold))
                     Spacer()
                     NavButton(label: "↺ REOPEN") { Task { await store.undo("cockpit:\(key)"); await load() } }
                 }
             } else {
                 HStack(spacing: 14) {
                     TextField("Summary (optional): what got done?", text: $summary).textFieldStyle(.plain)
-                        .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.05)))
+                        .padding(10).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05)))
                     CompleteSlider(color: color) {
                         let ok = await store.close(ticket: key, summary: summary)
                         await load()
@@ -171,37 +173,39 @@ struct TicketPanel: View {
 
 /// One activity-feed entry.
 struct EventRow: View {
+    @Environment(\.skin) private var skin
     let event: TicketEvent
     let color: Color
     var body: some View {
         let (icon, c): (String, Color) = switch event.kind {
         case "comment": ("text.bubble.fill", color)
-        case "closed": ("checkmark.seal.fill", .green)
-        case "reopened", "closed-undone": ("arrow.uturn.backward", Neon.amber)
-        case "claimed", "dispatched", "restarted": ("bolt.fill", .cyan)
-        case "status": ("arrow.triangle.swap", .purple)
-        default: ("circle.fill", .gray)
+        case "closed": ("checkmark.seal.fill", skin.ink.good)
+        case "reopened", "closed-undone": ("arrow.uturn.backward", skin.ink.warn)
+        case "claimed", "dispatched", "restarted": ("bolt.fill", skin.ink.primary)
+        case "status": ("arrow.triangle.swap", skin.ink.xp)
+        default: ("circle.fill", skin.ink.muted)
         }
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon).foregroundColor(c).frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(event.kind.uppercased()).font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(c)
+                    Text(event.kind.uppercased()).font(skin.font(.label, 9, .heavy)).foregroundColor(c)
                     Text(Formatting.timestamp(event.at)?.formatted(date: .abbreviated, time: .shortened) ?? event.at)
-                        .font(.system(size: 9, design: .monospaced)).opacity(0.4)
+                        .font(skin.font(.label, 9)).opacity(0.4)
                 }
-                if !event.text.isEmpty { Text(event.text).font(.system(size: 12)).textSelection(.enabled) }
+                if !event.text.isEmpty { Text(event.text).font(skin.font(.body, 12)).textSelection(.enabled) }
             }
             Spacer()
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.025)))
+        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.025)))
     }
 }
 
 // MARK: - External item
 
 struct ItemPanel: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     let item: Item
     let color: Color
@@ -213,28 +217,28 @@ struct ItemPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(item.source.uppercased()).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(color)
+                Text(item.source.uppercased()).font(skin.font(.label, 11, .heavy)).foregroundColor(color)
                     .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color.opacity(0.15)))
-                Text(item.title).font(.system(size: 26, weight: .black)).strikethrough(item.isDone)
+                Text(item.title).font(skin.font(.title, 26, .black)).strikethrough(item.isDone)
             }
             HStack(spacing: 14) {
                 let waiting = item.status == .waiting
-                Tile(icon: "flag.fill", title: "STATUS", value: item.status.raw.uppercased(), sub: waiting ? "waiting on them" : "", color: waiting ? Neon.amber : color)
-                Tile(icon: "calendar", title: "DUE", value: item.due ?? "-", sub: item.overdue ? "overdue" : "", color: item.overdue ? Neon.red : .cyan)
+                Tile(icon: "flag.fill", title: "STATUS", value: item.status.raw.uppercased(), sub: waiting ? "waiting on them" : "", color: waiting ? skin.ink.warn : color)
+                Tile(icon: "calendar", title: "DUE", value: item.due ?? "-", sub: item.overdue ? "overdue" : "", color: item.overdue ? skin.ink.danger : skin.ink.primary)
                 if let u = item.url.flatMap(URL.init(string:)) {
-                    Tile(icon: "arrow.up.right.square", title: "SOURCE", value: "OPEN", sub: "in \(item.source)", color: .purple) { NSWorkspace.shared.open(u) }
+                    Tile(icon: "arrow.up.right.square", title: "SOURCE", value: "OPEN", sub: "in \(item.source)", color: skin.ink.xp) { NSWorkspace.shared.open(u) }
                 }
             }
             if let k = item.ticket ?? mirrored {
                 HStack {
-                    Text("WORKED ON AS \(k)").font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(.orange)
-                    Text("closing the ticket finishes this item").font(.system(size: 10, design: .monospaced)).opacity(0.5)
+                    Text("WORKED ON AS \(k)").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.heat)
+                    Text("closing the ticket finishes this item").font(skin.font(.label, 10)).opacity(0.5)
                     Spacer()
                 }
                 TicketPanel(key: k, color: color)
             } else if !item.isDone {
                 Panel("WORK ON THIS") {
-                    Text("Mirror it as a local ticket. Pick the project (repo) to work in:").font(.system(size: 11)).opacity(0.6)
+                    Text("Mirror it as a local ticket. Pick the project (repo) to work in:").font(skin.font(.body, 11)).opacity(0.6)
                     ProjectPicker(project: $project)
                     HStack {
                         Spacer()
@@ -246,12 +250,12 @@ struct ItemPanel: View {
                 Panel(item.isDone ? "DONE" : "FINISH") {
                     HStack {
                         if item.isDone {
-                            Image(systemName: "checkmark.seal.fill").foregroundColor(.green).shadow(color: .green, radius: 8)
-                            Text("Closed.").font(.system(size: 13, weight: .semibold))
+                            Image(systemName: "checkmark.seal.fill").foregroundColor(skin.ink.good).glow(skin.ink.good, 8)
+                            Text("Closed.").font(skin.font(.body, 13, .semibold))
                             Spacer()
                             NavButton(label: "↺ REOPEN") { Task { await store.undo(item.ref) } }
                         } else {
-                            Text("Slide when it's done.").font(.system(size: 12, design: .monospaced)).opacity(0.5)
+                            Text("Slide when it's done.").font(skin.font(.label, 12)).opacity(0.5)
                             Spacer()
                             CompleteSlider(color: color) { await store.complete(item.ref) }
                         }
