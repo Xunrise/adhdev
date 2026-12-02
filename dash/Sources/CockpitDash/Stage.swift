@@ -16,7 +16,7 @@ struct StageView: View {
 
     var body: some View {
         ZStack {
-            StageBackground()
+            StageBackground(battle: battle, count: keys.count)
             TimelineView(.animation(paused: phase != .active)) { tl in
                 Canvas { ctx, size in
                     battle.draw(&ctx, size, tl.date, skin: skin, bosses: bosses(), target: target)
@@ -56,6 +56,8 @@ struct StageView: View {
 /// The stage's backdrop, 15 fps, inside the stage only. The skin picks it.
 struct StageBackground: View {
     @Environment(\.skin) private var skin
+    let battle: Battle
+    let count: Int
     @Environment(\.scenePhase) private var phase
     @AppStorage(Prefs.Key.starfield) private var animated = true
 
@@ -63,6 +65,11 @@ struct StageBackground: View {
         TimelineView(.animation(minimumInterval: 1 / B.starfieldFPS, paused: !animated || phase != .active)) { tl in
             Canvas { ctx, size in
                 let t = tl.date.timeIntervalSinceReferenceDate
+                if skin.id == .cozy {
+                    let boost = battle.tuckedAt.map { max(0, 1 - tl.date.timeIntervalSince($0) / Tuning.Cozy.lampFade) } ?? 0
+                    Room.draw(&ctx, size, count: count, t: t, skin: skin, lamp: boost)
+                    return
+                }
                 for i in 0..<90 {
                     let sx = CGFloat((i * 7919) % 1000) / 1000 * size.width
                     let speed = 10 + Double((i * 31) % 40)
@@ -184,7 +191,7 @@ struct BattleToasts: View {
                 let c = t.isError ? skin.ink.danger : skin.ink.warn
                 HStack(spacing: 8) {
                     Image(systemName: t.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                    Text(t.key).font(skin.font(.code, 10, .heavy)).opacity(0.7)
+                    Text(t.key).font(skin.font(.code, 10, .heavy)).opacity(skin.dim(0.7))
                     Text(t.text).font(skin.font(.body, 12, .semibold)).lineLimit(2)
                 }
                 .foregroundColor(c)

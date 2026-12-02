@@ -9,6 +9,7 @@ struct SettingsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Settings").font(skin.font(.numeral, 26, .black)).textCase(skin.caps)
+                LookPanel()
                 SoundPanel()
                 MotionPanel()
                 FocusPanel()
@@ -36,6 +37,23 @@ private struct SettingsPanel<C: View>: View {
             .overlay(alignment: .topTrailing) {
                 Chip(label: "Reset", on: false, color: skin.ink.muted) { Prefs.reset(section) }.padding(10)
             }
+    }
+}
+
+/// The skin picker; the top bar's ☾ / ☕ writes the same preference.
+private struct LookPanel: View {
+    @Environment(\.skin) private var skin
+    @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
+
+    var body: some View {
+        Panel("Look") {
+            HStack(spacing: 8) {
+                RowLabel("Skin")
+                Spacer()
+                Chip(label: "☾ Neon", on: skin.id == .neon, color: skin.ink.primary) { skinID = SkinID.neon.rawValue }
+                Chip(label: "☕ Cozy", on: skin.id == .cozy, color: skin.ink.primary) { skinID = SkinID.cozy.rawValue }
+            }
+        }
     }
 }
 
@@ -88,7 +106,7 @@ private struct MotionPanel: View {
             ToggleRow(label: "Hover lift", key: Prefs.Key.hoverLift, color: skin.ink.xp)
             SliderRow(label: skin.wording.shakeSetting, key: Prefs.Key.shake, range: 0...1.5, step: 0.1, color: skin.ink.xp) { "\(Int(($0 * 100).rounded()))%" }
             ToggleRow(label: skin.wording.crabsSetting, key: Prefs.Key.crabs, color: skin.ink.xp)
-            ToggleRow(label: "Animated starfield", key: Prefs.Key.starfield, color: skin.ink.xp)
+            ToggleRow(label: skin.id == .cozy ? "Animated rain" : "Animated starfield", key: Prefs.Key.starfield, color: skin.ink.xp)
         }
     }
 }
@@ -212,7 +230,7 @@ private struct SliderRow: View {
             RowLabel(label)
             Spacer()
             Slider(value: $value, in: range, step: step).tint(color).frame(width: 200)
-            Text(format(value)).font(skin.font(.label, 11)).frame(width: 56, alignment: .trailing).opacity(0.7)
+            Text(format(value)).font(skin.font(.label, 11)).frame(width: 56, alignment: .trailing).opacity(skin.dim(0.7))
         }
     }
 }
@@ -249,7 +267,7 @@ private struct LevelRow: View {
             Chip(label: on ? "On" : "Off", on: on, color: color) { on.toggle() }
             Slider(value: $vol, in: 0...max) { editing in if !editing { preview() } }
                 .tint(color).frame(width: big ? 240 : 180).disabled(!on).opacity(on ? 1 : 0.35)
-            Text("\(Int((vol * 100).rounded()))%").font(skin.font(.label, 11)).frame(width: 42, alignment: .trailing).opacity(0.7)
+            Text("\(Int((vol * 100).rounded()))%").font(skin.font(.label, 11)).frame(width: 42, alignment: .trailing).opacity(skin.dim(0.7))
             Button(action: preview) { Image(systemName: "play.fill").foregroundColor(color) }.buttonStyle(.plain)
         }
     }

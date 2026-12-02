@@ -88,14 +88,14 @@ struct JuicyButton<Label: View>: View {
                 .allowsHitTesting(false)
             }
             .overlay {
-                if bursting && sparks { ReliefBurst(t: burst, color: tint, radius: corner).allowsHitTesting(false) }
+                if bursting && sparks && skin.motion.sparks > 0 { ReliefBurst(t: burst, color: tint, radius: corner).allowsHitTesting(false) }
             }
             .brightness(hover ? 0.05 : 0)
             .glow(tint.opacity(hover || bursting ? 0.6 : 0), hover || bursting ? 18 : 0)
-            .scaleEffect(pop ? hoverScale + J.popExtraLift : pressed ? skin.motion.pressScale : hover ? hoverScale : 1)
+            .scaleEffect(pop ? hoverScale + skin.motion.popLift : pressed ? skin.motion.pressScale : hover ? hoverScale : 1)
             .animation(.spring(response: skin.motion.hoverResponse, dampingFraction: skin.motion.hoverDamping), value: hover)
-            .animation(.spring(response: J.pressResponse, dampingFraction: J.pressDamping), value: pressed)
-            .animation(.spring(response: J.popResponse, dampingFraction: J.popDamping), value: pop)
+            .animation(.spring(response: J.pressResponse, dampingFraction: skin.motion.pressDamping), value: pressed)
+            .animation(.spring(response: J.popResponse, dampingFraction: skin.motion.popDamping), value: pop)
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let p):

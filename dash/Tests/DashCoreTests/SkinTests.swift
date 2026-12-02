@@ -10,9 +10,43 @@ struct SkinTests {
         #expect(Contrast.ratio("nope", "#ffffff") == 0)
     }
 
-    @Test func cozyInkIsReadableOnTheBackgroundAndPrimaryOnPaper() {
-        #expect(Contrast.ratio(CozyHex.ink, CozyHex.bg) >= 4.5)
-        #expect(Contrast.ratio(CozyHex.primary, CozyHex.shade) >= 4.5)
+    /// Oat, paper and the stage floor: every surface text can sit on.
+    private static let surfaces = [("oat", CozyHex.bg), ("paper", CozyHex.shade), ("stage", CozyHex.stage)]
+
+    @Test func everyCozyTextTokenReaches4_5OnEverySurface() {
+        #expect(CozyHex.textTokens.count == 15)
+        for (name, hex) in CozyHex.textTokens {
+            for (surface, bg) in Self.surfaces {
+                let r = Contrast.ratio(hex, bg)
+                #expect(r >= 4.5, Comment(rawValue: "\(name) \(hex) on \(surface): \(r)"))
+            }
+        }
+    }
+
+    /// A pill's text sits on its own colour at 15%, laid over oat, paper or the stage floor.
+    @Test func everyCozyPillTextReadsOnItsOwnTintedFill() {
+        for (name, text, token) in CozyHex.pills {
+            for (surface, bg) in Self.surfaces {
+                let r = Contrast.ratio(text, Contrast.blend(token, over: bg, alpha: 0.15))
+                #expect(r >= 4.5, Comment(rawValue: "\(name) pill on \(surface): \(r)"))
+                #expect(Contrast.ratio(text, bg) >= 4.5)
+            }
+        }
+    }
+
+    @Test func accountColoursAreDarkenedUntilTheyRead() {
+        for hex in ["#7DD3FC", "#FDE047", "#4ADE80", "#F472B6", "#FFFFFF"] {
+            let out = Contrast.readable(hex, on: CozyHex.stage)
+            #expect(Contrast.ratio(out, CozyHex.stage) >= 4.5, Comment(rawValue: "\(hex) -> \(out)"))
+        }
+        // already dark enough: unchanged
+        #expect(Contrast.readable("#4A3B32", on: CozyHex.bg) == "#4A3B32")
+        #expect(Contrast.readable("nope", on: CozyHex.bg) == "nope")
+    }
+
+    @Test func blendMixesLikeTheEye() {
+        #expect(Contrast.blend("#000000", over: "#ffffff", alpha: 0.5) == "#808080")
+        #expect(Contrast.blend("#123456", over: "#ffffff", alpha: 1) == "#123456")
     }
 
     @Test func neonMotionIsTheTunedBehaviour() {
@@ -20,6 +54,15 @@ struct SkinTests {
         #expect(m.revealRate == Tuning.Battle.revealRate && m.letterGap == Tuning.Battle.letterGap && m.flight == Tuning.Battle.flight)
         #expect(m.hoverLift == Tuning.Juice.hoverLift && m.pressScale == Tuning.Juice.pressScale && m.sparks == Tuning.Juice.sparks)
         #expect(m.needsRepeat == 20)
+    }
+
+    @Test func cozyMotionIsSlowAndSoftAndNeonKeepsItsJuice() {
+        let c = Motion.cozy, n = Motion.neon
+        #expect(c.revealRate == 40 && c.letterGap == 0.06 && c.flight == 1.2 && c.needsRepeat == 45)
+        #expect(c.sparks == 0 && !c.needsFlash && !c.shakes && !c.letterPop && c.hearts == 3)
+        #expect(c.hoverLift < n.hoverLift && c.pressScale > n.pressScale && c.hoverResponse > n.hoverResponse)
+        #expect(n.shakes && n.letterPop && n.needsFlash && n.hearts == 0)
+        #expect(n.popLift == Tuning.Juice.popExtraLift && n.popDamping == Tuning.Juice.popDamping && n.pressDamping == Tuning.Juice.pressDamping)
     }
 
     /// Every phrase of a table, parameterised ones called with sample arguments.

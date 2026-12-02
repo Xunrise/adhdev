@@ -132,7 +132,7 @@ struct PrepScreen: View {
             Text(skin.wording.prepTheRound).font(skin.font(.numeral, 20, .black)).textCase(skin.caps)
             Text(skin.wording.prepXp(rounds.prepPending)).font(skin.font(.label, 12, .black)).textCase(skin.caps).foregroundColor(skin.ink.xp)
                 .contentTransition(.numericText()).animation(.spring, value: rounds.prepPending)
-            Text(skin.wording.prepNote(rounds.prepMinutes)).font(skin.font(.label, 10)).opacity(0.6)
+            Text(skin.wording.prepNote(rounds.prepMinutes)).font(skin.font(.label, 10)).opacity(skin.dim(0.6))
             Spacer()
             BreakBanner()
         }
@@ -142,9 +142,9 @@ struct PrepScreen: View {
         let w = skin.wording, started = !rounds.lineup.isEmpty
         return HStack(spacing: 10) {
             step("1", w.stepPick, on: !started, done: started)
-            Text("›").opacity(0.35)
+            Text("›").opacity(skin.dim(0.35))
             step("2", w.stepLineUp, on: started, done: false)
-            Text("›").opacity(0.35)
+            Text("›").opacity(skin.dim(0.35))
             step("3", w.stepStart, on: false, done: false)
         }
     }

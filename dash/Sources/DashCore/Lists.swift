@@ -11,6 +11,8 @@ public struct Entry: Equatable, Identifiable, Sendable {
 public struct ListSection: Equatable, Identifiable, Sendable {
     public enum Kind: Equatable, Sendable { case overdue, dueThisWeek, waiting, project }
     public let title: String
+    /// The same heading as written, for a skin that does not shout ("Overdue", a project name as it is).
+    public let plain: String
     public let kind: Kind
     public let entries: [Entry]
     public var id: String { title }
@@ -27,7 +29,7 @@ public enum Lists {
     public static func now(_ board: Board) -> [ListSection] {
         let open = entries(board).filter { !$0.item.isDone }
         func section(_ title: String, _ kind: ListSection.Kind, _ keep: (Item) -> Bool) -> ListSection {
-            ListSection(title: title, kind: kind, entries: byDue(open.filter { keep($0.item) }))
+            ListSection(title: title, plain: title.prefix(1) + title.dropFirst().lowercased(), kind: kind, entries: byDue(open.filter { keep($0.item) }))
         }
         return [
             section("OVERDUE", .overdue) { $0.status != .waiting && $0.overdue },
@@ -47,7 +49,7 @@ public enum Lists {
                 if ra == 3 { return (a.item.doneAt ?? "") > (b.item.doneAt ?? "") }
                 return dueBefore(a.item, b.item)
             }
-            return ListSection(title: p.name.uppercased(), kind: .project, entries: sorted)
+            return ListSection(title: p.name.uppercased(), plain: p.name, kind: .project, entries: sorted)
         }
     }
 

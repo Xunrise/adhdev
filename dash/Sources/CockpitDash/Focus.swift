@@ -59,7 +59,7 @@ private struct RunningRing: View {
                     Text(Formatting.mmss(rem)).font(skin.font(.numeral, size * 0.2, .black))
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: Int(rem))
-                    if let title { Text(title).font(skin.font(.body, size * 0.045)).lineLimit(1).opacity(0.6).frame(maxWidth: size * 0.7) }
+                    if let title { Text(title).font(skin.font(.body, size * 0.045)).lineLimit(1).opacity(skin.dim(0.6)).frame(maxWidth: size * 0.7) }
                 }
             }
         }
@@ -246,7 +246,7 @@ struct FocusPage: View {
                         Panel("Sessions") { SessionList(sessions: s.sessions) }
                     }
                 } else {
-                    Text("No blocks yet.").font(skin.font(.label, 12)).opacity(0.5)
+                    Text("No blocks yet.").font(skin.font(.label, 12)).opacity(skin.dim(0.5))
                 }
             }
             .padding(20)
@@ -286,7 +286,7 @@ private struct Heatmap: View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(0..<7, id: \.self) { r in
                 HStack(spacing: 3) {
-                    Text(Self.names[r]).font(skin.font(.label, 9)).opacity(0.5).frame(width: 28, alignment: .leading)
+                    Text(Self.names[r]).font(skin.font(.label, 9)).opacity(skin.dim(0.5)).frame(width: 28, alignment: .leading)
                     ForEach(Array(hours), id: \.self) { h in
                         let m = grid[r][h], k = Double(m) / top
                         RoundedRectangle(cornerRadius: skin.r(2)).fill(m == 0 ? skin.ink.ink.opacity(0.05) : skin.ink.good.opacity(0.25 + 0.75 * k))
@@ -297,7 +297,7 @@ private struct Heatmap: View {
             }
             HStack(spacing: 3) {
                 Spacer().frame(width: 28)
-                ForEach(Array(hours), id: \.self) { h in Text(h % 3 == 0 ? "\(h)" : "").font(skin.font(.label, 8)).opacity(0.4).frame(width: 16) }
+                ForEach(Array(hours), id: \.self) { h in Text(h % 3 == 0 ? "\(h)" : "").font(skin.font(.label, 8)).opacity(skin.dim(0.4)).frame(width: 16) }
             }
         }
     }
@@ -312,7 +312,7 @@ private struct ClientMinutesChart: View {
         Chart(clients) { c in
             BarMark(x: .value("Minutes", c.minutes), y: .value("Client", c.name), height: 14)
                 .foregroundStyle(skin.account(store.hex(account: c.name))).cornerRadius(3)
-                .annotation(position: .trailing) { Text("\(c.minutes)m").font(skin.font(.label, 9)).opacity(0.6) }
+                .annotation(position: .trailing) { Text("\(c.minutes)m").font(skin.font(.label, 9)).opacity(skin.dim(0.6)) }
         }
         .chartYAxis { AxisMarks(preset: .extended, position: .leading) { AxisValueLabel(horizontalSpacing: 8).font(skin.font(.label, 10, .semibold)) } }
         .frame(height: max(120, CGFloat(clients.count) * 26))
@@ -331,11 +331,11 @@ private struct SessionList: View {
                     let (icon, color): (String, Color) = s.isBreak ? ("cup.and.saucer.fill", skin.ink.rest)
                         : s.outcome == "completed" ? ("checkmark.circle.fill", skin.ink.good) : ("xmark.circle", skin.ink.danger)
                     HStack(spacing: 10) {
-                        Text(s.started.formatted(.dateTime.month(.abbreviated).day().hour().minute())).font(skin.font(.label, 10)).opacity(0.5).frame(width: 110, alignment: .leading)
+                        Text(s.started.formatted(.dateTime.month(.abbreviated).day().hour().minute())).font(skin.font(.label, 10)).opacity(skin.dim(0.5)).frame(width: 110, alignment: .leading)
                         Image(systemName: icon).foregroundColor(color)
                         Text(title(s)).font(skin.font(.body, 11)).lineLimit(1)
                         Spacer()
-                        Text("\(s.actual)/\(s.planned)m").font(skin.font(.label, 10, .bold)).opacity(0.7)
+                        Text("\(s.actual)/\(s.planned)m").font(skin.font(.label, 10, .bold)).opacity(skin.dim(0.7))
                     }
                     .padding(.vertical, 5).padding(.horizontal, 8)
                     .background(RoundedRectangle(cornerRadius: skin.r(6)).fill(skin.ink.ink.opacity(0.03)))

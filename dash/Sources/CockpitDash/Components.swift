@@ -14,7 +14,7 @@ struct Panel<C: View>: View {
     init(verbatim title: String, @ViewBuilder content: () -> C) { self.title = title; applyCaps = false; self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(skin.font(.label, 10, .heavy)).textCase(applyCaps ? skin.caps : nil).opacity(0.55)
+            Text(title).font(skin.font(.label, 10, .heavy)).textCase(applyCaps ? skin.caps : nil).opacity(skin.dim(0.55))
             content
         }
         .padding(16)
@@ -62,6 +62,23 @@ struct Chip: View {
     }
 }
 
+/// The ☾ / ☕ switch of the top bars: Neon is the moon, Cozy is the cup. Writes `Prefs.skin`; every view follows live.
+struct SkinToggle: View {
+    @Environment(\.skin) private var skin
+    @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
+
+    var body: some View {
+        let cozy = skin.id == .cozy
+        JuicyButton(color: skin.ink.primary, lift: 1.1, radius: 14, action: { skinID = (cozy ? SkinID.neon : .cozy).rawValue; Sound.click() }) {
+            Text(cozy ? "☾" : "☕").font(.system(size: 15))
+                .frame(width: 30, height: 28)
+                .background(Circle().fill(skin.ink.ink.opacity(0.06)).overlay(Circle().stroke(skin.ink.primary.opacity(0.3))))
+                .contentShape(Circle())
+        }
+        .help(cozy ? "Switch to Neon" : "Switch to Cozy")
+    }
+}
+
 /// A labelled value card; clickable when `action` is set.
 struct Tile: View {
     @Environment(\.skin) private var skin
@@ -78,11 +95,11 @@ struct Tile: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: icon).foregroundColor(color).glow(color, 6)
-                Text(title).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(0.6)
+                Text(title).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.6))
             }
             Text(value).font(skin.font(.numeral, 22, .black)).glow(color.opacity(0.6), 6)
                 .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: value)
-            Text(sub).font(skin.font(.label, 10)).opacity(0.5)
+            Text(sub).font(skin.font(.label, 10)).opacity(skin.dim(0.5))
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

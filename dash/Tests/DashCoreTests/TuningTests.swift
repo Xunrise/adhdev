@@ -55,6 +55,7 @@ struct TuningTests {
         #expect([T.swayX, T.swayY, T.swayPeriod] == [18, 10, 6])
         #expect([T.windowWidthFraction, T.windowHeightFraction, T.windowMinWidth, T.windowMinHeight] == [0.4, 0.24, 140, 70])
         #expect([T.windowTop, T.windowGap, T.shipReserve] == [16, 12, 56])
+        #expect([T.lampWidth, T.lampTop] == [36, 26])
     }
 
     @Test func round() {
@@ -63,5 +64,14 @@ struct TuningTests {
         #expect(T.prepMinuteCap == 10 && T.meterMax == 2.2 && T.meterTicks == [0.5, 1.0, 1.6] && T.meterWidth == 120)
         #expect([T.xpPerMinute, T.bountyClaude, T.bountySolo, T.objectivesBonus, T.sweepPerBoss] == [2, 40, 25, 1.25, 0.25])
         #expect([T.countDuration, T.countStagger] == [0.5, 0.3])
+    }
+
+    @Test func cozy() {
+        typealias T = Tuning.Cozy
+        #expect([T.revealRate, T.flight, T.letterGap] == [40, 1.2, 0.06])
+        #expect([T.hoverResponse, T.hoverDamping, T.hoverLift, T.pressScale] == [0.4, 0.9, 1.01, 0.98])
+        #expect([T.pressDamping, T.popLift, T.popDamping] == [0.85, 0.01, 0.85])
+        #expect(T.needsRepeat == 45 && [T.twitchEvery, T.twitchLength, T.earTurnHold] == [3, 0.35, 1])
+        #expect(T.hearts == 3 && [T.tuckDuration, T.lampFade] == [1.2, 8])
     }
 }

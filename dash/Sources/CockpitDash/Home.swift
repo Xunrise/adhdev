@@ -33,7 +33,7 @@ struct HomeView: View {
                         Panel("Clients") { ClientChart(bars: c.clients) { nav.go(.client($0)) } }
                     }
                     Panel("Open projects") {
-                        if c.projects.isEmpty { Text("Nothing open.").font(skin.font(.label, 12)).opacity(0.5) }
+                        if c.projects.isEmpty { Text("Nothing open.").font(skin.font(.label, 12)).opacity(skin.dim(0.5)) }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
                             ForEach(c.projects) { p in ProjectCardView(card: p, color: skin.account(store.hex(account: p.account))) { nav.go(.client(p.account)) } }
                         }
@@ -42,7 +42,7 @@ struct HomeView: View {
                 .padding(20)
             }
         } else {
-            Text("Loading").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(0.35).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("Loading").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(skin.dim(0.35)).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -69,10 +69,10 @@ struct LevelTile: View {
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.level)
             }.frame(width: 72, height: 72)
             VStack(alignment: .leading, spacing: 4) {
-                Text(skin.wording.level).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(0.6)
-                Text(skin.wording.xpAmount(stats.xp)).font(skin.font(.label, 16, .bold))
+                Text(skin.wording.level).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.6)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(skin.wording.xpAmount(stats.xp)).font(skin.font(.label, 16, .bold)).lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.xp)
-                Text("\(max(0, stats.xpNext - stats.xpInto)) to next").font(skin.font(.label, 10)).opacity(0.5)
+                Text("\(max(0, stats.xpNext - stats.xpInto)) to next").font(skin.font(.label, 10)).opacity(skin.dim(0.5)).lineLimit(1).minimumScaleFactor(0.7)
             }
         }
         .padding(16)
@@ -160,7 +160,7 @@ struct ProjectCardView: View {
                     HStack(spacing: 8) {
                         Text("\(card.open) open")
                         if card.late > 0 { Text("\(card.late) late").foregroundColor(skin.ink.danger) }
-                        Text("\(card.done) done").opacity(0.5)
+                        Text("\(card.done) done").opacity(skin.dim(0.5))
                     }.font(skin.font(.label, 10))
                 }
                 Spacer(minLength: 0)

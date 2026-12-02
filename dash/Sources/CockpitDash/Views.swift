@@ -96,7 +96,7 @@ struct Sidebar: View {
                 Text(label).font(skin.font(.label, 12, on ? .heavy : .medium))
                 Spacer()
                 if late > 0 { Text("\(late)").font(skin.font(.label, 10, .bold)).foregroundColor(skin.ink.danger) }
-                if let open { Text("\(open)").font(skin.font(.label, 10)).opacity(0.5) }
+                if let open { Text("\(open)").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(on ? color.opacity(0.15) : .clear))
@@ -133,7 +133,7 @@ struct TopBar: View {
                                 .glow(skin.ink.primary, 6)
                         }
                         .animation(.spring(response: 0.6, dampingFraction: 0.6), value: s?.xpInto)
-                    Text(skin.wording.xpOf(s?.xpInto ?? 0, s?.xpNext ?? 100)).font(skin.font(.label, 10)).opacity(0.6)
+                    Text(skin.wording.xpOf(s?.xpInto ?? 0, s?.xpNext ?? 100)).font(skin.font(.label, 10)).opacity(skin.dim(0.6)).lineLimit(1).fixedSize()
                 }
             }
             if stats {
@@ -146,6 +146,7 @@ struct TopBar: View {
             FightCards()
             RoundControls()
             FocusDock()
+            SkinToggle()
         }
     }
 

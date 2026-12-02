@@ -154,6 +154,9 @@ public enum Tuning {
         public static let windowMinHeight = 70.0
         public static let windowTop = 16.0
         public static let windowGap = 12.0
+        /// The cozy lamp: its width and where its shade starts.
+        public static let lampWidth = 36.0
+        public static let lampTop = 26.0
         /// The Neon ship's strip along the bottom, kept clear of bosses in row mode.
         public static let shipReserve = 56.0
     }
@@ -181,5 +184,32 @@ public enum Tuning {
         /// Summary card: each line counts up over `countDuration`, starting `countStagger` after the one before.
         public static let countDuration = 0.5
         public static let countStagger = 0.3
+    }
+
+    /// The Cozy skin's juice: slower and softer than Neon, never jumpy. Pinned by `TuningTests`.
+    public enum Cozy {
+        /// Dialogue, characters per second.
+        public static let revealRate = 40.0
+        public static let flight = 1.2
+        public static let letterGap = 0.06
+        public static let hoverResponse = 0.4
+        public static let hoverDamping = 0.9
+        public static let hoverLift = 1.01
+        public static let pressScale = 0.98
+        public static let pressDamping = 0.85
+        public static let popLift = 0.01
+        public static let popDamping = 0.85
+        /// A cat that wants you plays its chime again at most this often.
+        public static let needsRepeat: TimeInterval = 45
+        /// The ear twitch of a cat that wants you: every `twitchEvery` seconds, for `twitchLength`.
+        public static let twitchEvery = 3.0
+        public static let twitchLength = 0.35
+        /// The ear stays turned to you this long after the last keystroke.
+        public static let earTurnHold: TimeInterval = 1
+        /// Hearts when a message lands.
+        public static let hearts = 3
+        /// The blanket slides over the cat for this long; the lamp then fades back from its glow over `lampFade`.
+        public static let tuckDuration = 1.2
+        public static let lampFade: TimeInterval = 8
     }
 }

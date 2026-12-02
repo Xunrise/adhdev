@@ -47,31 +47,34 @@ extension Battle {
             a.mana += ((boss.manaFree ?? 0) - a.mana) * ease
             let wantHUD = k == hovered || k == forced
             a.hud = min(1, max(0, a.hud + (wantHUD ? 1 : -1) * dt / B.hudFade))
+            let wantEar = k == target && now.timeIntervalSince(lastTyped) < Tuning.Cozy.earTurnHold
+            a.ear += ((wantEar ? 1 : 0) - a.ear) * min(1, dt * 10)
             anim[k] = a
+            let cozy = skin.id == .cozy
 
             let col = skin.crab(boss.look)
             let dead = a.victoryAt.map { now.timeIntervalSince($0) } ?? -1
-            if dead < 0.6 {
+            if cozy || dead < 0.6 {
                 var l = ctx
                 l.translateBy(x: c.x, y: c.y)
                 l.scaleBy(x: s, y: s)
-                let flash = now.timeIntervalSince(a.hitAt) < 0.1
-                let p = CrabArt.paths(center: CGPoint(x: 0, y: Self.crabY), px: 7, step: Int(t * (boss.look.scurries ? 10 : 3)) % 2 == 0, blink: t.truncatingRemainder(dividingBy: 4) < 0.12)
-                l.opacity = dead < 0 ? 1 : 1 - dead / 0.6
-                l.drawLayer { g in g.addFilter(.blur(radius: 18)); g.fill(p.body, with: .color((flash ? skin.ink.ink : col).opacity(0.9))) }
-                l.fill(p.body, with: .color(flash ? skin.ink.ink : col))
-                l.fill(p.eyes, with: .color(skin.ink.eye))
-                l.opacity = 1
+                let flash = !cozy && now.timeIntervalSince(a.hitAt) < 0.1
+                var pose = CatPose(t: t, earTurn: a.ear)
+                pose.landed = a.landedAt.map { now.timeIntervalSince($0) } ?? 9
+                pose.swish = attacks[k].map { max(0, 1 - now.timeIntervalSince($0) / 1.2) } ?? 0
+                pose.tuck = cozy && dead >= 0 ? min(1, dead / Tuning.Cozy.tuckDuration) : 0
+                BossArt.draw(&l, skin: skin, look: boss.look, pose: pose, flash: flash, fade: dead < 0 ? 1 : 1 - dead / 0.6)
                 if k == target, dead < 0 { reticle(&l, t) }
                 hud(&l, boss, a, on: k == target)
             }
             let below = CGPoint(x: c.x, y: c.y + 85 * s)
-            if let at = attacks[k] { attackOrb(&ctx, at: now.timeIntervalSince(at), from: c, to: below, color: col) }
+            if !cozy, let at = attacks[k] { attackOrb(&ctx, at: now.timeIntervalSince(at), from: c, to: below, color: col) }
             if k != target, let at = attacks[k], now.timeIntervalSince(at) < 4 { bubble(&ctx, Dialogue.bubble(boss.face), at: CGPoint(x: c.x, y: c.y + 80 * s), color: col) }
-            if dead >= 0 { defeated(&ctx, c, dead, col) }
+            if dead >= 0 { cozy ? tuckedIn(&ctx, c, dead, boss) : defeated(&ctx, c, dead, col) }
         }
 
         // the player's ship rides the bottom of the stage; letters launch from the input past it
+        guard skin.id == .neon else { return }
         let ship = CGPoint(x: w / 2, y: h - 24 + sin(t * 3) * 3)
         var tri = Path()
         tri.move(to: CGPoint(x: ship.x, y: ship.y - 14)); tri.addLine(to: CGPoint(x: ship.x - 11, y: ship.y + 9)); tri.addLine(to: CGPoint(x: ship.x + 11, y: ship.y + 9)); tri.closeSubpath()
@@ -106,7 +109,7 @@ extension Battle {
     /// Name and state always; the bars and the status line fade in with `a.hud`. Drawn in the boss's own scaled
     /// space: its footprint is `Tuning.Stage.footprintWidth` by `footprintHeight` around the origin.
     private func hud(_ ctx: inout GraphicsContext, _ boss: BattleBoss, _ a: Anim, on: Bool) {
-        ctx.opacity = on ? 1 : 0.6
+        ctx.opacity = on ? 1 : skin.dim(0.6)
         let y = -66.0, bw = 110.0
         let pill = skin.tone(boss.look.pill)
         let name = ctx.resolve(text(boss.key, 11, .black, skin.ink.ink, role: .code))
@@ -128,7 +131,7 @@ extension Battle {
         if boss.face.state == .working, let st = boss.face.status {
             ctx.draw(text("⟳ " + String(st.prefix(26)), 9, .semibold, skin.ink.primary), at: CGPoint(x: 0, y: y + 14))
         } else {
-            ctx.draw(Text(String(boss.title.prefix(26))).font(skin.font(.body, 9)).foregroundColor(skin.ink.ink.opacity(0.7)), at: CGPoint(x: 0, y: y + 14))
+            ctx.draw(Text(String(boss.title.prefix(26))).font(skin.font(.body, 9)).foregroundColor(skin.ink.ink.opacity(skin.dim(0.7))), at: CGPoint(x: 0, y: y + 14))
         }
         bar(&ctx, CGRect(x: -bw / 2, y: 40, width: bw, height: 6), fraction: a.hp, colors: [skin.ink.danger, skin.ink.hp], glow: skin.ink.danger)
         let o = boss.objectives
@@ -141,6 +144,13 @@ extension Battle {
 
     private func reticle(_ ctx: inout GraphicsContext, _ t: Double) {
         let c = CGPoint(x: 0, y: Self.crabY)
+        if skin.id == .cozy {
+            // a slow, soft ring: whose turn it is to talk
+            let r: CGFloat = 58 + sin(t * 1.2) * 2
+            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(skin.ink.primary.opacity(0.35)),
+                       style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 7]))
+            return
+        }
         let r: CGFloat = 55 + sin(t * 4) * 3
         let spin = Angle.radians(t * 0.8)
         for i in 0..<4 {
@@ -180,6 +190,16 @@ extension Battle {
         ctx.draw(Text(skin.cased(skin.wording.defeated)).font(skin.font(.numeral, min(40, max(16, (size.width - 16) / 6.5)), .black)).foregroundColor(skin.ink.ink.opacity(min(1, dead * 2) * max(0, 2.2 - dead))), at: CGPoint(x: c.x, y: c.y + 20))
     }
 
+    /// Cozy defeat: the label and the warmth counting up under the tucked-in cat.
+    private func tuckedIn(_ ctx: inout GraphicsContext, _ c: CGPoint, _ dead: Double, _ boss: BattleBoss) {
+        let fade = min(1, max(0, (dead - 0.5) / 0.6))
+        let amount = boss.face.state == .solo ? Tuning.Round.bountySolo : Tuning.Round.bountyClaude
+        let n = Int(amount * min(1, max(0, (dead - 0.8) / 1.0)))
+        let y = c.y + 74
+        ctx.draw(Text(skin.wording.defeated).font(skin.font(.title, 22, .semibold)).foregroundColor(skin.ink.ink.opacity(fade)), at: CGPoint(x: c.x, y: y))
+        ctx.draw(Text(skin.wording.xpAmount(n)).font(skin.font(.numeral, 18, .semibold)).foregroundColor(skin.ink.primary.opacity(fade)), at: CGPoint(x: c.x, y: y + 24))
+    }
+
     /// Homing letters: each flies from its place in the input to the target on an arc, with a short trail.
     private func projectiles(_ ctx: inout GraphicsContext, _ now: Date) {
         var keep: [Shot] = []
@@ -187,9 +207,10 @@ extension Battle {
             guard let pos = anim[s.target]?.pos else { continue }
             let goal = CGPoint(x: pos.x + stageOrigin.x, y: pos.y + stageOrigin.y)
             let k = (now.timeIntervalSince(s.fired) - s.delay) / B.flight
+            let cozy = skin.id == .cozy
             if k < 0 {
                 keep.append(s)
-                ctx.draw(Text(String(s.ch)).font(skin.font(.numeral, 22, .black)).foregroundColor(skin.ink.ink), at: s.start)
+                ctx.draw(Text(String(s.ch)).font(skin.font(.numeral, cozy ? 20 : 22, cozy ? .semibold : .black)).foregroundColor(skin.ink.ink), at: s.start)
                 continue
             }
             if k >= 1 {
@@ -198,6 +219,16 @@ extension Battle {
                 continue
             }
             keep.append(s)
+            if cozy {
+                // drifts up like steam: a lazy ease, a slow wobble, thinning out
+                let e = k * k * (3 - 2 * k)
+                let p = CGPoint(x: s.start.x + (goal.x - s.start.x) * e + sin(k * .pi * 3 + Double(s.ch.hashValue % 7)) * 12 * s.side * (1 - k * 0.5),
+                                y: s.start.y + (goal.y - s.start.y) * e)
+                let glyph = Text(String(s.ch)).font(skin.font(.numeral, 20 - 6 * k, .semibold))
+                ctx.drawLayer { l in l.addFilter(.blur(radius: 4)); l.draw(glyph.foregroundColor(skin.ink.primary.opacity(0.35 * (1 - k))), at: p) }
+                ctx.draw(glyph.foregroundColor(skin.ink.ink.opacity(1 - 0.7 * k * k)), at: p)
+                continue
+            }
             let path = { (k: Double) -> CGPoint in
                 let e = k * k * (3 - 2 * k)
                 return CGPoint(x: s.start.x + (goal.x - s.start.x) * e + sin(k * .pi) * 60 * s.side, y: s.start.y + (goal.y - s.start.y) * e)
@@ -228,6 +259,15 @@ extension Battle {
             guard let pos = anim[pop.target]?.pos else { continue }
             let c = CGPoint(x: pos.x + stageOrigin.x, y: pos.y + stageOrigin.y)
             let a = now.timeIntervalSince(pop.born)
+            if a < 0 { continue }
+            if skin.id == .cozy {
+                // hearts and "+1 purr" float up slowly and fade; nothing pops
+                let heart = pop.text == "♥"
+                let off = heart ? CGFloat(pop.slot - 1) * 20 : 0
+                ctx.draw(Text(pop.text).font(skin.font(heart ? .body : .numeral, heart ? 20 : 18, .semibold)).foregroundColor(pop.color.opacity(max(0, 1 - a / 1.4))),
+                         at: CGPoint(x: c.x + (heart ? off : 70), y: c.y - (heart ? 44 : 20) - a * 34))
+                continue
+            }
             let tool = pop.text.hasPrefix("⚙")
             ctx.draw(Text(pop.text).font(skin.font(.numeral, tool ? 12 : 22 + 8 * (1 - a), .black)).foregroundColor(pop.color.opacity(max(0, 1 - a / 1.4))),
                      at: CGPoint(x: c.x + (tool ? -90 : 80), y: c.y - (tool ? -40 : 30) - a * 50))

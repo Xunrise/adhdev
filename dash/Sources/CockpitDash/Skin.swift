@@ -10,6 +10,11 @@ struct Ink {
     var primary, good, xp, hp, danger, warn, boss, heat, gold, rest: Color
     /// Quiet text, dimmed shapes, the crab's eyes, the mana bar, and an account without a colour.
     var muted, ash, eye, mana, fallback: Color
+    /// The room and the cats' coats (Cozy art; fills only). Neon never reads them.
+    var dusk, lamp, rug, blanket: Color
+    /// State-pill text (darker than the token on Cozy so it reads on its own tint).
+    var pillPrimary, pillWarn, pillDanger, pillMuted: Color
+    var furWorking, furTurn, furNeeds, furStarting, furEnded: Color
 }
 
 /// What a font is for. The skin decides the design; the call site only says the role.
@@ -50,23 +55,41 @@ struct Skin {
 
     /// A state pill's background and text.
     func tone(_ pill: BossLook.Pill) -> (fill: Color, text: Color) {
-        let c = switch pill {
-        case .working, .starting: ink.primary
-        case .turn: ink.warn
-        case .needs: ink.danger
-        case .off: ink.muted
+        let (c, text) = switch pill {
+        case .working, .starting: (ink.primary, ink.pillPrimary)
+        case .turn: (ink.warn, ink.pillWarn)
+        case .needs: (ink.danger, ink.pillDanger)
+        case .off: (ink.muted, ink.pillMuted)
         }
-        return (c.opacity(0.15), c)
+        return (c.opacity(0.15), text)
     }
 
+    /// Dimmed text: Neon's opacity as written; Cozy never goes under 0.8, so quiet text still reads on oat.
+    func dim(_ opacity: Double) -> Double { id == .cozy ? max(opacity, 0.8) : opacity }
+
     /// The account's own colour from the board (`#rrggbb`), else the fallback.
-    func account(_ hex: String?) -> Color { hex.flatMap(Color.init(hex:)) ?? ink.fallback }
+    /// On Cozy it is darkened until it reads on the darkest surface (the stage floor).
+    func account(_ hex: String?) -> Color {
+        guard let hex else { return ink.fallback }
+        return Color(hex: id == .cozy ? Contrast.readable(hex, on: CozyHex.stage) : hex) ?? ink.fallback
+    }
 
     func crab(_ look: BossLook) -> Color {
         switch look.crab {
         case .boss: ink.boss
         case .alarm: ink.danger
         case .idle: ink.ash
+        }
+    }
+
+    /// The cat's coat: the state's colour (sage working, butter your turn, rose wants you, lavender waking up, grey asleep).
+    func fur(_ look: BossLook) -> Color {
+        switch look.pill {
+        case .working: ink.furWorking
+        case .turn: ink.furTurn
+        case .needs: ink.furNeeds
+        case .starting: ink.furStarting
+        case .off: ink.furEnded
         }
     }
 
@@ -124,12 +147,15 @@ extension Skin {
             warn: Color(red: 1, green: 0.75, blue: 0.2), boss: Color(red: 0.85, green: 0.47, blue: 0.34), heat: .orange,
             gold: .yellow, rest: Color(red: 0.4, green: 0.8, blue: 1),
             muted: .gray, ash: Color(white: 0.5), eye: Color(white: 0.06), mana: Color(red: 0.35, green: 0.6, blue: 1),
-            fallback: Color(red: 0.6, green: 0.7, blue: 1)),
+            fallback: Color(red: 0.6, green: 0.7, blue: 1),
+            dusk: Color(red: 0.01, green: 0.01, blue: 0.04), lamp: .yellow, rug: Color(white: 0.1), blanket: .purple,
+            pillPrimary: .cyan, pillWarn: Color(red: 1, green: 0.75, blue: 0.2), pillDanger: Color(red: 1, green: 0.25, blue: 0.3), pillMuted: .gray,
+            furWorking: .green, furTurn: .yellow, furNeeds: Color(red: 1, green: 0.25, blue: 0.3), furStarting: .cyan, furEnded: Color(white: 0.5)),
         motion: .neon, colorScheme: .dark, wording: .neon, caps: .uppercase,
         design: { $0 == .title || $0 == .body ? nil : .monospaced },
         radii: { $0 })
 
-    /// Placeholder tokens from the plan; not reachable from the UI until the Cozy PR.
+    /// Oat, paper and cocoa: light, soft and brown.
     static let cozy = Skin(
         id: .cozy,
         ink: Ink(
@@ -138,8 +164,13 @@ extension Skin {
             danger: hex(CozyHex.danger), warn: hex(CozyHex.warn), boss: hex(CozyHex.boss), heat: hex(CozyHex.heat),
             gold: hex(CozyHex.gold), rest: hex(CozyHex.rest),
             muted: hex(CozyHex.muted), ash: hex(CozyHex.ash), eye: hex(CozyHex.eye), mana: hex(CozyHex.mana),
-            fallback: hex(CozyHex.fallback)),
-        motion: .neon, colorScheme: .light, wording: .cozy, caps: nil,
+            fallback: hex(CozyHex.fallback),
+            dusk: hex(CozyHex.dusk), lamp: hex(CozyHex.lamp), rug: hex(CozyHex.rug), blanket: hex(CozyHex.blanket),
+            pillPrimary: hex(CozyHex.primaryPill), pillWarn: hex(CozyHex.warnPill), pillDanger: hex(CozyHex.dangerPill),
+            pillMuted: hex(CozyHex.mutedPill),
+            furWorking: hex(CozyHex.furWorking), furTurn: hex(CozyHex.furTurn), furNeeds: hex(CozyHex.furNeeds),
+            furStarting: hex(CozyHex.furStarting), furEnded: hex(CozyHex.furEnded)),
+        motion: .cozy, colorScheme: .light, wording: .cozy, caps: nil,
         design: { switch $0 {
         case .numeral, .title: .serif
         case .code: .monospaced
