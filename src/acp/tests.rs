@@ -499,7 +499,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 /// The tools are synchronous and run on a blocking thread of the daemon, as here.
 async fn join(h: &H, key: &str, fight: Option<i64>, agent: bool) -> Result<Value> {
     let (ctx, key) = (h.ctx.clone(), key.to_string());
-    blocking(move || fights::join(&ctx, &key, fight, agent)).await
+    blocking(move || fights::join(&ctx, &key, fight, agent, &[])).await
 }
 
 async fn flee(h: &H, key: &str, status: &str) -> Result<Value> {
@@ -838,5 +838,158 @@ async fn quest_start_runs_the_giver_in_the_project_repo_and_reuses_a_live_one() 
     let (_, v) = go("{}").await;
     assert_eq!(v["key"], "quest:home");
     let (st, _) = go(r#"{"minutes":0}"#).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+async fn thread(r: &axum::Router, key: &str, query: &str) -> Value {
+    let (st, v) = send(r, req("GET", &format!("/api/acp/{key}/thread{query}"), H, false, "")).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    v
+}
+
+fn stored(s: &AppState) -> usize {
+    s.ctx.db().unwrap().query_row("SELECT count(*) FROM acp_turns", [], |r| r.get::<_, usize>(0)).unwrap()
+}
+
+/// A ticket with a started session whose seed turn has been stored.
+async fn with_seed(fake: &Fake, s: &AppState, r: &axum::Router) -> String {
+    let k = tickets::create(
+        &s.ctx.db().unwrap(),
+        NewTicket { repo: "demo".into(), title: "t".into(), body: "the body".into(), ..Default::default() },
+    )
+    .unwrap();
+    fake.configure(|c| {
+        c.updates = vec![
+            chunk("first\n\n    indented "),
+            json!({"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "Read it", "kind": "read", "status": "completed"}),
+            chunk("then more"),
+        ]
+    });
+    send(r, req("POST", &format!("/api/acp/{k}/start"), H, true, "")).await;
+    until("the seed turn", || stored(s) == 1).await;
+    k
+}
+
+#[tokio::test]
+async fn a_turn_is_stored_and_served_newest_first_then_paged_with_before() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let k = with_seed(&fake, &s, &r).await;
+    for (n, text) in ["two", "three"].iter().enumerate() {
+        let (st, _) =
+            send(&r, req("POST", &format!("/api/acp/{k}/prompt"), H, true, &format!(r#"{{"text":"{text}"}}"#))).await;
+        assert_eq!(st, StatusCode::OK);
+        until("the turn", || stored(&s) == n + 2).await;
+    }
+    let v = thread(&r, &k, "").await;
+    let turns = v["turns"].as_array().unwrap();
+    let got: Vec<_> =
+        turns.iter().map(|t| (t["kind"].as_str().unwrap(), t["prompt"].as_str().unwrap().to_string())).collect();
+    assert_eq!(v["more"], false);
+    assert_eq!(got[..2], [("user", "three".to_string()), ("user", "two".to_string())]);
+    assert_eq!(got[2].0, "seed");
+    assert!(got[2].1.contains("the body"));
+    let seed = &turns[2];
+    assert_eq!(seed["reply"], "first\n\n    indented then more", "raw reply, whitespace intact");
+    assert_eq!(seed["stop_reason"], "end_turn");
+    assert_eq!(seed["tools"][0]["title"], "Read it");
+    assert_eq!(seed["tools"][0]["offset"], "first\n\n    indented ".len());
+    assert!(seed["error"].is_null() && seed["round"].is_null());
+    if let Some(out) = std::env::var_os("THREAD_SAMPLE_OUT") {
+        std::fs::write(out, serde_json::to_string_pretty(&v).unwrap() + "\n").unwrap();
+    }
+    // pages: two newest, then the rest before the last id seen
+    let v = thread(&r, &k, "?limit=2").await;
+    assert_eq!((v["turns"].as_array().unwrap().len(), v["more"].as_bool()), (2, Some(true)));
+    let last = v["turns"][1]["id"].as_i64().unwrap();
+    let v = thread(&r, &k, &format!("?limit=2&before={last}")).await;
+    assert_eq!(
+        (v["turns"].as_array().unwrap().len(), v["more"].as_bool(), v["turns"][0]["kind"].as_str()),
+        (1, Some(false), Some("seed"))
+    );
+    // a limit of zero or beyond the cap is clamped, another session has no turns
+    assert_eq!(thread(&r, &k, "?limit=0").await["turns"].as_array().unwrap().len(), 1);
+    assert_eq!(thread(&r, "DEM-99", "").await, json!({"turns": [], "more": false}));
+}
+
+#[tokio::test]
+async fn the_thread_survives_a_hub_rebuild() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let k = with_seed(&fake, &s, &r).await;
+    let hub = Hub::new(s.ctx.clone(), fake.spawn());
+    assert!(hub.get(&k).is_none());
+    let v = hub.thread(&s.ctx.db().unwrap(), &k, None, None).unwrap();
+    assert_eq!(v["turns"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_turn_names_the_round_it_fell_in() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let k = with_seed(&fake, &s, &r).await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    tools::call(&s.ctx, "round.start", json!({"planned_min": 25, "lineup": [&k]})).unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    send(&r, req("POST", &format!("/api/acp/{k}/prompt"), H, true, r#"{"text":"in the round"}"#)).await;
+    until("the turn", || stored(&s) == 2).await;
+    let v = thread(&r, &k, "").await;
+    assert_eq!(v["turns"][0]["round"], 1);
+    assert!(v["turns"][1]["round"].is_null(), "the seed came before the round");
+}
+
+#[tokio::test]
+async fn an_agent_that_exits_mid_turn_stores_the_partial_reply_and_the_error() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let k = tickets::create(
+        &s.ctx.db().unwrap(),
+        NewTicket { repo: "demo".into(), title: "t".into(), ..Default::default() },
+    )
+    .unwrap();
+    fake.configure(|c| {
+        c.hold = true;
+        c.updates = vec![chunk("half a rep")];
+    });
+    send(&r, req("POST", &format!("/api/acp/{k}/start"), H, true, "")).await;
+    until("the partial reply", || s.acp.get(&k).is_some_and(|x| x.json()["message"] == "half a rep")).await;
+    fake.crash();
+    until("the stored turn", || stored(&s) == 1).await;
+    let v = thread(&r, &k, "").await;
+    assert_eq!(
+        (v["turns"][0]["reply"].as_str(), v["turns"][0]["error"].as_str()),
+        (Some("half a rep"), Some("agent exited"))
+    );
+    assert!(v["turns"][0]["stop_reason"].is_null());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(stored(&s), 1, "the turn is stored once");
+}
+
+#[tokio::test]
+async fn focus_reaches_the_seed() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let k = tickets::create(
+        &s.ctx.db().unwrap(),
+        NewTicket { repo: "demo".into(), title: "t".into(), body: "the body".into(), ..Default::default() },
+    )
+    .unwrap();
+    let (st, v) = send(
+        &r,
+        req(
+            "POST",
+            "/api/tools/fight.join",
+            H,
+            true,
+            &format!(r#"{{"key":"{k}","focus":["fix the parser","add a test"]}}"#),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    until_prompts(&fake, 1).await;
+    let text = fake.params("session/prompt")[0]["prompt"][0]["text"].as_str().unwrap().to_string();
+    assert!(text.ends_with("the body\n\nThis round, go after:\n- fix the parser\n- add a test"), "{text}");
+    let (st, _) =
+        send(&r, req("POST", "/api/tools/fight.join", H, true, &format!(r#"{{"key":"{k}","focus":"nope"}}"#))).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 }

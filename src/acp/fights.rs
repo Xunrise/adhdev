@@ -108,8 +108,9 @@ fn join_db(conn: &Connection, now: &str, key: &str, fight: Option<i64>, agent: b
 }
 
 /// The ticket joins a fight and is put in `doing`. A Claude boss (`agent`) starts its session at once, seeded with
-/// the ticket; a solo boss has none. Needs the daemon for the session.
-pub fn join(ctx: &Ctx, key: &str, fight: Option<i64>, agent: bool) -> Result<Value> {
+/// the ticket and, when given, what `focus` says to go after; a solo boss has no session. Needs the daemon for
+/// the session.
+pub fn join(ctx: &Ctx, key: &str, fight: Option<i64>, agent: bool, focus: &[String]) -> Result<Value> {
     let conn = ctx.db()?;
     let t = tickets::get(&conn, key)?;
     if matches!(t.status.as_str(), "done" | "canceled") {
@@ -123,7 +124,7 @@ pub fn join(ctx: &Ctx, key: &str, fight: Option<i64>, agent: bool) -> Result<Val
     }
     let hub = if agent { Some(ctx.hub()?) } else { None };
     if let Some(hub) = &hub {
-        super::block_on(hub.start(key, StartArgs::default()))??;
+        super::block_on(hub.start(key, StartArgs { focus: focus.to_vec(), ..Default::default() }))??;
     }
     match join_db(&conn, &iso_from_ms(ctx.now()), key, fight, agent) {
         Ok(id) => Ok(json!({"fight": id, "key": key, "agent": agent})),

@@ -57,6 +57,12 @@ const MIGRATIONS: &[&str] = &[
        at TEXT NOT NULL, acked TEXT);
      CREATE INDEX outbox_item ON outbox(source, ext_id);
      CREATE INDEX outbox_pending ON outbox(id) WHERE acked IS NULL;",
+    // v8: one row per ACP turn, the history of a session; `kind` is `seed` (the briefing) or `user`, `reply` is the raw
+    // message and `tools` a JSON array whose `offset` places each call in it
+    "CREATE TABLE acp_turns(id INTEGER PRIMARY KEY, key TEXT NOT NULL, session TEXT, kind TEXT NOT NULL DEFAULT 'user',
+       started TEXT NOT NULL, ended TEXT NOT NULL, prompt TEXT NOT NULL, reply TEXT NOT NULL,
+       tools TEXT NOT NULL DEFAULT '[]', stop_reason TEXT, error TEXT);
+     CREATE INDEX acp_turns_key ON acp_turns(key, id);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -170,6 +176,7 @@ mod tests {
         );
         assert!(c.prepare("SELECT ended FROM fights").is_ok());
         assert!(c.prepare("SELECT payload, acked FROM outbox").is_ok());
+        assert!(c.prepare("SELECT reply, tools, stop_reason FROM acp_turns").is_ok());
         assert!(c.prepare("SELECT account FROM projects").is_ok() && c.prepare("SELECT ticket FROM items").is_ok());
     }
 }
