@@ -287,3 +287,35 @@ public enum Quote {
         quoted(text) + "\n\n" + draft
     }
 }
+
+// MARK: - Paging, search, day labels
+
+public enum ThreadPaging {
+    /// `page` (newest first, as the daemon sends it) merged into `turns` (oldest first): de-duplicated by id, so a
+    /// reload after a new turn and an older page can both land without doubling anything.
+    public static func merge(_ turns: [Turn], with page: [Turn]) -> [Turn] {
+        var byID: [Int: Turn] = [:]
+        for t in turns + page { byID[t.id] = t }
+        return byID.values.sorted { $0.id < $1.id }
+    }
+}
+
+public enum ThreadSearch {
+    /// Whether `message` contains `query`, ignoring case and diacritics. A blank query matches everything.
+    public static func matches(_ message: ThreadMessage, _ query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty || message.plainText.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    }
+}
+
+extension ThreadHistory {
+    /// "Today", "Yesterday" or the day itself, for a group header; `day` and `today` are local `YYYY-MM-DD`.
+    public static func dayLabel(_ day: String, today: String, calendar: Calendar = .current) -> String {
+        if day == today { return "Today" }
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.dateFormat = "yyyy-MM-dd"
+        if let t = f.date(from: today), let y = calendar.date(byAdding: .day, value: -1, to: t), f.string(from: y) == day { return "Yesterday" }
+        return day.isEmpty ? "Earlier" : day
+    }
+}
