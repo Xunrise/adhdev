@@ -68,7 +68,7 @@ private struct RunningRing: View {
         .onAppear { visible = true }
         .onDisappear { visible = false }
         .onChange(of: Int(rem)) { _, _ in
-            if let s = FocusTimer.tickSecond(rem) { Sound.tick(Double(Tuning.Feedback.tickLastSeconds - s) / Double(Tuning.Feedback.tickLastSeconds)); Haptics.align() }
+            if Prefs.bool(Prefs.Key.countdown), let s = FocusTimer.tickSecond(rem) { Sound.tick(.countdown, Double(Tuning.Feedback.tickLastSeconds - s) / Double(Tuning.Feedback.tickLastSeconds)); Haptics.align() }
         }
     }
 }
@@ -96,6 +96,7 @@ private struct IdleRing: View {
 /// after a completed block. Reads `BoardStore.focus` (changes when a block starts or ends), never the clock.
 struct FocusWidget: View {
     @Environment(BoardStore.self) private var store
+    @AppStorage(Prefs.Key.presets) private var presets = Prefs.defaultPresets
     var size: CGFloat = 220
 
     var body: some View {
@@ -125,7 +126,7 @@ struct FocusWidget: View {
             }
         } else {
             HStack(spacing: 6) {
-                ForEach(Tuning.Focus.presets, id: \.self) { m in
+                ForEach(Prefs.presets(presets), id: \.self) { m in
                     Chip(label: "\(m)", on: store.focusLength == m, color: .green) { store.focusLength = m }
                 }
                 Chip(label: "−", on: false, color: .green) { store.focusLength = FocusTimer.clamp(store.focusLength - Tuning.Focus.step) }

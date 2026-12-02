@@ -1,16 +1,21 @@
 import AppKit
+import DashCore
 
 /// Force Touch trackpad feedback. macOS offers three patterns; a double tap reads as a heavier thud.
+/// Every pattern goes through `perform`, which honours the haptics setting.
 enum Haptics {
-    private static var performer: NSHapticFeedbackPerformer { NSHapticFeedbackManager.defaultPerformer }
-    static func tap() { performer.perform(.generic, performanceTime: .now) }
-    static func align() { performer.perform(.alignment, performanceTime: .now) }
-    static func level() { performer.perform(.levelChange, performanceTime: .now) }
+    private static func perform(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
+        guard Prefs.bool(Prefs.Key.haptics) else { return }
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
+    }
+    static func tap() { perform(.generic) }
+    static func align() { perform(.alignment) }
+    static func level() { perform(.levelChange) }
     static func thud() {
-        performer.perform(.levelChange, performanceTime: .now)
+        perform(.levelChange)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(60))
-            performer.perform(.levelChange, performanceTime: .now)
+            perform(.levelChange)
         }
     }
 }

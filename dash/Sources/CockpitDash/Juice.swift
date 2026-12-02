@@ -15,13 +15,14 @@ extension View {
 private struct JuicyHover: ViewModifier {
     let color: Color
     let lift: Double
+    @AppStorage(Prefs.Key.hoverLift) private var lifts = true
     @State private var hover = false
 
     func body(content: Content) -> some View {
         content
             .brightness(hover ? 0.05 : 0)
             .shadow(color: color.opacity(hover ? 0.6 : 0), radius: hover ? 18 : 0)
-            .scaleEffect(hover ? lift : 1)
+            .scaleEffect(hover && lifts ? lift : 1)
             .animation(.spring(response: J.hoverResponse, dampingFraction: J.hoverDamping), value: hover)
             .onHover { h in
                 hover = h
@@ -43,6 +44,8 @@ struct JuicyButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder let label: () -> Label
 
+    @AppStorage(Prefs.Key.hoverLift) private var lifts = true
+    @AppStorage(Prefs.Key.sparks) private var sparks = true
     @State private var hover = false
     @State private var pressed = false
     @State private var pop = false
@@ -55,6 +58,8 @@ struct JuicyButton<Label: View>: View {
     @State private var bursting = false
     @State private var released = false  // the button's action ran for this press
     @State private var pointer = Pointer()
+
+    private var hoverScale: Double { lifts ? lift : 1 }
 
     /// The last pointer position, kept out of view state so moving the mouse never invalidates the view.
     private final class Pointer { var location = CGPoint.zero }
@@ -79,11 +84,11 @@ struct JuicyButton<Label: View>: View {
                 .allowsHitTesting(false)
             }
             .overlay {
-                if bursting { ReliefBurst(t: burst, color: color, radius: radius).allowsHitTesting(false) }
+                if bursting && sparks { ReliefBurst(t: burst, color: color, radius: radius).allowsHitTesting(false) }
             }
             .brightness(hover ? 0.05 : 0)
             .shadow(color: color.opacity(hover || bursting ? 0.6 : 0), radius: hover || bursting ? 18 : 0)
-            .scaleEffect(pop ? lift + J.popExtraLift : pressed ? J.pressScale : hover ? lift : 1)
+            .scaleEffect(pop ? hoverScale + J.popExtraLift : pressed ? J.pressScale : hover ? hoverScale : 1)
             .animation(.spring(response: J.hoverResponse, dampingFraction: J.hoverDamping), value: hover)
             .animation(.spring(response: J.pressResponse, dampingFraction: J.pressDamping), value: pressed)
             .animation(.spring(response: J.popResponse, dampingFraction: J.popDamping), value: pop)

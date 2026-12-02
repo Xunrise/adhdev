@@ -113,7 +113,7 @@ struct ProjectPicker: View {
     }
 }
 
-/// The undo offer after a completion: `Tuning.Feedback.undoToast` seconds, ⌘Z.
+/// The undo offer after a completion, for the undo-toast setting's seconds, ⌘Z.
 struct UndoToast: View {
     @Environment(BoardStore.self) private var store
 
@@ -133,7 +133,7 @@ struct UndoToast: View {
                 .background(Capsule().fill(Color.black.opacity(0.85)).overlay(Capsule().stroke(.white.opacity(0.15))))
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .task(id: d.id) {
-                    try? await Task.sleep(for: .seconds(Tuning.Feedback.undoToast))
+                    try? await Task.sleep(for: .seconds(Prefs.double(Prefs.Key.undoSeconds)))
                     if !Task.isCancelled, store.undoOffer?.id == d.id { store.undoOffer = nil }
                 }
             }

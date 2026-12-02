@@ -1,3 +1,4 @@
+import DashCore
 import SwiftUI
 
 @main
@@ -9,6 +10,7 @@ struct CockpitDashApp: App {
     @State private var clock = Clock()
 
     init() {
+        Prefs.register()
         let board = BoardStore(), nav = Navigator()
         let fights = FightStore(board: board)
         _store = State(initialValue: board)
@@ -33,6 +35,11 @@ struct CockpitDashApp: App {
                         if case .battle = nav.screen { fights.cycleTarget(by: -dir) } else { nav.swipe(dir) }
                     }
                 }
+        }
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { nav.go(.settings) }.keyboardShortcut(",")
+            }
         }
     }
 }
