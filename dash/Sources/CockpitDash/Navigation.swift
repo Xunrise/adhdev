@@ -6,6 +6,8 @@ import SwiftUI
 enum Screen: Hashable {
     case home, focus, now
     case client(String)
+    /// The task view of a board ref (`cockpit:KEY` or `source:ext_id`).
+    case task(String)
 }
 
 /// Current screen plus back/forward history. Every screen change, from a click or a swipe, hands off with the
@@ -13,6 +15,8 @@ enum Screen: Hashable {
 @MainActor @Observable
 final class Navigator {
     private(set) var screen: Screen = .home
+    /// The new-task sheet.
+    var composing = false
     private var back: [Screen] = []
     private var forward: [Screen] = []
 

@@ -14,9 +14,19 @@ final class BoardStore {
     /// Sidebar totals, computed once per board.
     private(set) var nowOpen = 0
     private(set) var nowOverdue = 0
+    /// List sections, computed once per board `rev` (never in a view body).
+    private(set) var nowSections: [ListSection] = []
+    private(set) var clientSections: [String: [ListSection]] = [:]
+    private(set) var entries: [String: Entry] = [:]
+    private var accountColors: [String: Color] = [:]
+    /// The latest completion, offered for undo for `Tuning.Feedback.undoToast` seconds.
+    var undoOffer: UndoOffer?
+    /// The round combo that pitches the completion chord; the fight store (later) raises it, 1 otherwise.
+    var combo = 1
 
     let api: API
     private var lastLevel: Int?
+    private var errorIsPoll = false
 
     init(api: API = API()) { self.api = api }
 
@@ -31,8 +41,8 @@ final class BoardStore {
     func refresh() async {
         do {
             if let b = try await api.board() { apply(b) }
-            error = nil
-        } catch { self.error = error.localizedDescription }
+            if errorIsPoll { error = nil; errorIsPoll = false }
+        } catch { self.error = error.localizedDescription; errorIsPoll = true }
     }
 
     private func apply(_ b: Board) {
@@ -40,8 +50,28 @@ final class BoardStore {
         lastLevel = b.stats.level
         nowOpen = b.accounts.reduce(0) { $0 + $1.counts.open }
         nowOverdue = b.accounts.reduce(0) { $0 + $1.counts.overdue }
+        nowSections = Lists.now(b)
+        clientSections = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, Lists.client($0)) })
+        entries = Dictionary(Lists.entries(b).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        accountColors = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, Neon.color($0)) })
         board = b
     }
+
+    func color(account: String) -> Color { accountColors[account] ?? Neon.fallback }
+
+    /// A tool call whose failure shows in the top bar instead of throwing.
+    func call<T: Decodable & Sendable>(_ name: String, _ args: some Encodable & Sendable = [String: String](), as: T.Type = T.self) async -> T? {
+        do { return try await api.tool(name, args, as: T.self) } catch {
+            self.error = "\(name): \(error.localizedDescription)"; errorIsPoll = false
+            return nil
+        }
+    }
+}
+
+struct UndoOffer: Equatable, Identifiable {
+    let id = UUID()
+    let ref: String
+    let title: String
 }
 
 /// A 1 s tick for views that show a running time. Nothing else reads it.

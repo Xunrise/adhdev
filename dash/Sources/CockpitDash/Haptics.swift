@@ -5,6 +5,7 @@ enum Haptics {
     private static var performer: NSHapticFeedbackPerformer { NSHapticFeedbackManager.defaultPerformer }
     static func tap() { performer.perform(.generic, performanceTime: .now) }
     static func align() { performer.perform(.alignment, performanceTime: .now) }
+    static func level() { performer.perform(.levelChange, performanceTime: .now) }
     static func thud() {
         performer.perform(.levelChange, performanceTime: .now)
         Task { @MainActor in

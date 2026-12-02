@@ -3,6 +3,7 @@ import SwiftUI
 
 struct Dash: View {
     @Environment(Navigator.self) private var nav
+    @Environment(BoardStore.self) private var store
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,15 +24,18 @@ struct Dash: View {
         .background(Neon.bg)
         .foregroundColor(.white)
         .overlay(LevelUpBanner())
+        .overlay(alignment: .bottom) { UndoToast().padding(20) }
+        .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
     }
 
-    /// Destinations only; the real screens arrive with the lists, HOME and focus pages.
+    /// HOME and FOCUS are placeholders until their pages land.
     @ViewBuilder private var content: some View {
         switch nav.screen {
         case .home: Placeholder(title: "HOME")
         case .focus: Placeholder(title: "FOCUS")
-        case .now: Placeholder(title: "NOW")
-        case .client(let name): Placeholder(title: name.uppercased())
+        case .now: ListScreen(sections: store.nowSections, showWhere: true)
+        case .client(let name): ListScreen(sections: store.clientSections[name] ?? [], showWhere: false)
+        case .task(let ref): TaskScreen(ref: ref)
         }
     }
 }
@@ -58,6 +62,7 @@ struct Sidebar: View {
                 entry(.client(a.name), a.name, Neon.color(a), open: a.counts.open, late: a.counts.overdue)
             }
             Spacer()
+            NavButton(label: "+ NEW TASK") { nav.composing = true }.frame(maxWidth: .infinity)
         }
         .padding(10)
         .background(Color.black.opacity(0.3))
