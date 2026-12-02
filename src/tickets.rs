@@ -103,7 +103,7 @@ pub fn find(conn: &Connection, key: &str) -> Result<Option<Ticket>> {
 }
 
 pub fn get(conn: &Connection, key: &str) -> Result<Ticket> {
-    find(conn, key)?.ok_or_else(|| anyhow!("no ticket {key}"))
+    find(conn, key)?.ok_or_else(|| crate::util::NotFound(format!("no ticket {key}")).into())
 }
 
 pub fn all(conn: &Connection) -> Result<Vec<Ticket>> {
@@ -226,7 +226,7 @@ pub fn claim(conn: &Connection, key: &str, session: &str) -> Result<()> {
 
 /// Closing records the summary, the branch and the commits since the session's start HEAD.
 pub fn close(conn: &Connection, key: &str, session: Option<&str>, summary: &str) -> Result<()> {
-    get(conn, key)?;
+    let ticket = get(conn, key)?;
     let sess: Option<(Option<String>, Option<String>)> = match session {
         Some(s) => conn
             .query_row("SELECT head_start, cwd FROM sessions WHERE id=?", [s], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -251,7 +251,20 @@ pub fn close(conn: &Connection, key: &str, session: Option<&str>, summary: &str)
     if !commits.is_empty() {
         parts.push(format!("commits:\n{commits}"));
     }
-    event(conn, key, session, "closed", &parts.join("\n\n"))
+    event(conn, key, session, "closed", &parts.join("\n\n"))?;
+    crate::xp::award_item(conn, &now_iso(), &format!("cockpit:{key}"), &ticket.title)?;
+    Ok(())
+}
+
+/// Undoes a close: back to todo, and the item XP goes away. A ticket that is not done is left alone.
+pub fn reopen(conn: &Connection, key: &str) -> Result<()> {
+    if get(conn, key)?.status != "done" {
+        return Ok(());
+    }
+    conn.execute("UPDATE tickets SET status='todo', updated=? WHERE key=?", params![now_iso(), key])?;
+    event(conn, key, None, "reopened", "undone from dash")?;
+    crate::xp::revoke(conn, &format!("cockpit:{key}"))?;
+    Ok(())
 }
 
 /// `todo` with no blocker or a done blocker, by rank.

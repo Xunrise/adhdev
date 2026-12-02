@@ -4,7 +4,7 @@ use crate::ctx::Ctx;
 use crate::panes::{self, Sel};
 use crate::projects::{self, Service};
 use crate::tickets::{self, NewTicket, Ticket};
-use crate::{connections, palaver, settings, summary};
+use crate::{connections, items, palaver, settings, summary};
 use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
@@ -141,6 +141,59 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool { name: "ticket.links", desc: "Context linked to a ticket", params: &[("key", "ticket key")], run: |c, a| tickets::links(&c.db()?, &str_arg(&a, "key")?).map(Value::Array) },
+    Tool {
+        name: "ticket.comment",
+        desc: "Add a comment to a ticket's activity log",
+        params: &[("key", "ticket key"), ("text", "the comment")],
+        run: |c, a| {
+            let (conn, key) = (c.db()?, str_arg(&a, "key")?);
+            tickets::get(&conn, &key)?;
+            tickets::event(&conn, &key, None, "comment", &str_arg(&a, "text")?)?;
+            ticket_view(c, &conn, &tickets::get(&conn, &key)?)
+        },
+    },
+    Tool {
+        name: "ticket.close",
+        desc: "Close a ticket with an optional summary; earns item XP",
+        params: &[("key", "ticket key"), ("summary", "optional: what was done")],
+        run: |c, a| {
+            let (conn, key) = (c.db()?, str_arg(&a, "key")?);
+            let tx = conn.unchecked_transaction()?;
+            tickets::close(&tx, &key, None, &opt_str(&a, "summary").unwrap_or_default())?;
+            tx.commit()?;
+            ticket_view(c, &conn, &tickets::get(&conn, &key)?)
+        },
+    },
+    Tool {
+        name: "item.done",
+        desc: "Finish an item (cockpit:KEY or source:ext_id); a mirrored item closes its ticket. Returns the XP earned",
+        params: &[("ref", "item ref, e.g. cockpit:DEM-1 or secretary:abc")],
+        run: |c, a| {
+            let r = str_arg(&a, "ref")?;
+            let earned = items::done(&c.db()?, c.now(), &r)?;
+            Ok(json!({"ref": r, "earned": earned}))
+        },
+    },
+    Tool {
+        name: "item.undo",
+        desc: "Undo a finished item; takes its XP back and reopens a mirrored ticket. Returns the XP taken back",
+        params: &[("ref", "item ref")],
+        run: |c, a| {
+            let r = str_arg(&a, "ref")?;
+            let taken = items::undo(&c.db()?, &r)?;
+            Ok(json!({"ref": r, "taken": taken}))
+        },
+    },
+    Tool {
+        name: "item.mirror",
+        desc: "Mirror an external item as a ticket in a cockpit project (idempotent); returns the ticket key",
+        params: &[("ref", "external item ref, e.g. secretary:abc"), ("project", "cockpit project"), ("repo", "optional repo; defaults to the project's repo")],
+        run: |c, a| {
+            let r = str_arg(&a, "ref")?;
+            let key = items::mirror(&c.db()?, &r, &str_arg(&a, "project")?, opt_str(&a, "repo").as_deref())?;
+            Ok(json!({"ref": r, "ticket": key}))
+        },
+    },
     Tool {
         name: "ticket.start",
         desc: "Start a Claude session for a ticket in its own window of the cockpit's tmux; restarts Claude when it exited in that window, does nothing when it is running",
@@ -291,6 +344,7 @@ fn ticket_view(c: &Ctx, conn: &Connection, t: &Ticket) -> Result<Value> {
     let mut v = serde_json::to_value(t)?;
     v["links"] = Value::Array(tickets::links(conn, &t.key)?);
     v["sessions"] = Value::Array(sessions);
+    v["events"] = Value::Array(tickets::events(conn, &t.key)?);
     Ok(v)
 }
 
@@ -393,6 +447,33 @@ mod tests {
     }
 
     #[test]
+    fn item_and_ticket_tools_run_the_dash_flow() {
+        let (_d, mut c) = ctx();
+        c.clock = std::sync::Arc::new(|| 1_796_000_000_000);
+        let conn = c.db().unwrap();
+        crate::projects::set_repo(&conn, "P", "repo").unwrap();
+        crate::items::ingest(&conn, c.now(), "secretary", &[json!({"ext_id": "n1", "title": "mail"})]).unwrap();
+        let k = t(&c, "item.mirror", json!({"ref": "secretary:n1", "project": "P"}))["ticket"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(t(&c, "item.mirror", json!({"ref": "secretary:n1", "project": "P"}))["ticket"], k.as_str());
+        let v = t(&c, "ticket.comment", json!({"key": k, "text": "looked at it"}));
+        assert_eq!(v["events"].as_array().unwrap().last().unwrap()["text"], "looked at it");
+        assert!(call(&c, "ticket.comment", json!({"key": k})).is_err(), "text is required");
+        assert!(call(&c, "ticket.comment", json!({"key": "NOPE-1", "text": "x"})).is_err());
+        assert_eq!(t(&c, "item.done", json!({"ref": "secretary:n1"}))["earned"], 10);
+        assert_eq!(t(&c, "ticket.get", json!({"key": k}))["status"], "done");
+        assert_eq!(t(&c, "item.undo", json!({"ref": "secretary:n1"}))["taken"], 10);
+        let v = t(&c, "ticket.close", json!({"key": k, "summary": "shipped"}));
+        assert_eq!(v["status"], "done");
+        assert!(v["events"].as_array().unwrap().last().unwrap()["text"].as_str().unwrap().contains("shipped"));
+        assert_eq!(crate::xp::total(&conn).unwrap(), 10);
+        assert!(call(&c, "item.done", json!({})).is_err());
+        assert!(call(&c, "item.mirror", json!({"ref": "secretary:n1"})).is_err(), "project is required");
+    }
+
+    #[test]
     fn registry_has_every_documented_tool() {
         let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
         for n in [
@@ -409,6 +490,11 @@ mod tests {
             "ticket.update",
             "ticket.set_project",
             "ticket.links",
+            "ticket.comment",
+            "ticket.close",
+            "item.done",
+            "item.undo",
+            "item.mirror",
             "ticket.link_meeting",
             "ticket.auto_link_meetings",
             "ticket.for_change",

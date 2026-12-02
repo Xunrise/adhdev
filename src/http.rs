@@ -65,7 +65,14 @@ impl IntoResponse for ApiError {
 
 impl From<anyhow::Error> for ApiError {
     fn from(e: anyhow::Error) -> Self {
-        ApiError(StatusCode::BAD_REQUEST, format!("{e:#}"))
+        let status = if e.downcast_ref::<crate::util::NotFound>().is_some() {
+            StatusCode::NOT_FOUND
+        } else if e.downcast_ref::<crate::util::Conflict>().is_some() {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::BAD_REQUEST
+        };
+        ApiError(status, format!("{e:#}"))
     }
 }
 
@@ -102,6 +109,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/tools", get(|| async { Json(tools::describe()) }))
         .route("/api/tools/:name", post(tool_route))
         .route("/api/state", get(state_route))
+        .route("/api/board", get(board_route))
+        .route("/api/ingest", post(ingest_route))
         .route("/api/pane/:sid", get(pane_screen))
         .route("/api/pane/:sid/send", post(pane_send))
         .layer(middleware::from_fn(guard))
@@ -144,6 +153,22 @@ async fn tool_route(State(s): State<Arc<AppState>>, Path(name): Path<String>, bo
         serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("bad JSON: {e}")))?
     };
     Ok(Json(blocking(move || tools::call(&s.ctx, &name, args)).await?))
+}
+
+async fn board_route(State(s): State<Arc<AppState>>) -> ApiResult {
+    Ok(Json(blocking(move || crate::board::get(&s.ctx)).await?))
+}
+
+/// `{"source": "...", "items": [...]}`: upserts external items (see `items::ingest`).
+async fn ingest_route(State(s): State<Arc<AppState>>, Json(body): Json<Value>) -> ApiResult {
+    blocking(move || {
+        let source = body["source"].as_str().ok_or_else(|| anyhow::anyhow!("source required"))?;
+        let items = body["items"].as_array().ok_or_else(|| anyhow::anyhow!("items required"))?;
+        let n = crate::items::ingest(&s.ctx.db()?, s.ctx.now(), source, items)?;
+        Ok(json!({"ingested": n}))
+    })
+    .await
+    .map(Json)
 }
 
 async fn state_route(State(s): State<Arc<AppState>>) -> ApiResult {
@@ -351,6 +376,46 @@ mod tests {
         let (st, hb) = send(&r, req("GET", "/api/health", h, false, "")).await;
         assert_eq!((st, hb["pid"].as_u64()), (StatusCode::OK, Some(std::process::id() as u64)));
         assert_eq!(hb["build"], crate::util::build_id());
+    }
+
+    #[tokio::test]
+    async fn board_and_ingest_routes_map_errors_to_statuses() {
+        let (_d, s, r) = app("http-board");
+        let h = Some("localhost:1");
+        let body = r#"{"source":"secretary","items":[{"ext_id":"n1","title":"mail","account":"PSA","project":"X","due":"2026-12-05"}]}"#;
+        let (st, _) = send(&r, req("POST", "/api/ingest", h, false, body)).await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "guarded like every write");
+        let (st, b) = send(&r, req("POST", "/api/ingest", h, true, body)).await;
+        assert_eq!((st, b["ingested"].as_u64()), (StatusCode::OK, Some(1)));
+        let (st, b) =
+            send(&r, req("POST", "/api/ingest", h, true, r#"{"source":"secretary","items":[{"title":"x"}]}"#)).await;
+        assert_eq!((st, b["error"].as_str().unwrap().contains("ext_id required")), (StatusCode::BAD_REQUEST, true));
+        let (st, _) = send(&r, req("POST", "/api/ingest", h, true, r#"{"items":[]}"#)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+        let (st, board) = send(&r, req("GET", "/api/board", h, false, "")).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(board["accounts"][0]["projects"][0]["items"][0]["ref"], "secretary:n1");
+        assert!(board["rev"].is_string() && board["stats"]["level"] == 1);
+        let (st, b) = send(&r, req("POST", "/api/tools/item.done", h, true, r#"{"ref":"secretary:nope"}"#)).await;
+        assert_eq!((st, b["error"].as_str()), (StatusCode::NOT_FOUND, Some("no item secretary:nope")));
+        let (st, _) = send(&r, req("POST", "/api/tools/ticket.close", h, true, r#"{"key":"NOPE-1"}"#)).await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
+        let (st, _) = send(&r, req("POST", "/api/tools/item.done", h, true, "{}")).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+        let (st, b) = send(&r, req("POST", "/api/tools/item.done", h, true, r#"{"ref":"secretary:n1"}"#)).await;
+        assert_eq!((st, b["earned"].as_i64()), (StatusCode::OK, Some(10)));
+        let (_, board) = send(&r, req("GET", "/api/board", h, false, "")).await;
+        assert_eq!(board["stats"]["xp"], 10);
+        drop(s);
+    }
+
+    #[test]
+    fn typed_errors_map_to_404_and_409() {
+        let status = |e: anyhow::Error| ApiError::from(e).0;
+        assert_eq!(status(crate::util::NotFound("x".into()).into()), StatusCode::NOT_FOUND);
+        assert_eq!(status(crate::util::Conflict("x".into()).into()), StatusCode::CONFLICT);
+        assert_eq!(status(anyhow::anyhow!("x").context("more")), StatusCode::BAD_REQUEST);
+        assert_eq!(status(anyhow::Error::from(crate::util::Conflict("x".into())).context("ctx")), StatusCode::CONFLICT);
     }
 
     #[tokio::test]
