@@ -28,7 +28,7 @@ struct BottomBar: View {
                 if let t = target { Interrupt(key: t) }
                 NavButton(label: skin.wording.flee) { fleeing = true }
                     .popover(isPresented: $fleeing) { fleeMenu }
-                Text(skin.cased(skin.wording.defeat) + " \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(0.5)
+                Text(skin.cased(skin.wording.defeat) + " \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.5))
                 CompleteSlider(color: skin.ink.boss) { await victory() }.id(target)
             }
             hints
@@ -59,15 +59,15 @@ struct BottomBar: View {
     private var hints: some View {
         HStack(spacing: 0) {
             Text("⏎ send · ⇧⏎ new line" + (keys.count > 1 ? " · " + skin.cased("tab") + " target" : "") + " · ⎵ read · ⌘I ticket · ⌘F search · esc back")
-                .font(skin.font(.label, 10)).opacity(0.4)
+                .font(skin.font(.label, 10)).opacity(skin.dim(0.4))
             Spacer()
         }
     }
 
     private var fleeMenu: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(skin.cased(skin.wording.fleeFrom) + " \(target ?? "")").font(skin.font(.label, 11, .heavy)).opacity(0.6)
-            Text("Stops its Claude session. Where does the ticket go?").font(skin.font(.body, 11)).opacity(0.6)
+            Text(skin.cased(skin.wording.fleeFrom) + " \(target ?? "")").font(skin.font(.label, 11, .heavy)).opacity(skin.dim(0.6))
+            Text("Stops its Claude session. Where does the ticket go?").font(skin.font(.body, 11)).opacity(skin.dim(0.6))
             HStack(spacing: 6) {
                 ForEach([("canceled", skin.ink.danger), ("todo", skin.ink.primary), ("backlog", skin.ink.muted)], id: \.0) { status, color in
                     Chip(label: status, on: false, color: color) {
@@ -87,6 +87,7 @@ struct BottomBar: View {
         guard let k = target, let a = battle.anim[k] else { return false }
         let look = BossLook.of(fights.session(k)?.view?.state ?? fights.boss(k)?.boss.session.state ?? .none)
         battle.anim[k]?.victoryAt = Date()
+        battle.tuckedAt = Date()
         battle.burst(a.pos, skin.crab(look), 60, speed: 420)
         battle.burst(a.pos, skin.ink.ink, 30, speed: 300)
         battle.shake(14)
@@ -117,12 +118,12 @@ struct BottomBar: View {
                 }
                 .onKeyPress(characters: CharacterSet(charactersIn: "yanYAN"), phases: .down) { press in answerFromKeyboard(press) }
             letters(rows, count: count)
-                .scaleEffect(charging ? 1.12 : 1)
-                .animation(.spring(response: 0.22, dampingFraction: 0.45), value: count)
-                .animation(.spring(response: 0.12, dampingFraction: 0.4), value: charging)
+                .scaleEffect(charging && skin.motion.letterPop ? 1.12 : 1)
+                .animation(skin.motion.letterPop ? .spring(response: 0.22, dampingFraction: 0.45) : .easeOut(duration: 0.25), value: count)
+                .animation(skin.motion.letterPop ? .spring(response: 0.12, dampingFraction: 0.4) : .easeOut(duration: 0.2), value: charging)
                 .allowsHitTesting(false)
             if count > 0, !skin.wording.ammo(count).isEmpty {
-                Text(skin.wording.ammo(count)).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary).opacity(0.6)
+                Text(skin.wording.ammo(count)).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary).opacity(skin.dim(0.6))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 10).allowsHitTesting(false)
             }
         }
@@ -131,7 +132,7 @@ struct BottomBar: View {
         .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.04))
             .overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.primary.opacity(0.25 + min(0.6, Double(count) / 60)), lineWidth: 1.5)))
-        .glow(skin.ink.primary.opacity(min(0.8, Double(count) / 40)), 16)
+        .glow(skin.ink.primary.opacity(skin.motion.letterPop ? min(0.8, Double(count) / 40) : 0), 16)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: rows.count)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("fight")) } action: { battle.inputFrame = $0 }
         .onTapGesture { focus.wrappedValue = .input }
@@ -177,8 +178,11 @@ struct BottomBar: View {
                             Text(String(c)).font(skin.font(.numeral, 22, .black))
                                 .frame(width: Battle.charW, height: Battle.lineH)
                                 .foregroundColor(charging ? skin.ink.ink : skin.ink.primary)
-                                .glow(skin.ink.primary, charging ? 14 : 4 + min(10, Double(count) / 4))
-                                .transition(.asymmetric(insertion: .scale(scale: 2.4).combined(with: .opacity).combined(with: .offset(y: -14)), removal: .opacity))
+                                .glow(skin.motion.letterPop ? skin.ink.primary : .clear, charging ? 14 : 4 + min(10, Double(count) / 4))
+                                .transition(.asymmetric(
+                                    insertion: skin.motion.letterPop ? .scale(scale: 2.4).combined(with: .opacity).combined(with: .offset(y: -14))
+                                        : .opacity.combined(with: .offset(y: 6)),
+                                    removal: .opacity))
                                 .id(row.start + i)
                         }
                     } else {
@@ -190,7 +194,7 @@ struct BottomBar: View {
             }
         }
         .overlay {
-            if text.isEmpty { Text(skin.wording.replyHint(target ?? "claude")).font(skin.font(.label, 16)).opacity(0.3).fixedSize() }
+            if text.isEmpty { Text(skin.wording.replyHint(target ?? "claude")).font(skin.font(.label, 16)).opacity(skin.dim(0.3)).fixedSize() }
         }
     }
 

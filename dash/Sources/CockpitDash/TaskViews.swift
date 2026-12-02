@@ -28,7 +28,7 @@ struct TaskScreen: View {
                 } else if let e = entry {
                     ItemPanel(item: e.item, color: color)
                 } else {
-                    Text("Not on the board anymore.").opacity(0.5)
+                    Text("Not on the board anymore.").opacity(skin.dim(0.5))
                 }
             }
             .padding(20)
@@ -95,7 +95,7 @@ struct TicketPanel: View {
                 }
                 Spacer()
                 if let b = t.blockedBy { Text("⛔ blocked by \(b)").font(skin.font(.label, 11)).foregroundColor(skin.ink.danger) }
-                Text(t.repo).font(skin.font(.label, 11)).opacity(0.5)
+                Text(t.repo).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
             }
         }
 
@@ -120,7 +120,7 @@ struct TicketPanel: View {
                     HStack(spacing: 8) {
                         Image(systemName: l.kind == "waypoint" ? "lifepreserver" : l.kind == "meeting" ? "person.2.wave.2" : "link").foregroundColor(color)
                         Text(l.title ?? l.ref ?? "link").font(skin.font(.body, 12, .medium))
-                        if let w = l.why, !w.isEmpty { Text(w).font(skin.font(.body, 11)).opacity(0.5).lineLimit(1) }
+                        if let w = l.why, !w.isEmpty { Text(w).font(skin.font(.body, 11)).opacity(skin.dim(0.5)).lineLimit(1) }
                         Spacer()
                     }
                     .padding(8)
@@ -191,7 +191,7 @@ struct EventRow: View {
                 HStack {
                     Text(event.kind).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(c)
                     Text(Formatting.timestamp(event.at)?.formatted(date: .abbreviated, time: .shortened) ?? event.at)
-                        .font(skin.font(.label, 9)).opacity(0.4)
+                        .font(skin.font(.label, 9)).opacity(skin.dim(0.4))
                 }
                 if !event.text.isEmpty { Text(event.text).font(skin.font(.body, 12)).textSelection(.enabled) }
             }
@@ -232,13 +232,13 @@ struct ItemPanel: View {
             if let k = item.ticket ?? mirrored {
                 HStack {
                     Text(skin.cased("Worked on as") + " \(k)").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.heat)
-                    Text("closing the ticket finishes this item").font(skin.font(.label, 10)).opacity(0.5)
+                    Text("closing the ticket finishes this item").font(skin.font(.label, 10)).opacity(skin.dim(0.5))
                     Spacer()
                 }
                 TicketPanel(key: k, color: color)
             } else if !item.isDone {
                 Panel("Work on this") {
-                    Text("Mirror it as a local ticket. Pick the project (repo) to work in:").font(skin.font(.body, 11)).opacity(0.6)
+                    Text("Mirror it as a local ticket. Pick the project (repo) to work in:").font(skin.font(.body, 11)).opacity(skin.dim(0.6))
                     ProjectPicker(project: $project)
                     HStack {
                         Spacer()
@@ -255,7 +255,7 @@ struct ItemPanel: View {
                             Spacer()
                             NavButton(label: "↺ Reopen") { Task { await store.undo(item.ref) } }
                         } else {
-                            Text("Slide when it's done.").font(skin.font(.label, 12)).opacity(0.5)
+                            Text("Slide when it's done.").font(skin.font(.label, 12)).opacity(skin.dim(0.5))
                             Spacer()
                             CompleteSlider(color: color) { await store.complete(item.ref) }
                         }

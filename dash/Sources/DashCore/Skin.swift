@@ -22,11 +22,29 @@ public struct Motion: Equatable, Sendable {
     public var needsRepeat: TimeInterval
     /// The screen edge flashes when a boss starts needing you (as it does on an error).
     public var needsFlash = true
+    /// Pop and press springs of the buttons.
+    public var popLift: Double
+    public var popDamping: Double
+    public var pressDamping: Double
+    /// The screen shakes when something lands, errors or a boss falls.
+    public var shakes = true
+    /// Typed letters pop in at 130%.
+    public var letterPop = true
+    /// Hearts floating up when a message lands.
+    public var hearts = 0
 
     public static let neon = Motion(
         revealRate: Tuning.Battle.revealRate, flight: Tuning.Battle.flight, letterGap: Tuning.Battle.letterGap,
         hoverResponse: Tuning.Juice.hoverResponse, hoverDamping: Tuning.Juice.hoverDamping, hoverLift: Tuning.Juice.hoverLift,
-        pressScale: Tuning.Juice.pressScale, sparks: Tuning.Juice.sparks, needsRepeat: 20)
+        pressScale: Tuning.Juice.pressScale, sparks: Tuning.Juice.sparks, needsRepeat: 20,
+        popLift: Tuning.Juice.popExtraLift, popDamping: Tuning.Juice.popDamping, pressDamping: Tuning.Juice.pressDamping)
+
+    public static let cozy = Motion(
+        revealRate: Tuning.Cozy.revealRate, flight: Tuning.Cozy.flight, letterGap: Tuning.Cozy.letterGap,
+        hoverResponse: Tuning.Cozy.hoverResponse, hoverDamping: Tuning.Cozy.hoverDamping, hoverLift: Tuning.Cozy.hoverLift,
+        pressScale: Tuning.Cozy.pressScale, sparks: 0, needsRepeat: Tuning.Cozy.needsRepeat, needsFlash: false,
+        popLift: Tuning.Cozy.popLift, popDamping: Tuning.Cozy.popDamping, pressDamping: Tuning.Cozy.pressDamping,
+        shakes: false, letterPop: false, hearts: Tuning.Cozy.hearts)
 }
 
 /// The Cozy palette as `#rrggbb`, so contrast is testable without SwiftUI. `Skin.cozy` turns these into colours.

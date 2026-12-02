@@ -20,10 +20,13 @@ final class Battle {
         /// 0...1: the HUD's bars and status line fade in while the mouse is on this boss.
         var hud = 0.0
         var look = BossLook.of(.none)
+        /// Cozy: how far the ear is turned to you (0...1), and when a message last landed on this cat.
+        var ear = 0.0
+        var landedAt: Date?
     }
     struct Shot { let ch: Character; let start: CGPoint; let fired: Date; let delay: Double; let side: CGFloat; let target: String }
     struct Spark { let p: CGPoint; let v: CGVector; let born: Date; let color: Color }
-    struct Pop { let text: String; let born: Date; let target: String; let color: Color }
+    struct Pop { let text: String; let born: Date; let target: String; let color: Color; var slot = 0 }
 
     private(set) var toasts: [Toast] = []
     /// Bumped by an error (red screen-edge flash) and by anything that shakes the screen.
@@ -50,6 +53,8 @@ final class Battle {
     @ObservationIgnored var order: [String] = []
     /// When the player last typed; the Cozy cat turns its ear to you for a second after.
     @ObservationIgnored var lastTyped = Date.distantPast
+    /// When the last cat was tucked in; the Cozy lamp glows brighter for a while after.
+    @ObservationIgnored var tuckedAt: Date?
     #if DEBUG
     /// Snapshots: the boss shown as hovered.
     @ObservationIgnored var forceHover: String?
@@ -67,8 +72,8 @@ final class Battle {
             case .attack(let needsYou):
                 if needsYou, skin.motion.needsFlash { hits += 1 }
                 attacks[key] = Date()
-                Sound.attack()
-                if isTarget { Sound.blips(spoken, rate: Prefs.double(Prefs.Key.typeRate), after: B.orbFlight) }
+                if needsYou { Sound.needsYou() } else { Sound.attack() }
+                if isTarget { Sound.blips(spoken, rate: skin.id == .cozy ? skin.motion.revealRate : Prefs.double(Prefs.Key.typeRate), after: B.orbFlight) }
                 shake(10, after: B.orbFlight)
             case .warn(let text):
                 toast(key, text, isError: false)
@@ -76,7 +81,7 @@ final class Battle {
                 shake(4)
             case .error(let text):
                 toast(key, text, isError: true)
-                hits += 1
+                if skin.motion.needsFlash { hits += 1 }
                 Sound.attack()
                 shake(16)
             case .status:
@@ -100,6 +105,7 @@ final class Battle {
     }
 
     func shake(_ power: Double, after delay: Double = 0) {
+        guard skin.motion.shakes else { return }
         Task {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             shakePower = power * Prefs.double(Prefs.Key.shake)
@@ -120,14 +126,14 @@ final class Battle {
 
     /// Sparks from `p`, in stage coordinates unless `fight` says it is already in the fight's.
     func burst(_ p: CGPoint, _ color: Color, _ n: Int, speed: CGFloat = 220, fight: Bool = false) {
-        guard Prefs.bool(Prefs.Key.sparks) else { return }
+        guard Prefs.bool(Prefs.Key.sparks), skin.motion.sparks > 0 else { return }
         fx(1)
         addSparks(fight ? p : CGPoint(x: p.x + stageOrigin.x, y: p.y + stageOrigin.y), color, n, speed: speed)
     }
 
     /// The same, without touching observed state: safe while the overlay is drawing.
     func addSparks(_ p: CGPoint, _ color: Color, _ n: Int, speed: CGFloat = 220) {
-        guard Prefs.bool(Prefs.Key.sparks) else { return }
+        guard Prefs.bool(Prefs.Key.sparks), skin.motion.sparks > 0 else { return }
         let now = Date()
         for i in 0..<n {
             let a = Double(i) / Double(n) * 2 * .pi + Double.random(in: 0...0.5)
@@ -160,12 +166,18 @@ final class Battle {
         shots += laid.enumerated().compactMap { i, e in
             e.0 == " " ? nil : Shot(ch: e.0, start: e.1, fired: now, delay: Double(i) * skin.motion.letterGap, side: i % 2 == 0 ? 1 : -1, target: target)
         }
-        Sound.volley(laid.count, gap: skin.motion.letterGap, flight: skin.motion.flight)
+        var starts: [Int] = []
+        for (i, e) in laid.enumerated() where e.0 != " " && (i == 0 || laid[i - 1].0 == " " || laid[i - 1].0 == "\n") { starts.append(i) }
+        Sound.volley(laid.count, gap: skin.motion.letterGap, flight: skin.motion.flight, wordStarts: starts)
         let total = Double(laid.count) * skin.motion.letterGap + skin.motion.flight
         fx(total + 2)
         Task {
             try? await Task.sleep(for: .seconds(total))
-            pops.append(Pop(text: skin.cased(skin.wording.sent), born: Date(), target: target, color: skin.ink.primary))
+            let now = Date()
+            pops.append(Pop(text: skin.cased(skin.wording.sent), born: now, target: target, color: skin.ink.primary))
+            anim[target]?.landedAt = now
+            for i in 0..<skin.motion.hearts { pops.append(Pop(text: "♥", born: now.addingTimeInterval(Double(i) * 0.18), target: target, color: skin.ink.hp, slot: i)) }
+            if skin.motion.hearts > 0 { Sound.purr() }
             landed()
         }
     }

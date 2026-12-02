@@ -12,7 +12,7 @@ struct ListScreen: View {
     var body: some View {
         ScrollView {
             if sections.isEmpty {
-                Text("Nothing here").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(0.35)
+                Text("Nothing here").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(skin.dim(0.35))
                     .frame(maxWidth: .infinity).padding(.top, 80)
             }
             // headers and rows are siblings of one lazy stack, so only the rows on screen are built
@@ -59,9 +59,9 @@ struct ItemRow: View {
                     .underline(hover, color: color.opacity(0.6))
                 HStack(spacing: 8) {
                     if showWhere { Text("\(entry.account) · \(entry.project)").foregroundColor(color.opacity(0.8)) }
-                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(0.5)) }
+                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(skin.dim(0.5))) }
                     if waiting { Text("waiting on them").foregroundColor(skin.ink.warn) }
-                    Text(it.source).opacity(0.3)
+                    Text(it.source).opacity(skin.dim(0.3))
                 }.font(skin.font(.label, 10))
             }
             .contentShape(Rectangle())
@@ -71,7 +71,7 @@ struct ItemRow: View {
                 HStack {
                     Image(systemName: "checkmark").foregroundColor(color.opacity(0.6))
                     Button("↺ undo") { Task { await store.undo(it.ref) } }.buttonStyle(.plain)
-                        .font(skin.font(.label, 10, .semibold)).foregroundColor(skin.ink.ink.opacity(0.7))
+                        .font(skin.font(.label, 10, .semibold)).foregroundColor(skin.ink.ink.opacity(skin.dim(0.7)))
                         .opacity(hover ? 1 : 0)
                 }.frame(width: Tuning.Slider.width)
             } else {

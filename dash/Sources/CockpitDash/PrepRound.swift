@@ -36,7 +36,7 @@ struct PrepRoundColumn: View {
             VStack(spacing: 1) {
                 Text("\(m)").font(skin.font(.numeral, 20, .black))
                 Text("min").font(skin.font(.label, 9, .heavy)).textCase(skin.caps)
-                if let name = skin.wording.presetCaption(m) { Text(name).font(skin.font(.body, 10)).opacity(0.75) }
+                if let name = skin.wording.presetCaption(m) { Text(name).font(skin.font(.body, 10)).opacity(skin.dim(0.75)) }
             }
             .frame(maxWidth: .infinity).padding(.vertical, 8)
             .foregroundColor(on ? skin.ink.shade : skin.ink.good)
@@ -57,7 +57,7 @@ struct PrepRoundColumn: View {
         let extra = Int(est.bounties - plain.bounties), n = lineup.filter(\.objectives).count
         let w = skin.wording
         return VStack(alignment: .leading, spacing: 5) {
-            Text(skin.cased(w.xp) + " · " + w.roundPreviewNote).font(skin.font(.label, 9, .heavy)).opacity(0.5)
+            Text(skin.cased(w.xp) + " · " + w.roundPreviewNote).font(skin.font(.label, 9, .heavy)).opacity(skin.dim(0.5))
             line(w.receiptBase, "\(Int(est.base))")
             line(w.sumBounties + (lineup.isEmpty ? "" : " · \(lineup.count)"), "\(Int(plain.bounties))")
             if extra > 0 { line("\(w.objectivesBonus) · \(n)", "+\(extra)") }

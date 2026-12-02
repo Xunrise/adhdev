@@ -35,9 +35,9 @@ enum CrabArt {
     }
 }
 
-/// A small crab for the top bar and the task view. Redraws `Tuning.Battle.miniCrabFPS` times a second, and not at
-/// all while the window is inactive or the session has nothing to animate (ended, solo).
-struct MiniCrab: View {
+/// A small boss for the top bar and the task view: Neon's crab or Cozy's cat. Redraws `Tuning.Battle.miniCrabFPS`
+/// times a second, and not at all while the window is inactive or the session has nothing to animate (ended, solo).
+struct MiniBoss: View {
     @Environment(\.skin) private var skin
     @Environment(\.scenePhase) private var phase
     @AppStorage(Prefs.Key.crabs) private var animated = true
@@ -47,15 +47,7 @@ struct MiniCrab: View {
         let look = BossLook.of(state)
         TimelineView(.animation(minimumInterval: 1 / Tuning.Battle.miniCrabFPS, paused: look.still || !animated || phase != .active)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in
-                var c = CGPoint(x: size.width / 2, y: size.height / 2 + 1)
-                if look.shakes { c.x += sin(t * 40) * 1.2 }
-                let p = CrabArt.paths(center: c, px: 2, step: Int(t * (look.scurries ? 10 : 3)) % 2 == 0, blink: t.truncatingRemainder(dividingBy: 4) < 0.2)
-                let col = skin.crab(look)
-                ctx.drawLayer { l in l.addFilter(.blur(radius: 3)); l.fill(p.body, with: .color(col)) }
-                ctx.fill(p.body, with: .color(col))
-                ctx.fill(p.eyes, with: .color(skin.ink.eye))
-            }
+            Canvas { ctx, size in BossArt.drawMini(&ctx, size, skin: skin, look: look, t: t) }
         }
     }
 }

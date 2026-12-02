@@ -143,7 +143,7 @@ enum Sound {
     static func type(_ n: Int) { add(.type, [Voice(kind: .click, f: 1800 + Double(n % 24) * 60, start: 0, dur: 0.03, amp: 0.35), Voice(kind: .bell, f: note(Double(12 + n % 12)), start: 0, dur: 0.05, amp: 0.15)]) }
     static func backspace() { add(.backspace, [Voice(kind: .click, f: 500, start: 0, dur: 0.03, amp: 0.3)]) }
     /// One volley: a rising pew per letter plus a hit when each lands.
-    static func volley(_ n: Int, gap: Double, flight: Double) {
+    static func volley(_ n: Int, gap: Double, flight: Double, wordStarts: [Int] = []) {
         var v: [Voice] = []
         for i in 0..<min(n, 60) {
             let d = Double(i) * gap
@@ -153,6 +153,9 @@ enum Sound {
         }
         add(.volley, v)
     }
+    /// A cat that wants you (the Cozy sound arrives with its voices).
+    static func needsYou() { attack() }
+    static func purr() {}
     static func attack() { add(.attack, [Voice(kind: .thunk, f: 40, start: 0.3, dur: 0.6, amp: 1.2), Voice(kind: .bell, f: note(-2), start: 0, dur: 0.3, amp: 0.4), Voice(kind: .bell, f: note(-9), start: 0.12, dur: 0.4, amp: 0.4)]) }
     /// Typewriter blips for a revealed message of n characters at `rate` chars/s.
     static func blips(_ n: Int, rate: Double, after: Double) {

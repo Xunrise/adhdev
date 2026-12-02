@@ -21,7 +21,7 @@ struct PrepPickColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(skin.wording.pickBosses).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(0.55)
+            Text(skin.wording.pickBosses).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.55))
             search
             chips
             if project.isEmpty, groups.contains(where: { $0.entries.contains { $0.item.ticket == nil } }) {
@@ -29,7 +29,7 @@ struct PrepPickColumn: View {
             }
             ScrollViewReader { proxy in
                 ScrollView {
-                    if groups.isEmpty { Text("Nothing to pick").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).opacity(0.35).padding(.vertical, 20) }
+                    if groups.isEmpty { Text("Nothing to pick").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).opacity(skin.dim(0.35)).padding(.vertical, 20) }
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(groups) { g in
                             let color = skin.account(store.hex(account: g.account))
@@ -40,7 +40,7 @@ struct PrepPickColumn: View {
                 }
                 .onChange(of: selected) { _, r in if let r { withAnimation { proxy.scrollTo(r) } } }
             }
-            Text("↑↓ · ⏎ \(skin.wording.addToLineup.lowercased()) · ⎵ look · / search").font(skin.font(.label, 9)).opacity(0.4).lineLimit(1)
+            Text("↑↓ · ⏎ \(skin.wording.addToLineup.lowercased()) · ⎵ look · / search").font(skin.font(.label, 9)).opacity(skin.dim(0.4)).lineLimit(1)
         }
         .padding(16)
         .frame(minWidth: 250, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -80,10 +80,10 @@ struct PrepPickColumn: View {
                 Text(it.title).font(skin.font(.body, 12, .medium)).lineLimit(2)
                 HStack(spacing: 6) {
                     if let t = it.ticket { Text(t).font(skin.font(.code, 9, .heavy)).foregroundColor(skin.ink.heat) }
-                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(0.5)).fixedSize() }
+                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(skin.dim(0.5))).fixedSize() }
                 }
                 .font(skin.font(.label, 9))
-                if external { Text(skin.wording.mirrorNote).font(skin.font(.label, 9)).opacity(0.5).lineLimit(2) }
+                if external { Text(skin.wording.mirrorNote).font(skin.font(.label, 9)).opacity(skin.dim(0.5)).lineLimit(2) }
             }
             Spacer(minLength: 4)
             Chip(label: skin.wording.addToLineup, on: false, color: skin.ink.primary) { onAdd(e) }.allowsHitTesting(!blocked)

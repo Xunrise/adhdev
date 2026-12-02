@@ -49,7 +49,7 @@ private struct BossMini: View {
     var body: some View {
         let b = model.boss
         VStack(spacing: 2) {
-            MiniCrab(state: b.session.state).frame(width: 32, height: 22)
+            MiniBoss(state: b.session.state).frame(width: 32, height: 22)
             Text(b.key).font(skin.font(.code, 8, .heavy))
             HPBar(objectives: b.objectives, width: 30)
             ManaBar(context: b.session.context, width: 30)

@@ -14,7 +14,7 @@ struct ComboMeterView: View {
             let tint = skin.combo(ComboGauge.tint(tier: r.tier))
             let w = Tuning.Round.meterWidth
             HStack(spacing: 8) {
-                Text(skin.wording.combo).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(0.6)
+                Text(skin.wording.combo).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(skin.dim(0.6))
                 ZStack(alignment: .leading) {
                     Capsule().fill(skin.ink.ink.opacity(0.08))
                     Capsule().fill(LinearGradient(colors: [skin.ink.primary, skin.ink.gold, skin.ink.heat, skin.ink.hp], startPoint: .leading, endPoint: .trailing))
@@ -108,7 +108,7 @@ private struct RoundSummaryCard: View {
                 let p = RoundSummary.progress(line: i, at: t)
                 HStack(alignment: .firstTextBaseline) {
                     Text(line.label).font(skin.font(.label, 11, .heavy)).textCase(skin.caps).frame(width: 96, alignment: .leading)
-                    Text(line.detail).font(skin.font(.body, 11)).opacity(0.6).lineLimit(1)
+                    Text(line.detail).font(skin.font(.body, 11)).opacity(skin.dim(0.6)).lineLimit(1)
                     Spacer()
                     Text(line.text(progress: p)).font(skin.font(.label, 14, .black))
                 }
@@ -116,14 +116,14 @@ private struct RoundSummaryCard: View {
             }
             Divider().overlay(skin.ink.ink.opacity(0.2))
             HStack {
-                Text(skin.wording.xp).font(skin.font(.label, 14, .heavy)).textCase(skin.caps).opacity(0.6)
+                Text(skin.wording.xp).font(skin.font(.label, 14, .heavy)).textCase(skin.caps).opacity(skin.dim(0.6))
                 Spacer()
                 Text("+\(Int((Double(record.xp) * total).rounded()))").font(skin.font(.numeral, 44, .black))
                     .foregroundStyle(LinearGradient(colors: [skin.ink.primary, skin.ink.xp, skin.ink.hp], startPoint: .leading, endPoint: .trailing))
                     .glow(skin.ink.xp, 14)
             }
             if !carry.isEmpty {
-                Text("Carrying over: \(carry.joined(separator: ", "))").font(skin.font(.label, 10)).opacity(0.6)
+                Text("Carrying over: \(carry.joined(separator: ", "))").font(skin.font(.label, 10)).opacity(skin.dim(0.6))
             }
             HStack {
                 Spacer()

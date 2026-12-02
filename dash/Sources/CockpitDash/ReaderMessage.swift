@@ -44,8 +44,8 @@ struct MessageView: View {
         }
         return HStack(spacing: 8) {
             Text(who).font(skin.font(.label, 10, .heavy)).textCase(m.role == .claude ? skin.caps : nil).foregroundColor(tint)
-            if let t = m.at.flatMap(Formatting.timestamp) { Text(t.formatted(.dateTime.hour().minute())).font(skin.font(.label, 10)).opacity(0.5) }
-            if m.role == .claude, item.words > 0 { Text("\(item.words) words").font(skin.font(.label, 10)).opacity(0.5) }
+            if let t = m.at.flatMap(Formatting.timestamp) { Text(t.formatted(.dateTime.hour().minute())).font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
+            if m.role == .claude, item.words > 0 { Text("\(item.words) words").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
             if m.live { Text("live").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.primary) }
             if !mine {
                 Spacer(minLength: 0)
@@ -89,12 +89,12 @@ private struct ToolRun: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Button { open.toggle() } label: {
-                Text("⚙ \(count) tool call\(count == 1 ? "" : "s")").font(skin.font(.label, 10, .semibold)).opacity(0.75)
+                Text("⚙ \(count) tool call\(count == 1 ? "" : "s")").font(skin.font(.label, 10, .semibold)).opacity(skin.dim(0.75))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Capsule().fill(skin.ink.ink.opacity(0.07)))
             }
             .buttonStyle(.plain)
-            if open { ForEach(Array(titles.enumerated()), id: \.offset) { _, t in Text("· " + t).font(skin.font(.code, 10)).opacity(0.6).lineLimit(1) } }
+            if open { ForEach(Array(titles.enumerated()), id: \.offset) { _, t in Text("· " + t).font(skin.font(.code, 10)).opacity(skin.dim(0.6)).lineLimit(1) } }
         }
     }
 }
@@ -148,7 +148,7 @@ struct MarkdownView: View {
         case .quote(let t):
             HStack(spacing: 8) {
                 Rectangle().fill(skin.ink.ink.opacity(0.3)).frame(width: 3)
-                Text(t).font(skin.font(.body, size)).opacity(0.75)
+                Text(t).font(skin.font(.body, size)).opacity(skin.dim(0.75))
             }
             .fixedSize(horizontal: false, vertical: true)
         case .code(let lang, let lines, let isDiff):

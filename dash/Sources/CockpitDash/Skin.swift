@@ -64,6 +64,9 @@ struct Skin {
         return (c.opacity(0.15), text)
     }
 
+    /// Dimmed text: Neon's opacity as written; Cozy never goes under 0.8, so quiet text still reads on oat.
+    func dim(_ opacity: Double) -> Double { id == .cozy ? max(opacity, 0.8) : opacity }
+
     /// The account's own colour from the board (`#rrggbb`), else the fallback.
     func account(_ hex: String?) -> Color { hex.flatMap(Color.init(hex:)) ?? ink.fallback }
 
@@ -72,6 +75,17 @@ struct Skin {
         case .boss: ink.boss
         case .alarm: ink.danger
         case .idle: ink.ash
+        }
+    }
+
+    /// The cat's coat: the state's colour (sage working, butter your turn, rose wants you, lavender waking up, grey asleep).
+    func fur(_ look: BossLook) -> Color {
+        switch look.pill {
+        case .working: ink.furWorking
+        case .turn: ink.furTurn
+        case .needs: ink.furNeeds
+        case .starting: ink.furStarting
+        case .off: ink.furEnded
         }
     }
 
@@ -152,7 +166,7 @@ extension Skin {
             pillMuted: hex(CozyHex.mutedPill),
             furWorking: hex(CozyHex.furWorking), furTurn: hex(CozyHex.furTurn), furNeeds: hex(CozyHex.furNeeds),
             furStarting: hex(CozyHex.furStarting), furEnded: hex(CozyHex.furEnded)),
-        motion: .neon, colorScheme: .light, wording: .cozy, caps: nil,
+        motion: .cozy, colorScheme: .light, wording: .cozy, caps: nil,
         design: { switch $0 {
         case .numeral, .title: .serif
         case .code: .monospaced

@@ -15,9 +15,9 @@ struct PrepLineupColumn: View {
             VStack(alignment: .leading, spacing: 14) {
                 Panel(skin.wording.lineupTitle(rounds.lineup.count)) {
                     if rounds.lineup.isEmpty {
-                        Text(skin.wording.pickBossesHint).font(skin.font(.body, 11)).opacity(0.5)
+                        Text(skin.wording.pickBossesHint).font(skin.font(.body, 11)).opacity(skin.dim(0.5))
                     } else {
-                        Text(skin.wording.dragHint).font(skin.font(.label, 9)).opacity(0.45)
+                        Text(skin.wording.dragHint).font(skin.font(.label, 9)).opacity(skin.dim(0.45))
                     }
                     ForEach(rounds.lineup) { slot($0) }
                     // Dropping below the last card moves a card to the end.
@@ -55,13 +55,13 @@ struct PrepLineupColumn: View {
         let bounty = Int((s.agent ? Tuning.Round.bountyClaude : Tuning.Round.bountySolo) * (s.objectives ? Tuning.Round.objectivesBonus : 1))
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("⋮⋮").font(skin.font(.label, 12, .heavy)).opacity(0.35)
-                MiniCrab(state: s.agent ? .turn : .ended).frame(width: 32, height: 22)
+                Text("⋮⋮").font(skin.font(.label, 12, .heavy)).opacity(skin.dim(0.35))
+                MiniBoss(state: s.agent ? .turn : .ended).frame(width: 32, height: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.title).font(skin.font(.body, 12, .semibold)).lineLimit(2)
                     HStack(spacing: 6) {
                         Text(s.key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat)
-                        Text((s.agent ? "Claude" : "solo") + " · +\(bounty)").font(skin.font(.label, 10)).opacity(0.6)
+                        Text((s.agent ? "Claude" : "solo") + " · +\(bounty)").font(skin.font(.label, 10)).opacity(skin.dim(0.6))
                         if !s.focus.isEmpty { Text("\(s.focus.count) to bring").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.boss) }
                     }
                     .lineLimit(1)
@@ -150,7 +150,7 @@ private struct QuestCard: View {
                     }
                 }
             }
-            if !quest.why.isEmpty { Text(quest.why).font(skin.font(.body, 11)).opacity(0.6) }
+            if !quest.why.isEmpty { Text(quest.why).font(skin.font(.body, 11)).opacity(skin.dim(0.6)) }
             ForEach(quest.objectives, id: \.self) { o in
                 HStack(spacing: 6) { Image(systemName: "square").foregroundColor(skin.ink.boss); Text(o).font(skin.font(.body, 11)) }
             }
@@ -186,15 +186,15 @@ private struct AdventureCard: View {
                     }
                 }
             }
-            if !adventure.goal.isEmpty { Text(adventure.goal).font(skin.font(.body, 11)).opacity(0.6) }
+            if !adventure.goal.isEmpty { Text(adventure.goal).font(skin.font(.body, 11)).opacity(skin.dim(0.6)) }
             ForEach(Array(adventure.quests.enumerated()), id: \.offset) { i, q in
                 HStack(alignment: .top, spacing: 8) {
                     Text("\(i + 1)").font(skin.font(.label, 11, .black)).foregroundColor(skin.ink.xp).frame(width: 16)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(q.title).font(skin.font(.body, 12, .semibold))
-                        Text(skin.wording.oneRound(q.objectives.count)).font(skin.font(.label, 9)).opacity(0.5)
+                        Text(skin.wording.oneRound(q.objectives.count)).font(skin.font(.label, 9)).opacity(skin.dim(0.5))
                     }
-                    if i < adventure.quests.count - 1 { Spacer(); Text("→").opacity(0.4) }
+                    if i < adventure.quests.count - 1 { Spacer(); Text("→").opacity(skin.dim(0.4)) }
                 }
             }
             if needsProject { Text(skin.wording.pickProjectToAccept).font(skin.font(.label, 9)).foregroundColor(skin.ink.warn) }

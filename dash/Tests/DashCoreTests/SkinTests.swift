@@ -46,6 +46,15 @@ struct SkinTests {
         #expect(m.needsRepeat == 20)
     }
 
+    @Test func cozyMotionIsSlowAndSoftAndNeonKeepsItsJuice() {
+        let c = Motion.cozy, n = Motion.neon
+        #expect(c.revealRate == 40 && c.letterGap == 0.06 && c.flight == 1.2 && c.needsRepeat == 45)
+        #expect(c.sparks == 0 && !c.needsFlash && !c.shakes && !c.letterPop && c.hearts == 3)
+        #expect(c.hoverLift < n.hoverLift && c.pressScale > n.pressScale && c.hoverResponse > n.hoverResponse)
+        #expect(n.shakes && n.letterPop && n.needsFlash && n.hearts == 0)
+        #expect(n.popLift == Tuning.Juice.popExtraLift && n.popDamping == Tuning.Juice.popDamping && n.pressDamping == Tuning.Juice.pressDamping)
+    }
+
     /// Every phrase of a table, parameterised ones called with sample arguments.
     private func phrases(_ w: Wording) -> [(String, String)] {
         var out = Mirror(reflecting: w).children.compactMap { c in (c.value as? String).map { (c.label ?? "?", $0) } }

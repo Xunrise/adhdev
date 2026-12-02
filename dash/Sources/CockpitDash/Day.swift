@@ -39,7 +39,7 @@ struct DayScreen: View {
                     Panel("Timeline") {
                         if entries.isEmpty {
                             Text(isToday ? "Nothing yet. Slide something to done." : "A quiet day.")
-                                .font(skin.font(.label, 12)).opacity(0.5).padding(.vertical, 20)
+                                .font(skin.font(.label, 12)).opacity(skin.dim(0.5)).padding(.vertical, 20)
                         }
                         LazyVStack(spacing: 6) { ForEach(entries) { TimelineRow(entry: $0) } }
                     }
@@ -74,11 +74,11 @@ private struct TimelineRow: View {
         }
         let name = target.flatMap { store.entries[$0]?.item.title } ?? (entry.title.contains(":") ? entry.ref : entry.title)
         let row = HStack(spacing: 12) {
-            Text(entry.at.formatted(date: .omitted, time: .shortened)).font(skin.font(.label, 11)).opacity(0.5).frame(width: 56, alignment: .leading)
+            Text(entry.at.formatted(date: .omitted, time: .shortened)).font(skin.font(.label, 11)).opacity(skin.dim(0.5)).frame(width: 56, alignment: .leading)
             Image(systemName: icon).foregroundColor(color).glow(color, 5)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(skin.font(.body, 13, .medium)).lineLimit(1)
-                if let m = entry.minutes { Text("\(m) min focus block").font(skin.font(.label, 10)).opacity(0.5) }
+                if let m = entry.minutes { Text("\(m) min focus block").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
             }
             Spacer()
             Text("+" + skin.wording.xpAmount(entry.xp)).font(skin.font(.label, 12, .heavy)).foregroundColor(color)
@@ -152,7 +152,7 @@ private struct HistoryRow: View {
                     }
                 }.frame(height: 8)
                 Text(skin.wording.xpAmount(totals.xp)).font(skin.font(.label, 12, .heavy)).frame(width: 64, alignment: .trailing)
-                Text("\(totals.done) done · \(totals.focusMinutes)m").font(skin.font(.label, 10)).opacity(0.5).frame(width: 110, alignment: .trailing)
+                Text("\(totals.done) done · \(totals.focusMinutes)m").font(skin.font(.label, 10)).opacity(skin.dim(0.5)).frame(width: 110, alignment: .trailing)
             }
             .padding(.vertical, 10).padding(.horizontal, 12)
             .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.03)))
