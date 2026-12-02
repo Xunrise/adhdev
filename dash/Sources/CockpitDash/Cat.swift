@@ -30,7 +30,7 @@ enum CatArt {
         // squash and stretch around the feet, then the art box onto the origin
         let hit = p.landed < 0.9 ? exp(-4 * p.landed) * sin(p.landed * 14) : 0
         let feetY: CGFloat = curled ? 98 : 140
-        l.translateBy(x: -85 * k, y: (curled ? -66 : -87) * k + (curled ? 6 : -8))
+        l.translateBy(x: -85 * k, y: (curled ? -66 : -87) * k + (curled ? 6 : -8) * k / 0.8)
         l.scaleBy(x: k, y: k)
         l.translateBy(x: 85, y: feetY)
         l.scaleBy(x: 1 + 0.10 * hit, y: 1 - 0.14 * hit)
@@ -222,7 +222,7 @@ enum BossArt {
         case .cozy:
             var l = ctx
             l.translateBy(x: size.width / 2, y: size.height / 2)
-            CatArt.draw(&l, skin: skin, look: look, pose: CatPose(t: t, mini: true), scale: 0.26)
+            CatArt.draw(&l, skin: skin, look: look, pose: CatPose(t: t, mini: true), scale: 0.2)
         }
     }
 }

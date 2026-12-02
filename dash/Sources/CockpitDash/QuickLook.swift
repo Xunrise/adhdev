@@ -96,7 +96,7 @@ struct QuickLook: View {
                 if d.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text("No description.").font(skin.font(.body, 12)).opacity(skin.dim(0.5))
                 } else {
-                    QLMarkdown(text: d.body)
+                    MarkdownView(blocks: MD.blocks(d.body).map(RBlock.init), size: 12).textSelection(.enabled)
                 }
             } else {
                 Text("The ticket could not be loaded.").font(skin.font(.body, 12)).foregroundColor(skin.ink.warn)
@@ -192,48 +192,5 @@ struct QuickLook: View {
             NavButton(label: "\(skin.wording.addToLineup) \(it.ticket ?? "") · ⏎", enabled: canAdd, action: onAdd)
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
-    }
-}
-
-/// A ticket body as blocks. Private to Quick Look until the Reader's markdown view lands; fold the two together then.
-private struct QLMarkdown: View {
-    @Environment(\.skin) private var skin
-    let text: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(MD.blocks(text).enumerated()), id: \.offset) { _, b in block(b) }
-        }
-        .textSelection(.enabled)
-    }
-
-    private func inline(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
-    }
-
-    @ViewBuilder private func block(_ b: MD.Block) -> some View {
-        switch b {
-        case .heading(let level, let t): Text(inline(t)).font(skin.font(.title, level <= 1 ? 18 : level == 2 ? 15 : 13, .bold)).padding(.top, 4)
-        case .paragraph(let t): Text(inline(t)).font(skin.font(.body, 12))
-        case .quote(let t): Text(inline(t)).font(skin.font(.body, 12)).opacity(skin.dim(0.7)).padding(.leading, 10)
-            .overlay(alignment: .leading) { Rectangle().fill(skin.ink.ink.opacity(0.25)).frame(width: 2) }
-        case .bullets(let items): list(items) { _ in "•" }
-        case .numbered(let items): list(items) { "\($0 + 1)." }
-        case .code(_, let lines, _):
-            Text(lines.joined(separator: "\n")).font(skin.font(.code, 11)).padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: skin.r(6)).fill(skin.ink.ink.opacity(0.07)))
-        }
-    }
-
-    private func list(_ items: [String], marker: @escaping (Int) -> String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            ForEach(Array(items.enumerated()), id: \.offset) { i, t in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    let box = t.hasPrefix("[ ] ") ? "☐" : t.hasPrefix("[x] ") || t.hasPrefix("[X] ") ? "☑" : nil
-                    Text(box ?? marker(i)).font(skin.font(.label, 11)).opacity(skin.dim(0.6))
-                    Text(inline(box == nil ? t : String(t.dropFirst(4)))).font(skin.font(.body, 12))
-                }
-            }
-        }
     }
 }

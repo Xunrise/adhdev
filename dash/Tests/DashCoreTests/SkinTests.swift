@@ -34,6 +34,16 @@ struct SkinTests {
         }
     }
 
+    @Test func accountColoursAreDarkenedUntilTheyRead() {
+        for hex in ["#7DD3FC", "#FDE047", "#4ADE80", "#F472B6", "#FFFFFF"] {
+            let out = Contrast.readable(hex, on: CozyHex.stage)
+            #expect(Contrast.ratio(out, CozyHex.stage) >= 4.5, Comment(rawValue: "\(hex) -> \(out)"))
+        }
+        // already dark enough: unchanged
+        #expect(Contrast.readable("#4A3B32", on: CozyHex.bg) == "#4A3B32")
+        #expect(Contrast.readable("nope", on: CozyHex.bg) == "nope")
+    }
+
     @Test func blendMixesLikeTheEye() {
         #expect(Contrast.blend("#000000", over: "#ffffff", alpha: 0.5) == "#808080")
         #expect(Contrast.blend("#123456", over: "#ffffff", alpha: 1) == "#123456")

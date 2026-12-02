@@ -68,7 +68,11 @@ struct Skin {
     func dim(_ opacity: Double) -> Double { id == .cozy ? max(opacity, 0.8) : opacity }
 
     /// The account's own colour from the board (`#rrggbb`), else the fallback.
-    func account(_ hex: String?) -> Color { hex.flatMap(Color.init(hex:)) ?? ink.fallback }
+    /// On Cozy it is darkened until it reads on the darkest surface (the stage floor).
+    func account(_ hex: String?) -> Color {
+        guard let hex else { return ink.fallback }
+        return Color(hex: id == .cozy ? Contrast.readable(hex, on: CozyHex.stage) : hex) ?? ink.fallback
+    }
 
     func crab(_ look: BossLook) -> Color {
         switch look.crab {

@@ -114,6 +114,20 @@ public enum Contrast {
         return 0.2126 * lin(v >> 16 & 255) + 0.7152 * lin(v >> 8 & 255) + 0.0722 * lin(v & 255)
     }
 
+    /// `hex` darkened step by step until it reaches `minimum` against `background`: a board account's own colour,
+    /// chosen for a dark screen, made readable on oat.
+    public static func readable(_ hex: String, on background: String, minimum: Double = 4.5) -> String {
+        let h = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard h.count == 6, let v = UInt32(h, radix: 16) else { return hex }
+        var k = 1.0
+        while k > 0.05 {
+            let c = String(format: "#%02X%02X%02X", Int(Double(v >> 16 & 255) * k), Int(Double(v >> 8 & 255) * k), Int(Double(v & 255) * k))
+            if ratio(c, background) >= minimum { return c }
+            k -= 0.02
+        }
+        return "#000000"
+    }
+
     /// 1...21; 0 when either colour does not parse.
     public static func ratio(_ a: String, _ b: String) -> Double {
         guard let x = luminance(a), let y = luminance(b) else { return 0 }

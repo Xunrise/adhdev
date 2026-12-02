@@ -29,18 +29,22 @@ struct PrepLineupColumn: View {
                 }
                 QuestGiverPanel(project: project)
             }
-            .padding(.vertical, 2)
+            .padding(.top, 2).padding(.bottom, 16)
         }
         .frame(minWidth: 250)
     }
 
+    /// The field gets a row of its own; the project and Add sit under it, so it never gets squeezed at 1100 wide.
     private var inventRow: some View {
-        HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
             TextField("Invent a goal on the spot…", text: $invent).textFieldStyle(.plain).onSubmit(add)
                 .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
-            NavButton(label: project.isEmpty ? skin.cased("Project…") : "◆ \(project)", cased: false) { pickingProject = true }
-                .popover(isPresented: $pickingProject) { ProjectPicker(project: $project).padding(12).frame(width: 320) }
-            NavButton(label: "+ Add", enabled: !invent.isEmpty && !project.isEmpty, action: add)
+            HStack(spacing: 6) {
+                NavButton(label: project.isEmpty ? skin.cased("Project…") : "◆ \(project)", cased: false) { pickingProject = true }
+                    .popover(isPresented: $pickingProject) { ProjectPicker(project: $project).padding(12).frame(width: 320) }
+                Spacer(minLength: 0)
+                NavButton(label: "+ Add", enabled: !invent.isEmpty && !project.isEmpty, action: add)
+            }
         }
     }
 

@@ -159,9 +159,12 @@ struct MarkdownView: View {
     private func list(_ items: [AttributedString], marker: @escaping (Int) -> String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(items.enumerated()), id: \.offset) { i, t in
+                // "[ ] " and "[x] " items (objectives, acceptance criteria) are checkboxes
+                let plain = String(t.characters)
+                let box = plain.hasPrefix("[ ] ") ? "☐" : plain.hasPrefix("[x] ") || plain.hasPrefix("[X] ") ? "☑" : nil
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(marker(i)).font(skin.font(.label, size - 1, .bold)).foregroundColor(skin.ink.boss).frame(minWidth: 14, alignment: .trailing)
-                    Text(t).font(skin.font(.body, size)).lineSpacing(3)
+                    Text(box ?? marker(i)).font(skin.font(.label, size - 1, .bold)).foregroundColor(skin.ink.boss).frame(minWidth: 14, alignment: .trailing)
+                    Text(box == nil ? t : AttributedString(t[t.index(t.startIndex, offsetByCharacters: 4)...])).font(skin.font(.body, size)).lineSpacing(3)
                 }
             }
         }
