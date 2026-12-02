@@ -28,8 +28,8 @@ fn req(v: &Value, k: &str) -> Result<String> {
 
 /// Upserts `items` of `source` on `(source, ext_id)` in one transaction; one bad item rejects the batch.
 /// Item fields: `ext_id`, `title` (required); `status` todo|doing|waiting|done (default todo), `account`, `project`,
-/// `due` (YYYY-MM-DD…), `url`, `done_at` (ISO, only used for done items). The first `done_at` is kept. A done
-/// external item earns item XP once, at its `done_at`.
+/// `due` (YYYY-MM-DD…), `url`, `done_at` (ISO, only used for done items). The first `done_at` is kept. An
+/// external item earns item XP once, at its `done_at`, when it turns done after the cockpit first saw it.
 pub fn ingest(conn: &Connection, now_ms: i64, source: &str, items: &[Value]) -> Result<usize> {
     let source = source.trim();
     if source.is_empty() || source == "cockpit" {
@@ -62,6 +62,9 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
     };
     let done_at = (status == "done").then(|| done_at.unwrap_or_else(|| iso_from_ms(now_ms)));
     let account = opt(it, "account")?;
+    let before: Option<String> = conn
+        .query_row("SELECT status FROM items WHERE source=? AND ext_id=?", params![source, ext], |r| r.get(0))
+        .optional()?;
     conn.execute(
         "INSERT INTO items(source,ext_id,account,project,title,status,due,url,updated,done_at) VALUES(?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(source,ext_id) DO UPDATE SET account=excluded.account, project=excluded.project, title=excluded.title,
@@ -72,7 +75,8 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
     if let Some(a) = account {
         conn.execute("INSERT OR IGNORE INTO accounts(name) VALUES(?)", [a])?;
     }
-    if status == "done" {
+    // an item that was already done when first seen was finished before the cockpit knew it: no XP
+    if status == "done" && before.is_some_and(|b| b != "done") {
         // a mirrored item pays through its ticket
         let (ticket, first_done): (Option<String>, Option<String>) = conn.query_row(
             "SELECT ticket, done_at FROM items WHERE source=? AND ext_id=?",
@@ -242,6 +246,15 @@ mod tests {
         let a: i64 = c.query_row("SELECT count(*) FROM accounts WHERE name='PSA'", [], |r| r.get(0)).unwrap();
         assert_eq!(a, 1, "accounts are created on ingest");
         assert_eq!(xp::total(&c).unwrap(), 10, "paid once, at the first done_at");
+    }
+
+    #[test]
+    fn an_item_first_seen_as_done_earns_nothing() {
+        let (_d, c) = temp_db();
+        one(&c, T0, json!({"ext_id":"old","title":"t","status":"done","done_at":"2026-11-01T09:00:00.000Z"})).unwrap();
+        one(&c, T0, json!({"ext_id":"old","title":"t","status":"done"})).unwrap();
+        assert_eq!(xp::total(&c).unwrap(), 0);
+        assert_eq!(status(&c, "old").0, "done");
     }
 
     #[test]
