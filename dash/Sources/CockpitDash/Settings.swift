@@ -4,10 +4,11 @@ import SwiftUI
 /// Every user setting, one panel per area, each with a RESET. Values live in `UserDefaults` under `Prefs` keys, so
 /// the rest of the app reads them without going through this screen.
 struct SettingsScreen: View {
+    @Environment(\.skin) private var skin
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("SETTINGS").font(.system(size: 26, weight: .black, design: .monospaced))
+                Text("SETTINGS").font(skin.font(.numeral, 26, .black))
                 SoundPanel()
                 MotionPanel()
                 FocusPanel()
@@ -25,6 +26,7 @@ struct SettingsScreen: View {
 
 /// A `Panel` with a RESET chip for `section`.
 private struct SettingsPanel<C: View>: View {
+    @Environment(\.skin) private var skin
     let title: String
     let section: Prefs.Section
     @ViewBuilder let content: C
@@ -32,15 +34,16 @@ private struct SettingsPanel<C: View>: View {
     var body: some View {
         Panel(title) { content }
             .overlay(alignment: .topTrailing) {
-                Chip(label: "RESET", on: false, color: .gray) { Prefs.reset(section) }.padding(10)
+                Chip(label: "RESET", on: false, color: skin.ink.muted) { Prefs.reset(section) }.padding(10)
             }
     }
 }
 
 private struct SoundPanel: View {
+    @Environment(\.skin) private var skin
     var body: some View {
         SettingsPanel(title: "SOUND", section: .sound) {
-            LevelRow(base: Prefs.masterKey, label: "MASTER", color: .white, big: true) { Sound.click() }
+            LevelRow(base: Prefs.masterKey, label: "MASTER", color: skin.ink.ink, big: true) { Sound.click() }
             ForEach(SoundGroup.allCases, id: \.self) { GroupSection(group: $0) }
         }
     }
@@ -48,6 +51,7 @@ private struct SoundPanel: View {
 
 /// A group row that expands into its sounds. Dims them while the group or the master is off.
 private struct GroupSection: View {
+    @Environment(\.skin) private var skin
     let group: SoundGroup
     @AppStorage(Prefs.onKey(Prefs.masterKey)) private var master = true
     @State private var open = false
@@ -61,11 +65,11 @@ private struct GroupSection: View {
     var body: some View {
         let sounds = SoundID.allCases.filter { $0.group == group }
         VStack(spacing: 10) {
-            Divider().overlay(.white.opacity(0.08))
-            LevelRow(base: group.key, label: group.label, color: group.color, open: $open) { sounds.first.map(Sound.preview) }
+            Divider().overlay(skin.ink.ink.opacity(0.08))
+            LevelRow(base: group.key, label: group.label, color: group.color(skin), open: $open) { sounds.first.map(Sound.preview) }
             if open {
                 ForEach(sounds, id: \.self) { s in
-                    LevelRow(base: s.key, label: s.label, color: group.color, max: 1.5) { Sound.preview(s) }
+                    LevelRow(base: s.key, label: s.label, color: group.color(skin), max: 1.5) { Sound.preview(s) }
                         .padding(.leading, 28)
                         .opacity(groupOn && master ? 1 : 0.4)
                 }
@@ -76,19 +80,21 @@ private struct GroupSection: View {
 }
 
 private struct MotionPanel: View {
+    @Environment(\.skin) private var skin
     var body: some View {
         SettingsPanel(title: "HAPTICS & MOTION", section: .motion) {
-            ToggleRow(label: "Trackpad haptics", key: Prefs.Key.haptics, color: .purple)
-            ToggleRow(label: "Sparks & shockwaves", key: Prefs.Key.sparks, color: .purple)
-            ToggleRow(label: "Hover lift", key: Prefs.Key.hoverLift, color: .purple)
-            SliderRow(label: "Battle shake strength", key: Prefs.Key.shake, range: 0...1.5, step: 0.1, color: .purple) { "\(Int(($0 * 100).rounded()))%" }
-            ToggleRow(label: "Animated crabs", key: Prefs.Key.crabs, color: .purple)
-            ToggleRow(label: "Animated starfield", key: Prefs.Key.starfield, color: .purple)
+            ToggleRow(label: "Trackpad haptics", key: Prefs.Key.haptics, color: skin.ink.xp)
+            ToggleRow(label: "Sparks & shockwaves", key: Prefs.Key.sparks, color: skin.ink.xp)
+            ToggleRow(label: "Hover lift", key: Prefs.Key.hoverLift, color: skin.ink.xp)
+            SliderRow(label: "Battle shake strength", key: Prefs.Key.shake, range: 0...1.5, step: 0.1, color: skin.ink.xp) { "\(Int(($0 * 100).rounded()))%" }
+            ToggleRow(label: "Animated crabs", key: Prefs.Key.crabs, color: skin.ink.xp)
+            ToggleRow(label: "Animated starfield", key: Prefs.Key.starfield, color: skin.ink.xp)
         }
     }
 }
 
 private struct FocusPanel: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @AppStorage(Prefs.Key.focusLength) private var length = Tuning.Focus.initial
     @AppStorage(Prefs.Key.presets) private var presets = Prefs.defaultPresets
@@ -96,18 +102,18 @@ private struct FocusPanel: View {
     var body: some View {
         SettingsPanel(title: "FOCUS TIMER", section: .focus) {
             row("Default length") {
-                Chip(label: "−5", on: false, color: .green) { set(length - Tuning.Focus.step) }
-                Text("\(length) min").font(.system(size: 11, weight: .heavy, design: .monospaced)).frame(width: 64)
-                Chip(label: "+5", on: false, color: .green) { set(length + Tuning.Focus.step) }
+                Chip(label: "−5", on: false, color: skin.ink.good) { set(length - Tuning.Focus.step) }
+                Text("\(length) min").font(skin.font(.label, 11, .heavy)).frame(width: 64)
+                Chip(label: "+5", on: false, color: skin.ink.good) { set(length + Tuning.Focus.step) }
             }
             row("Presets") {
                 ForEach(Array(Prefs.presets(presets).enumerated()), id: \.offset) { i, m in
-                    Chip(label: "−", on: false, color: .green) { setPreset(i, m - Tuning.Focus.step) }
-                    Text("\(m)").font(.system(size: 11, weight: .heavy, design: .monospaced)).frame(width: 30)
-                    Chip(label: "+", on: false, color: .green) { setPreset(i, m + Tuning.Focus.step) }
+                    Chip(label: "−", on: false, color: skin.ink.good) { setPreset(i, m - Tuning.Focus.step) }
+                    Text("\(m)").font(skin.font(.label, 11, .heavy)).frame(width: 30)
+                    Chip(label: "+", on: false, color: skin.ink.good) { setPreset(i, m + Tuning.Focus.step) }
                 }
             }
-            ToggleRow(label: "Countdown ticks (last \(Tuning.Feedback.tickLastSeconds) s)", key: Prefs.Key.countdown, color: .green)
+            ToggleRow(label: "Countdown ticks (last \(Tuning.Feedback.tickLastSeconds) s)", key: Prefs.Key.countdown, color: skin.ink.good)
         }
         // RESET removes the stored value; the idle ring and the START button follow the length.
         .onChange(of: length) { _, v in store.focusLength = FocusTimer.clamp(v) }
@@ -123,7 +129,7 @@ private struct FocusPanel: View {
 
     private func row(_ label: String, @ViewBuilder _ controls: () -> some View) -> some View {
         HStack(spacing: 6) {
-            Text(label).font(.system(size: 12, design: .monospaced))
+            Text(label).font(skin.font(.label, 12))
             Spacer()
             controls()
         }
@@ -131,21 +137,23 @@ private struct FocusPanel: View {
 }
 
 private struct BattlePanel: View {
+    @Environment(\.skin) private var skin
     var body: some View {
         SettingsPanel(title: "BATTLE", section: .battle) {
-            SliderRow(label: "Typewriter speed", key: Prefs.Key.typeRate, range: 20...150, step: 5, color: .pink) { "\(Int($0)) c/s" }
-            SliderRow(label: "Combat log text size", key: Prefs.Key.logSize, range: Tuning.Battle.logSizeMin...Tuning.Battle.logSizeMax, step: 1, color: .pink) { "\(Int($0))" }
-            ToggleRow(label: "Combat log shows the target only", key: Prefs.Key.logTargetOnly, color: .pink)
+            SliderRow(label: "Typewriter speed", key: Prefs.Key.typeRate, range: 20...150, step: 5, color: skin.ink.hp) { "\(Int($0)) c/s" }
+            SliderRow(label: "Combat log text size", key: Prefs.Key.logSize, range: Tuning.Battle.logSizeMin...Tuning.Battle.logSizeMax, step: 1, color: skin.ink.hp) { "\(Int($0))" }
+            ToggleRow(label: "Combat log shows the target only", key: Prefs.Key.logTargetOnly, color: skin.ink.hp)
         }
     }
 }
 
 private struct NavigationPanel: View {
+    @Environment(\.skin) private var skin
     var body: some View {
         SettingsPanel(title: "NAVIGATION & TOASTS", section: .navigation) {
-            ToggleRow(label: "Trackpad swipe back / forward", key: Prefs.Key.swipe, color: .cyan)
-            SliderRow(label: "Undo toast duration", key: Prefs.Key.undoSeconds, range: 4...20, step: 1, color: .cyan) { "\(Int($0)) s" }
-            ToggleRow(label: "Level-up banner", key: Prefs.Key.levelBanner, color: .cyan)
+            ToggleRow(label: "Trackpad swipe back / forward", key: Prefs.Key.swipe, color: skin.ink.primary)
+            SliderRow(label: "Undo toast duration", key: Prefs.Key.undoSeconds, range: 4...20, step: 1, color: skin.ink.primary) { "\(Int($0)) s" }
+            ToggleRow(label: "Level-up banner", key: Prefs.Key.levelBanner, color: skin.ink.primary)
         }
     }
 }
@@ -153,18 +161,23 @@ private struct NavigationPanel: View {
 // MARK: - Rows
 
 private extension SoundGroup {
-    var color: Color {
+    func color(_ skin: Skin) -> Color {
         switch self {
-        case .interface: .cyan
-        case .slider: .orange
-        case .rewards: .green
-        case .battle: .pink
-        case .focus: .purple
+        case .interface: skin.ink.primary
+        case .slider: skin.ink.heat
+        case .rewards: skin.ink.good
+        case .battle: skin.ink.hp
+        case .focus: skin.ink.xp
         }
     }
 }
 
-private func rowLabel(_ text: String) -> some View { Text(text).font(.system(size: 12, design: .monospaced)) }
+private struct RowLabel: View {
+    @Environment(\.skin) private var skin
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(skin.font(.label, 12)) }
+}
 
 private struct ToggleRow: View {
     let label: String, color: Color
@@ -177,7 +190,7 @@ private struct ToggleRow: View {
 
     var body: some View {
         HStack {
-            rowLabel(label)
+            RowLabel(label)
             Spacer()
             Chip(label: on ? "ON" : "OFF", on: on, color: color) { on.toggle() }
         }
@@ -185,6 +198,7 @@ private struct ToggleRow: View {
 }
 
 private struct SliderRow: View {
+    @Environment(\.skin) private var skin
     let label: String, range: ClosedRange<Double>, step: Double, color: Color, format: (Double) -> String
     @AppStorage private var value: Double
 
@@ -195,10 +209,10 @@ private struct SliderRow: View {
 
     var body: some View {
         HStack {
-            rowLabel(label)
+            RowLabel(label)
             Spacer()
             Slider(value: $value, in: range, step: step).tint(color).frame(width: 200)
-            Text(format(value)).font(.system(size: 11, design: .monospaced)).frame(width: 56, alignment: .trailing).opacity(0.7)
+            Text(format(value)).font(skin.font(.label, 11)).frame(width: 56, alignment: .trailing).opacity(0.7)
         }
     }
 }
@@ -206,6 +220,7 @@ private struct SliderRow: View {
 /// On/off, volume and ▶ preview of one sound level (`<base>.on` / `<base>.vol`); releasing the slider previews it.
 /// With `open` it also shows the expand chevron of a group.
 private struct LevelRow: View {
+    @Environment(\.skin) private var skin
     let label: String, color: Color
     var big = false
     var max = 1.0
@@ -228,13 +243,13 @@ private struct LevelRow: View {
                 }
                 .buttonStyle(.plain)
             }
-            Text(label).font(.system(size: big ? 14 : 12, weight: big ? .black : open != nil ? .heavy : .regular, design: .monospaced))
-                .foregroundColor(on ? .white : .white.opacity(0.35))
+            Text(label).font(skin.font(.label, big ? 14 : 12, big ? .black : open != nil ? .heavy : .regular))
+                .foregroundColor(on ? skin.ink.ink : skin.ink.ink.opacity(0.35))
             Spacer()
             Chip(label: on ? "ON" : "OFF", on: on, color: color) { on.toggle() }
             Slider(value: $vol, in: 0...max) { editing in if !editing { preview() } }
                 .tint(color).frame(width: big ? 240 : 180).disabled(!on).opacity(on ? 1 : 0.35)
-            Text("\(Int((vol * 100).rounded()))%").font(.system(size: 11, design: .monospaced)).frame(width: 42, alignment: .trailing).opacity(0.7)
+            Text("\(Int((vol * 100).rounded()))%").font(skin.font(.label, 11)).frame(width: 42, alignment: .trailing).opacity(0.7)
             Button(action: preview) { Image(systemName: "play.fill").foregroundColor(color) }.buttonStyle(.plain)
         }
     }
