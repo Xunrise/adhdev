@@ -24,6 +24,13 @@ struct TuningTests {
         #expect([T.screenResponse, T.screenDamping, T.barFill, T.barNavigationDelay] == [0.38, 0.8, 0.2, 0.09])
     }
 
+    @Test func focus() {
+        typealias T = Tuning.Focus
+        #expect(T.presets == [15, 25, 50] && T.initial == 25)
+        #expect([T.step, T.minimum, T.maximum] == [5, 5, 120])
+        #expect([T.warnBelow, T.breakOfferWindow] == [60, 1800])
+    }
+
     @Test func feedbackAndPolling() {
         #expect(Tuning.Feedback.undoToast == 8)
         #expect(Tuning.Feedback.levelUpBanner == 2.2)

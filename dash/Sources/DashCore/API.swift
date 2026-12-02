@@ -34,16 +34,24 @@ public actor API {
         self.session = session
     }
 
-    /// The board, or nil when its `rev` is unchanged since the last call (the body is then not decoded).
-    public func board() async throws -> Board? {
-        let data = try await send("GET", "api/board", body: nil)
-        struct Rev: Decodable { let rev: String }
-        let rev = try decode(Rev.self, from: data).rev
-        if rev == lastRev { return nil }
-        let board = try decode(Board.self, from: data, decoder: Board.decoder)
-        lastRev = rev
-        return board
+    /// One poll: the board (nil when its `rev` is unchanged; the body is then not decoded as a board) and the live
+    /// fields, which `rev` ignores and which are therefore read from every response.
+    public struct Poll: Sendable {
+        public let board: Board?
+        public let live: Live
     }
+
+    public func poll() async throws -> Poll {
+        let data = try await send("GET", "api/board", body: nil)
+        let live = try decode(Live.self, from: data, decoder: Board.decoder)
+        if live.rev == lastRev { return Poll(board: nil, live: live) }
+        let board = try decode(Board.self, from: data, decoder: Board.decoder)
+        lastRev = live.rev
+        return Poll(board: board, live: live)
+    }
+
+    /// The board, or nil when its `rev` is unchanged since the last call.
+    public func board() async throws -> Board? { try await poll().board }
 
     /// Ended focus blocks, newest first. An older daemon without the route yields none.
     public func focusHistory(limit: Int = 1000) async throws -> [FocusBlock] {

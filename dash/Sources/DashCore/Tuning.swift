@@ -73,6 +73,19 @@ public enum Tuning {
         public static let historyLimit = 30
     }
 
+    /// The pomodoro widget.
+    public enum Focus {
+        public static let presets = [15, 25, 50]
+        public static let initial = 25
+        public static let step = 5
+        public static let minimum = 5
+        public static let maximum = 120
+        /// The ring turns orange below this many seconds.
+        public static let warnBelow: TimeInterval = 60
+        /// A break offered after a completed block expires this long after the block ended.
+        public static let breakOfferWindow: TimeInterval = 30 * 60
+    }
+
     /// Mana bar colours: red below `red`, amber below `amber`.
     public enum Mana {
         public static let red = 0.15

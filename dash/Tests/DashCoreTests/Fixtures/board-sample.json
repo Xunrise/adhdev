@@ -102,7 +102,7 @@
               "status": "done",
               "due": null,
               "url": null,
-              "done_at": "2026-12-02T13:19:31.066Z",
+              "done_at": "2026-12-02T13:28:29.699Z",
               "ticket": "R-1",
               "priority": 3,
               "overdue": false,
@@ -180,15 +180,15 @@
     }
   ],
   "stats": {
-    "xp": 30,
+    "xp": 45,
     "level": 1,
-    "xp_into": 30,
+    "xp_into": 45,
     "xp_next": 100,
     "streak": 2,
     "best_streak": 2,
-    "xp_today": 20,
-    "done_today": 2,
-    "focus_today": 0
+    "xp_today": 35,
+    "done_today": 1,
+    "focus_today": 1
   },
   "days": [
     {
@@ -199,9 +199,9 @@
     },
     {
       "day": "2026-12-02",
-      "xp": 20,
-      "done": 2,
-      "focus": 0
+      "xp": 35,
+      "done": 1,
+      "focus": 1
     }
   ],
   "log": [
@@ -213,19 +213,52 @@
       "title": "Yesterday's task"
     },
     {
-      "at": "2026-12-02T10:00:00.000Z",
-      "kind": "item",
-      "ref": "secretary:n4",
-      "xp": 10,
-      "title": "Invoice"
+      "at": "2026-12-02T09:25:00.000Z",
+      "kind": "focus",
+      "ref": "focus:1",
+      "xp": 25,
+      "title": "cockpit:CLO-1"
     },
     {
-      "at": "2026-12-02T13:19:31.066Z",
+      "at": "2026-12-02T13:28:29.699Z",
       "kind": "item",
       "ref": "cockpit:R-1",
       "xp": 10,
       "title": "Plan the dashboard"
     }
   ],
-  "rev": "6537239aa542dcae"
+  "focus": {
+    "active": {
+      "id": 2,
+      "ref": "cockpit:COC-1",
+      "kind": "focus",
+      "planned_min": 25,
+      "started": "2026-12-02T10:50:00.000Z",
+      "remaining_s": 900
+    },
+    "last": {
+      "id": 1,
+      "kind": "focus",
+      "ref": "cockpit:CLO-1",
+      "outcome": "completed",
+      "ended": "2026-12-02T09:25:00.000Z",
+      "break_min": 5
+    }
+  },
+  "round": {
+    "id": 1,
+    "lineup": [
+      {
+        "key": "COC-1",
+        "solo": false,
+        "objectives": true
+      }
+    ],
+    "fight": null,
+    "started": "2026-12-02T10:50:00.000Z",
+    "meter": 0.03291357234914069,
+    "tier": 1.0,
+    "defeated": []
+  },
+  "rev": "7ae4dc9c9daab86e"
 }

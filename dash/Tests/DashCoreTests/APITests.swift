@@ -34,11 +34,26 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         let api = api { _ in
             calls += 1
             // The second body shares the rev but would not decode as a board.
-            return (200, calls == 1 ? sample : Data(#"{"rev":"6537239aa542dcae"}"#.utf8))
+            return (200, calls == 1 ? sample : Data(#"{"rev":"7ae4dc9c9daab86e"}"#.utf8))
         }
         let first = try await api.board()
-        #expect(first?.rev == "6537239aa542dcae")
+        #expect(first?.rev == "7ae4dc9c9daab86e")
         #expect(try await api.board() == nil)
+    }
+
+    @Test func theLiveFieldsComeThroughEvenWhenTheRevIsUnchanged() async throws {
+        let sample = try fixture("board-sample")
+        var calls = 0
+        let api = api { _ in
+            calls += 1
+            if calls == 1 { return (200, sample) }
+            return (200, Data(#"{"rev":"7ae4dc9c9daab86e","focus":{"active":null,"last":null},"round":null}"#.utf8))
+        }
+        let first = try await api.poll()
+        #expect(first.board != nil && first.live.focus?.active?.id == 2 && first.live.round?.id == 1)
+        let second = try await api.poll()
+        #expect(second.board == nil)
+        #expect(second.live.focus == FocusLive(active: nil, last: nil) && second.live.round == nil)
     }
 
     @Test func aToolCallForcesTheNextBoardThrough() async throws {
