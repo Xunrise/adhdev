@@ -6,7 +6,7 @@ import SwiftUI
 /// Debug builds only, for checking screens without screen-recording permission (`screencapture` needs it):
 /// - `COCKPIT_SCREEN=<home|day|day:YYYY-MM-DD|history|focus|now|prep|settings|client:<name>|task:<ref>|battle:<id>>`
 ///   opens that screen on launch;
-/// - `COCKPIT_SIZE=<w>x<h>` sizes the window's content;
+/// - `COCKPIT_SIZE=<w>x<h>` sizes the window's content and pins its origin;
 /// - `COCKPIT_SNAP=<png>` writes the key window's contents to that file every 2 s.
 @MainActor
 enum DebugHooks {
@@ -15,7 +15,11 @@ enum DebugHooks {
     static func install(nav: Navigator) {
         let env = ProcessInfo.processInfo.environment
         if let s = env["COCKPIT_SCREEN"].flatMap(screen) { nav.go(s) }
-        if let size = env["COCKPIT_SIZE"].flatMap(parseSize) { window()?.setContentSize(size) }
+        if let size = env["COCKPIT_SIZE"].flatMap(parseSize), let w = window() {
+            // A fixed origin as well: a restored fractional frame shifts text by half a point between launches.
+            w.setContentSize(size)
+            w.setFrameTopLeftPoint(NSPoint(x: 40, y: (NSScreen.main?.visibleFrame.maxY ?? 900) - 40))
+        }
         guard let path = env["COCKPIT_SNAP"], timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
             MainActor.assumeIsolated { snapshot(to: path) }
