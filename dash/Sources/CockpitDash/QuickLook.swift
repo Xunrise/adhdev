@@ -168,7 +168,7 @@ struct QuickLook: View {
         } label: {
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: on ? "checkmark.square.fill" : "square").foregroundColor(o.done ? skin.ink.muted : skin.ink.good)
-                Text(o.text).font(skin.font(.body, 11)).multilineTextAlignment(.leading).strikethrough(o.done).opacity(o.done ? 0.5 : 1)
+                Text(o.text.replacingOccurrences(of: "`", with: "")).font(skin.font(.body, 11)).multilineTextAlignment(.leading).strikethrough(o.done).opacity(o.done ? 0.5 : 1)
             }
             .contentShape(Rectangle())
         }

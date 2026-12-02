@@ -27,11 +27,11 @@ struct PrepScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 steps
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: 14) {
                     PrepPickColumn(groups: groups, project: project, query: $query, account: $account, lateOnly: $lateOnly, selected: $selected, focus: $focus,
                                    onStep: { step($0, list) }, onAdd: { add($0, list) }, onLook: { look = $0; focus = .keys })
                     PrepLineupColumn(project: $project)
-                    PrepRoundColumn().frame(width: 290)
+                    PrepRoundColumn().frame(width: 250)
                 }
             }
             .padding(20)
@@ -60,7 +60,7 @@ struct PrepScreen: View {
 
     #if DEBUG
     /// For snapshots without clicking: `COCKPIT_PREP_LINEUP=<n>` puts the first n ticket items in the lineup (local only,
-    /// nothing is posted) and `COCKPIT_PREP_LOOK=<i>` opens Quick Look on the i-th item of the Pick list.
+    /// nothing is posted) and `COCKPIT_PREP_LOOK=<i>` or `t<n>` opens Quick Look on the i-th item (the n-th ticket item) of the Pick list.
     private func debugSetup() async {
         let env = ProcessInfo.processInfo.environment
         guard env["COCKPIT_PREP_LINEUP"] != nil || env["COCKPIT_PREP_LOOK"] != nil else { return }
@@ -70,9 +70,11 @@ struct PrepScreen: View {
                 rounds.add(e.item.ticket ?? "", title: e.item.title, agent: i % 3 != 2)
             }
         }
-        if let i = env["COCKPIT_PREP_LOOK"].flatMap(Int.init), PrepPick.flat(groups()).indices.contains(i) {
-            selected = PrepPick.flat(groups())[i].item.ref
-            look = selected
+        if let v = env["COCKPIT_PREP_LOOK"] {
+            // "t<n>": the n-th item that has a ticket; "<i>": the i-th item.
+            let list = PrepPick.flat(groups())
+            let pick = v.hasPrefix("t") ? list.filter { $0.item.ticket != nil }[safe: Int(v.dropFirst()) ?? 0] : list[safe: Int(v) ?? 0]
+            if let e = pick { selected = e.item.ref; look = selected }
         }
     }
     #endif
@@ -185,3 +187,9 @@ private struct BreakCountdown: View {
     }
 }
 
+
+#if DEBUG
+private extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+#endif

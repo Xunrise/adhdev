@@ -31,6 +31,7 @@ struct PrepLineupColumn: View {
             }
             .padding(.vertical, 2)
         }
+        .frame(minWidth: 250)
     }
 
     private var inventRow: some View {
@@ -52,22 +53,28 @@ struct PrepLineupColumn: View {
 
     private func slot(_ s: RoundStore.Slot) -> some View {
         let bounty = Int((s.agent ? Tuning.Round.bountyClaude : Tuning.Round.bountySolo) * (s.objectives ? Tuning.Round.objectivesBonus : 1))
-        return HStack(spacing: 10) {
-            Text("⋮⋮").font(skin.font(.label, 12, .heavy)).opacity(0.35)
-            MiniCrab(state: s.agent ? .turn : .ended).frame(width: 32, height: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(s.title).font(skin.font(.body, 12, .semibold)).lineLimit(1)
-                HStack(spacing: 6) {
-                    Text(s.key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat)
-                    Text((s.agent ? "Claude" : "solo") + " · +\(bounty)").font(skin.font(.label, 10)).opacity(0.6)
-                    if !s.focus.isEmpty { Text("\(s.focus.count) to bring").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.boss) }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("⋮⋮").font(skin.font(.label, 12, .heavy)).opacity(0.35)
+                MiniCrab(state: s.agent ? .turn : .ended).frame(width: 32, height: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(s.title).font(skin.font(.body, 12, .semibold)).lineLimit(2)
+                    HStack(spacing: 6) {
+                        Text(s.key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat)
+                        Text((s.agent ? "Claude" : "solo") + " · +\(bounty)").font(skin.font(.label, 10)).opacity(0.6)
+                        if !s.focus.isEmpty { Text("\(s.focus.count) to bring").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.boss) }
+                    }
+                    .lineLimit(1)
                 }
+                Spacer(minLength: 0)
+                Chip(label: "✕", on: false, color: skin.ink.danger) { rounds.remove(s.key) }
             }
-            Spacer()
-            Chip(label: s.agent ? "🤖 Claude" : "✋ Solo", on: s.agent, color: s.agent ? skin.ink.boss : skin.ink.primary) { rounds.toggleAgent(s.key) }
-            Chip(label: "×1.25", on: s.objectives, color: skin.ink.good) { rounds.toggleObjectives(s.key) }
-                .help(skin.wording.objectivesBonus)
-            Chip(label: "✕", on: false, color: skin.ink.danger) { rounds.remove(s.key) }
+            HStack(spacing: 6) {
+                Chip(label: s.agent ? "🤖 Claude" : "✋ Solo", on: s.agent, color: s.agent ? skin.ink.boss : skin.ink.primary) { rounds.toggleAgent(s.key) }
+                Chip(label: "×1.25", on: s.objectives, color: skin.ink.good) { rounds.toggleObjectives(s.key) }
+                    .help(skin.wording.objectivesBonus)
+            }
+            .padding(.leading, 20)
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.04)))

@@ -87,7 +87,7 @@ struct PrepRoundColumn: View {
         let minutes = store.focusLength
         return VStack(alignment: .leading, spacing: 6) {
             JuicyButton(color: skin.ink.xp, lift: 1.03, radius: 14, action: { Task { await rounds.startRound(minutes: minutes) } }) {
-                Text(skin.wording.startRound + "  ⌘⏎").font(skin.font(.label, 13, .black)).textCase(skin.caps)
+                Text(skin.wording.startRound + " ⌘⏎").lineLimit(1).minimumScaleFactor(0.7).font(skin.font(.label, 13, .black)).textCase(skin.caps)
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                     .foregroundColor(skin.ink.shade)
                     .background(RoundedRectangle(cornerRadius: skin.r(14)).fill(skin.ink.xp))

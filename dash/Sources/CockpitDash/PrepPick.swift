@@ -21,11 +21,7 @@ struct PrepPickColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(skin.wording.pickBosses).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(0.55)
-                Spacer()
-                Text("↑↓ · ⏎ \(skin.wording.addToLineup.lowercased()) · ⎵ look · / search").font(skin.font(.label, 9)).opacity(0.4)
-            }
+            Text(skin.wording.pickBosses).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(0.55)
             search
             chips
             if project.isEmpty, groups.contains(where: { $0.entries.contains { $0.item.ticket == nil } }) {
@@ -44,9 +40,10 @@ struct PrepPickColumn: View {
                 }
                 .onChange(of: selected) { _, r in if let r { withAnimation { proxy.scrollTo(r) } } }
             }
+            Text("↑↓ · ⏎ \(skin.wording.addToLineup.lowercased()) · ⎵ look · / search").font(skin.font(.label, 9)).opacity(0.4).lineLimit(1)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: 250, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: skin.r(14)).fill(skin.ink.ink.opacity(0.035)).overlay(RoundedRectangle(cornerRadius: skin.r(14)).stroke(skin.ink.ink.opacity(0.07))))
     }
 
@@ -78,18 +75,18 @@ struct PrepPickColumn: View {
         let it = e.item, external = it.ticket == nil, on = selected == it.ref
         let blocked = external && project.isEmpty
         return HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: skin.r(2)).fill(color).frame(width: 3, height: 30)
+            RoundedRectangle(cornerRadius: skin.r(2)).fill(color).frame(width: 3).frame(maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 2) {
-                Text(it.title).font(skin.font(.body, 12, .medium)).lineLimit(1)
+                Text(it.title).font(skin.font(.body, 12, .medium)).lineLimit(2)
                 HStack(spacing: 6) {
                     if let t = it.ticket { Text(t).font(skin.font(.code, 9, .heavy)).foregroundColor(skin.ink.heat) }
-                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(0.5)) }
-                    if external { Text(skin.wording.mirrorNote).opacity(0.5).lineLimit(1) }
+                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(0.5)).fixedSize() }
                 }
                 .font(skin.font(.label, 9))
+                if external { Text(skin.wording.mirrorNote).font(skin.font(.label, 9)).opacity(0.5).lineLimit(2) }
             }
             Spacer(minLength: 4)
-            NavButton(label: skin.wording.addToLineup, enabled: !blocked) { onAdd(e) }
+            Chip(label: skin.wording.addToLineup, on: false, color: skin.ink.primary) { onAdd(e) }.allowsHitTesting(!blocked)
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(on ? color.opacity(0.16) : skin.ink.ink.opacity(0.04))
