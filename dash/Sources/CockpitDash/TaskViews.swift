@@ -16,7 +16,7 @@ struct TaskScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
-                    NavButton(label: "← \(entry?.account.uppercased() ?? "HOME")") { nav.go(entry.map { .client($0.account) } ?? .home) }
+                    NavButton(label: "← \(entry?.account ?? "Home")") { nav.go(entry.map { .client($0.account) } ?? .home) }
                     if let e = entry {
                         Text("\(e.account) · \(e.project)").font(skin.font(.label, 11, .semibold)).foregroundColor(color)
                     }
@@ -85,7 +85,7 @@ struct TicketPanel: View {
             }
             HStack(spacing: 6) {
                 ForEach(TicketDetail.statuses, id: \.self) { s in
-                    Chip(label: s.uppercased(), on: t.status == s, color: s == "done" ? skin.ink.good : s == "canceled" ? skin.ink.muted : color) {
+                    Chip(label: s, on: t.status == s, color: s == "done" ? skin.ink.good : s == "canceled" ? skin.ink.muted : color) {
                         Task { await update(.init(key: key, status: s)) }
                     }
                 }
@@ -101,20 +101,20 @@ struct TicketPanel: View {
 
         ClaudePanel(key: key)
 
-        Panel("DESCRIPTION") {
+        Panel("Description") {
             TextEditor(text: $bodyDraft)
                 .font(skin.font(.body, 13)).scrollContentBackground(.hidden).frame(minHeight: 110)
                 .onChange(of: bodyDraft) { _, v in editingBody = v != t.body }
             if editingBody {
                 HStack {
                     Spacer()
-                    NavButton(label: "REVERT") { bodyDraft = t.body; editingBody = false }
-                    NavButton(label: "SAVE") { Task { editingBody = false; await update(.init(key: key, body: bodyDraft)) } }
+                    NavButton(label: "Revert") { bodyDraft = t.body; editingBody = false }
+                    NavButton(label: "Save") { Task { editingBody = false; await update(.init(key: key, body: bodyDraft)) } }
                 }
             }
         }
         if !t.links.isEmpty {
-            Panel("CONTEXT") {
+            Panel("Context") {
                 ForEach(t.links, id: \.self) { l in
                     let url = l.path.flatMap { $0.isEmpty ? nil : URL(string: $0) }
                     HStack(spacing: 8) {
@@ -130,22 +130,22 @@ struct TicketPanel: View {
                 }
             }
         }
-        Panel("ACTIVITY") {
+        Panel("Activity") {
             HStack {
                 TextField("Add a comment…", text: $comment).onSubmit(postComment).textFieldStyle(.plain)
                     .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05)))
-                NavButton(label: "POST", enabled: !comment.isEmpty, action: postComment)
+                NavButton(label: "Post", enabled: !comment.isEmpty, action: postComment)
             }
             ForEach(t.events.reversed()) { EventRow(event: $0, color: color) }
         }
 
-        Panel(closed ? t.status.uppercased() : "FINISH") {
+        Panel(closed ? t.status : "Finish") {
             if closed {
                 HStack {
                     Image(systemName: "checkmark.seal.fill").foregroundColor(skin.ink.good).glow(skin.ink.good, 8)
                     Text("Closed.").font(skin.font(.body, 13, .semibold))
                     Spacer()
-                    NavButton(label: "↺ REOPEN") { Task { await store.undo("cockpit:\(key)"); await load() } }
+                    NavButton(label: "↺ Reopen") { Task { await store.undo("cockpit:\(key)"); await load() } }
                 }
             } else {
                 HStack(spacing: 14) {
@@ -189,7 +189,7 @@ struct EventRow: View {
             Image(systemName: icon).foregroundColor(c).frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(event.kind.uppercased()).font(skin.font(.label, 9, .heavy)).foregroundColor(c)
+                    Text(event.kind).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(c)
                     Text(Formatting.timestamp(event.at)?.formatted(date: .abbreviated, time: .shortened) ?? event.at)
                         .font(skin.font(.label, 9)).opacity(0.4)
                 }
@@ -217,43 +217,43 @@ struct ItemPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(item.source.uppercased()).font(skin.font(.label, 11, .heavy)).foregroundColor(color)
+                Text(item.source).font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(color)
                     .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color.opacity(0.15)))
                 Text(item.title).font(skin.font(.title, 26, .black)).strikethrough(item.isDone)
             }
             HStack(spacing: 14) {
                 let waiting = item.status == .waiting
-                Tile(icon: "flag.fill", title: "STATUS", value: item.status.raw.uppercased(), sub: waiting ? "waiting on them" : "", color: waiting ? skin.ink.warn : color)
-                Tile(icon: "calendar", title: "DUE", value: item.due ?? "-", sub: item.overdue ? "overdue" : "", color: item.overdue ? skin.ink.danger : skin.ink.primary)
+                Tile(icon: "flag.fill", title: "Status", value: skin.cased(item.status.raw), sub: waiting ? "waiting on them" : "", color: waiting ? skin.ink.warn : color)
+                Tile(icon: "calendar", title: "Due", value: item.due ?? "-", sub: item.overdue ? "overdue" : "", color: item.overdue ? skin.ink.danger : skin.ink.primary)
                 if let u = item.url.flatMap(URL.init(string:)) {
-                    Tile(icon: "arrow.up.right.square", title: "SOURCE", value: "OPEN", sub: "in \(item.source)", color: skin.ink.xp) { NSWorkspace.shared.open(u) }
+                    Tile(icon: "arrow.up.right.square", title: "Source", value: skin.cased("Open"), sub: "in \(item.source)", color: skin.ink.xp) { NSWorkspace.shared.open(u) }
                 }
             }
             if let k = item.ticket ?? mirrored {
                 HStack {
-                    Text("WORKED ON AS \(k)").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.heat)
+                    Text(skin.cased("Worked on as") + " \(k)").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.heat)
                     Text("closing the ticket finishes this item").font(skin.font(.label, 10)).opacity(0.5)
                     Spacer()
                 }
                 TicketPanel(key: k, color: color)
             } else if !item.isDone {
-                Panel("WORK ON THIS") {
+                Panel("Work on this") {
                     Text("Mirror it as a local ticket. Pick the project (repo) to work in:").font(skin.font(.body, 11)).opacity(0.6)
                     ProjectPicker(project: $project)
                     HStack {
                         Spacer()
-                        NavButton(label: busy ? "…" : "MIRROR", enabled: !project.isEmpty && !busy) { mirror() }
+                        NavButton(label: busy ? "…" : "Mirror", enabled: !project.isEmpty && !busy) { mirror() }
                     }
                 }
             }
             if item.ticket == nil && mirrored == nil {
-                Panel(item.isDone ? "DONE" : "FINISH") {
+                Panel(item.isDone ? "Done" : "Finish") {
                     HStack {
                         if item.isDone {
                             Image(systemName: "checkmark.seal.fill").foregroundColor(skin.ink.good).glow(skin.ink.good, 8)
                             Text("Closed.").font(skin.font(.body, 13, .semibold))
                             Spacer()
-                            NavButton(label: "↺ REOPEN") { Task { await store.undo(item.ref) } }
+                            NavButton(label: "↺ Reopen") { Task { await store.undo(item.ref) } }
                         } else {
                             Text("Slide when it's done.").font(skin.font(.label, 12)).opacity(0.5)
                             Spacer()

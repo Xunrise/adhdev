@@ -14,7 +14,7 @@ struct ComboMeterView: View {
             let tint = skin.combo(ComboGauge.tint(tier: r.tier))
             let w = Tuning.Round.meterWidth
             HStack(spacing: 8) {
-                Text("COMBO").font(skin.font(.label, 9, .heavy)).opacity(0.6)
+                Text(skin.wording.combo).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(0.6)
                 ZStack(alignment: .leading) {
                     Capsule().fill(skin.ink.ink.opacity(0.08))
                     Capsule().fill(LinearGradient(colors: [skin.ink.primary, skin.ink.gold, skin.ink.heat, skin.ink.hp], startPoint: .leading, endPoint: .trailing))
@@ -50,12 +50,12 @@ struct RoundControls: View {
             ComboMeterView()
             if let r = store.round {
                 JuicyButton(color: skin.ink.hp, lift: 1.06, radius: 14, action: { nav.go(r.fight.map(Screen.battle) ?? .prep) }) {
-                    label("⚔ ROUND ON", skin.ink.hp)
+                    label(skin.wording.roundOn, skin.ink.hp)
                 }
                 .fixedSize()
             } else {
                 JuicyButton(color: skin.ink.xp, lift: 1.06, radius: 14, action: { nav.go(.prep) }) {
-                    label("⚔ PREP ROUND", skin.ink.xp, on: nav.screen == .prep)
+                    label(skin.wording.prepRound, skin.ink.xp, on: nav.screen == .prep)
                 }
                 .fixedSize()
             }
@@ -63,7 +63,7 @@ struct RoundControls: View {
     }
 
     private func label(_ text: String, _ color: Color, on: Bool = false) -> some View {
-        Text(text).font(skin.font(.label, 12, .heavy)).foregroundColor(color)
+        Text(text).font(skin.font(.label, 12, .heavy)).textCase(skin.caps).foregroundColor(color)
             .padding(.horizontal, 12).padding(.vertical, 7)
             .background(Capsule().fill(color.opacity(on ? 0.3 : 0.12)).overlay(Capsule().stroke(color.opacity(0.6))))
             .glow(color.opacity(on ? 0.8 : 0), 8)
@@ -98,16 +98,16 @@ private struct RoundSummaryCard: View {
     @State private var t = 0.0
 
     var body: some View {
-        let lines = RoundSummary.lines(record)
+        let lines = RoundSummary.lines(record, words: skin.wording)
         let total = RoundSummary.progress(line: lines.count, at: t)
         let carry = record.carry.map(\.key)
         VStack(alignment: .leading, spacing: 10) {
-            Text(record.completed ? "ROUND COMPLETE" : "ROUND ABANDONED").font(skin.font(.numeral, 26, .black))
+            Text(record.completed ? skin.wording.roundComplete : skin.wording.roundAbandoned).font(skin.font(.numeral, 26, .black)).textCase(skin.caps)
                 .foregroundColor(record.completed ? skin.ink.good : skin.ink.danger)
             ForEach(Array(lines.enumerated()), id: \.element.id) { i, line in
                 let p = RoundSummary.progress(line: i, at: t)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(line.label.uppercased()).font(skin.font(.label, 11, .heavy)).frame(width: 96, alignment: .leading)
+                    Text(line.label).font(skin.font(.label, 11, .heavy)).textCase(skin.caps).frame(width: 96, alignment: .leading)
                     Text(line.detail).font(skin.font(.body, 11)).opacity(0.6).lineLimit(1)
                     Spacer()
                     Text(line.text(progress: p)).font(skin.font(.label, 14, .black))
@@ -116,7 +116,7 @@ private struct RoundSummaryCard: View {
             }
             Divider().overlay(skin.ink.ink.opacity(0.2))
             HStack {
-                Text("XP").font(skin.font(.label, 14, .heavy)).opacity(0.6)
+                Text(skin.wording.xp).font(skin.font(.label, 14, .heavy)).textCase(skin.caps).opacity(0.6)
                 Spacer()
                 Text("+\(Int((Double(record.xp) * total).rounded()))").font(skin.font(.numeral, 44, .black))
                     .foregroundStyle(LinearGradient(colors: [skin.ink.primary, skin.ink.xp, skin.ink.hp], startPoint: .leading, endPoint: .trailing))
@@ -128,11 +128,11 @@ private struct RoundSummaryCard: View {
             HStack {
                 Spacer()
                 if record.completed, let b = store.breakOffer ?? store.focus?.last?.breakMin {
-                    NavButton(label: "☕ \(b)-MIN BREAK & PREP") { Task { await rounds.breakAndPrep(breakMin: b) } }
+                    NavButton(label: skin.wording.breakAndPrep(b)) { Task { await rounds.breakAndPrep(breakMin: b) } }
                 } else {
-                    NavButton(label: "⚔ PREP NEXT ROUND") { Task { await rounds.breakAndPrep(breakMin: nil) } }
+                    NavButton(label: skin.wording.prepNextRound) { Task { await rounds.breakAndPrep(breakMin: nil) } }
                 }
-                NavButton(label: "CLOSE") { rounds.summary = nil }
+                NavButton(label: "Close") { rounds.summary = nil }
             }
         }
         .padding(24)

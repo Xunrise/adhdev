@@ -13,19 +13,19 @@ struct NewTaskSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("NEW TASK").font(skin.font(.label, 14, .black)).foregroundColor(skin.ink.primary)
+            Text("New task").font(skin.font(.label, 14, .black)).textCase(skin.caps).foregroundColor(skin.ink.primary)
             TextField("What needs doing?", text: $title).textFieldStyle(.plain).font(skin.font(.title, 18, .bold))
                 .padding(10).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
-            Text("DESCRIPTION · use \"- [ ] …\" lines for objectives (they become the boss's HP)")
+            Text(skin.cased("Description") + " · " + skin.wording.objectivesHint)
                 .font(skin.font(.label, 9, .heavy)).opacity(0.5)
             TextEditor(text: $bodyText).font(skin.font(.body, 12)).scrollContentBackground(.hidden)
                 .frame(height: 110).padding(6).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
-            Text("PROJECT · \(project)").font(skin.font(.label, 9, .heavy)).opacity(0.5)
+            Text(skin.cased("Project") + " · \(project)").font(skin.font(.label, 9, .heavy)).opacity(0.5)
             ProjectPicker(project: $project)
             HStack {
-                NavButton(label: "CANCEL") { nav.composing = false }
+                NavButton(label: "Cancel") { nav.composing = false }
                 Spacer()
-                NavButton(label: busy ? "CREATING…" : "⚡ CREATE", enabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !project.isEmpty && !busy) {
+                NavButton(label: busy ? "Creating…" : "⚡ Create", enabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !project.isEmpty && !busy) {
                     busy = true
                     Task {
                         if let key = await store.create(project: project, title: title.trimmingCharacters(in: .whitespaces), body: bodyText) {

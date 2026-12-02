@@ -58,18 +58,18 @@ public struct SummaryLine: Equatable, Identifiable, Sendable {
 
 public enum RoundSummary {
     /// Every line of the card, in the order the XP is built: focus, bounties, combo, sweep, (abandoned), prep.
-    public static func lines(_ r: RoundRecord) -> [SummaryLine] {
+    public static func lines(_ r: RoundRecord, words w: Wording = .neon) -> [SummaryLine] {
         let b = r.breakdown
         var out = [
             SummaryLine(id: "focus", label: "Focus", detail: "\(Int(b.minutes.rounded())) min × 2", value: b.base, format: .number),
-            SummaryLine(id: "bounties", label: "Bounties", detail: b.defeated.isEmpty ? "no boss fell" : b.defeated.joined(separator: " · "), value: b.bounties, format: .number),
-            SummaryLine(id: "combo", label: "Combo", detail: "average tier" + topSignals(b.signals), value: b.combo, format: .times),
-            SummaryLine(id: "sweep", label: "Sweep", detail: b.sweep > 1 ? "whole lineup of \(b.lineup.count) defeated" : "\(b.defeated.count)/\(b.lineup.count) defeated", value: b.sweep, format: .times),
+            SummaryLine(id: "bounties", label: w.sumBounties, detail: b.defeated.isEmpty ? w.noBossFell : b.defeated.joined(separator: " · "), value: b.bounties, format: .number),
+            SummaryLine(id: "combo", label: w.sumCombo, detail: "average tier" + topSignals(b.signals), value: b.combo, format: .times),
+            SummaryLine(id: "sweep", label: w.sumSweep, detail: b.sweep > 1 ? w.wholeLineup(b.lineup.count) : w.defeatedCount(b.defeated.count, b.lineup.count), value: b.sweep, format: .times),
         ]
         if !r.completed {
-            out.append(SummaryLine(id: "completion", label: "Abandoned", detail: b.completion == 0 ? "under 5 minutes pays nothing" : "abandoned rounds pay 20%", value: b.completion, format: .times))
+            out.append(SummaryLine(id: "completion", label: "Abandoned", detail: b.completion == 0 ? "under 5 minutes pays nothing" : w.abandonedPays, value: b.completion, format: .times))
         }
-        out.append(SummaryLine(id: "prep", label: "Prep", detail: "planning before the fight", value: b.prep, format: .plus))
+        out.append(SummaryLine(id: "prep", label: w.sumPrep, detail: w.planningBefore, value: b.prep, format: .plus))
         return out
     }
 

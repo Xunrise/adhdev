@@ -63,7 +63,7 @@ struct HourChart: View {
             if let s = sel {
                 RuleMark(x: .value("Sel", s)).foregroundStyle(skin.ink.primary.opacity(0.6))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        Callout(text: "\(s):00 · \(Int(series.hours[s])) XP · avg \(String(format: "%.1f", series.average[s]))", color: skin.ink.primary)
+                        Callout(text: "\(s):00 · \(skin.wording.xpAmount(Int(series.hours[s]))) · avg \(String(format: "%.1f", series.average[s]))", color: skin.ink.primary)
                     }
             }
         }

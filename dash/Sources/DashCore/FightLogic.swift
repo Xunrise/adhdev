@@ -30,7 +30,6 @@ public enum BossBars {
 public struct BossLook: Equatable, Sendable {
     public enum Crab: Equatable, Sendable { case boss, alarm, idle }
     public enum Pill: Equatable, Sendable { case working, starting, turn, needs, off }
-    public let label: String
     public let crab: Crab
     public let pill: Pill
     /// Legs scurry.
@@ -42,13 +41,13 @@ public struct BossLook: Equatable, Sendable {
 
     public static func of(_ s: SessionState) -> BossLook {
         switch s {
-        case .needs: BossLook(label: "NEEDS YOU", crab: .alarm, pill: .needs, scurries: false, shakes: true)
-        case .turn: BossLook(label: "YOUR TURN", crab: .boss, pill: .turn, scurries: false, shakes: false)
-        case .working: BossLook(label: "WORKING", crab: .boss, pill: .working, scurries: true, shakes: false)
-        case .starting: BossLook(label: "STARTING", crab: .boss, pill: .starting, scurries: true, shakes: false)
-        case .ended: BossLook(label: "ENDED", crab: .idle, pill: .off, scurries: false, shakes: false)
-        case .solo: BossLook(label: "SOLO", crab: .idle, pill: .off, scurries: false, shakes: false)
-        case .none, .other: BossLook(label: "NO SESSION", crab: .idle, pill: .off, scurries: false, shakes: false)
+        case .needs: BossLook(crab: .alarm, pill: .needs, scurries: false, shakes: true)
+        case .turn: BossLook(crab: .boss, pill: .turn, scurries: false, shakes: false)
+        case .working: BossLook(crab: .boss, pill: .working, scurries: true, shakes: false)
+        case .starting: BossLook(crab: .boss, pill: .starting, scurries: true, shakes: false)
+        case .ended: BossLook(crab: .idle, pill: .off, scurries: false, shakes: false)
+        case .solo: BossLook(crab: .idle, pill: .off, scurries: false, shakes: false)
+        case .none, .other: BossLook(crab: .idle, pill: .off, scurries: false, shakes: false)
         }
     }
 }

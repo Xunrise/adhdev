@@ -6,11 +6,11 @@ public enum SoundGroup: String, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .interface: "INTERFACE"
-        case .slider: "COMPLETE SLIDER"
-        case .rewards: "TASKS & REWARDS"
-        case .battle: "BATTLE"
-        case .focus: "FOCUS & ROUNDS"
+        case .interface: "Interface"
+        case .slider: "Complete slider"
+        case .rewards: "Tasks & rewards"
+        case .battle: "Battle"
+        case .focus: "Focus & rounds"
         }
     }
 

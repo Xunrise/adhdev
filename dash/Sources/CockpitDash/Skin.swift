@@ -31,12 +31,19 @@ struct Skin {
     let ink: Ink
     let motion: Motion
     let colorScheme: ColorScheme
+    /// The vocabulary of the skin's game phrases.
+    let wording: Wording
+    /// Labels that were ALL CAPS: upper in Neon, as written in Cozy. `.textCase(skin.caps)` for views.
+    let caps: Text.Case?
     private let design: (FontRole) -> Font.Design?
     private let radii: (CGFloat) -> CGFloat
 
     func font(_ role: FontRole, _ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: design(role))
     }
+
+    /// `caps` for text that is drawn rather than laid out (Canvas, string concatenation).
+    func cased(_ s: String) -> String { caps == .uppercase ? s.uppercased() : s }
 
     /// A corner radius of the design, mapped to the skin's roundness.
     func r(_ radius: CGFloat) -> CGFloat { radii(radius) }
@@ -118,7 +125,7 @@ extension Skin {
             gold: .yellow, rest: Color(red: 0.4, green: 0.8, blue: 1),
             muted: .gray, ash: Color(white: 0.5), eye: Color(white: 0.06), mana: Color(red: 0.35, green: 0.6, blue: 1),
             fallback: Color(red: 0.6, green: 0.7, blue: 1)),
-        motion: .neon, colorScheme: .dark,
+        motion: .neon, colorScheme: .dark, wording: .neon, caps: .uppercase,
         design: { $0 == .title || $0 == .body ? nil : .monospaced },
         radii: { $0 })
 
@@ -132,7 +139,7 @@ extension Skin {
             gold: hex(CozyHex.gold), rest: hex(CozyHex.rest),
             muted: hex(CozyHex.muted), ash: hex(CozyHex.ash), eye: hex(CozyHex.eye), mana: hex(CozyHex.mana),
             fallback: hex(CozyHex.fallback)),
-        motion: .neon, colorScheme: .light,
+        motion: .neon, colorScheme: .light, wording: .cozy, caps: nil,
         design: { switch $0 {
         case .numeral, .title: .serif
         case .code: .monospaced

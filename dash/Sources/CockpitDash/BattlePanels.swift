@@ -16,7 +16,7 @@ struct QuestLog: View {
         let done = goals.filter { if case .objective(_, true) = $0 { true } else { false } }.count
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("📜 QUEST").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.boss)
+                Text(skin.wording.quest).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.boss)
                 Text(key).font(skin.font(.code, 10, .heavy)).opacity(0.6)
                 if let p = t?.priority { Text("P\(p)").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.priority(p)) }
                 Spacer()
@@ -25,7 +25,7 @@ struct QuestLog: View {
             Text(t?.title ?? "…").font(skin.font(.title, 17, .black)).fixedSize(horizontal: false, vertical: true)
             if !goals.isEmpty {
                 HStack(spacing: 6) {
-                    Text("OBJECTIVES").font(skin.font(.label, 9, .heavy)).opacity(0.5)
+                    Text(skin.wording.objectives).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(0.5)
                     Text("\(done)/\(goals.count)").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.good)
                 }
             }
@@ -44,7 +44,7 @@ struct QuestLog: View {
                         }
                     }
                     if let links = t?.links, !links.isEmpty {
-                        Text("CONTEXT").font(skin.font(.label, 9, .heavy)).opacity(0.5).padding(.top, 4)
+                        Text("Context").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(0.5).padding(.top, 4)
                         ForEach(links, id: \.self) { l in
                             Text("▸ " + (l.title ?? l.ref ?? "link")).font(skin.font(.body, 11)).foregroundColor(skin.ink.primary.opacity(0.8)).lineLimit(1)
                         }
@@ -80,10 +80,10 @@ struct CombatLogPanel: View {
         let rows = CombatLog.merge(logs, filter: targetOnly ? target.map { .target($0) } ?? .all : .all)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("⚔ COMBAT LOG").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.boss)
+                Text(skin.wording.combatLog).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.boss)
                 Spacer()
-                Chip(label: "ALL", on: !targetOnly, color: skin.ink.primary) { targetOnly = false }
-                Chip(label: target ?? "TARGET", on: targetOnly, color: skin.ink.primary) { targetOnly = true }
+                Chip(label: skin.wording.logAll, on: !targetOnly, color: skin.ink.primary) { targetOnly = false }
+                Chip(label: target ?? "Target", on: targetOnly, color: skin.ink.primary) { targetOnly = true }
                 Chip(label: "A−", on: false, color: skin.ink.muted) { size = max(B.logSizeMin, size - 1) }
                 Chip(label: "A+", on: false, color: skin.ink.muted) { size = min(B.logSizeMax, size + 1) }
             }

@@ -7,11 +7,14 @@ import SwiftUI
 struct Panel<C: View>: View {
     @Environment(\.skin) private var skin
     let title: String
+    /// False when the title carries text that must keep its case (a project name).
+    var applyCaps = true
     @ViewBuilder let content: C
     init(_ title: String, @ViewBuilder content: () -> C) { self.title = title; self.content = content() }
+    init(verbatim title: String, @ViewBuilder content: () -> C) { self.title = title; applyCaps = false; self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(skin.font(.label, 10, .heavy)).opacity(0.55)
+            Text(title).font(skin.font(.label, 10, .heavy)).textCase(applyCaps ? skin.caps : nil).opacity(0.55)
             content
         }
         .padding(16)
@@ -25,10 +28,12 @@ struct NavButton: View {
     @Environment(\.skin) private var skin
     let label: String
     var enabled = true
+    /// False for a label that carries a name which must keep its case.
+    var cased = true
     let action: () -> Void
     var body: some View {
         JuicyButton(color: skin.ink.primary, lift: 1.08, radius: 14, action: action) {
-            Text(label).font(skin.font(.label, 12, .heavy))
+            Text(label).font(skin.font(.label, 12, .heavy)).textCase(cased ? skin.caps : nil)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Capsule().fill(skin.ink.ink.opacity(0.06)).overlay(Capsule().stroke(skin.ink.primary.opacity(0.3))))
                 .contentShape(Capsule())
@@ -47,7 +52,7 @@ struct Chip: View {
     let action: () -> Void
     var body: some View {
         JuicyButton(color: color, lift: 1.1, radius: 12, action: action) {
-            Text(label).font(skin.font(.label, 10, .heavy))
+            Text(label).font(skin.font(.label, 10, .heavy)).textCase(skin.caps)
                 .padding(.horizontal, 9).padding(.vertical, 5)
                 .foregroundColor(on ? skin.ink.shade : color)
                 .background(Capsule().fill(on ? color : color.opacity(0.1)).overlay(Capsule().stroke(color.opacity(0.5))))
@@ -73,7 +78,7 @@ struct Tile: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: icon).foregroundColor(color).glow(color, 6)
-                Text(title).font(skin.font(.label, 10, .heavy)).opacity(0.6)
+                Text(title).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(0.6)
             }
             Text(value).font(skin.font(.numeral, 22, .black)).glow(color.opacity(0.6), 6)
                 .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: value)
@@ -130,7 +135,7 @@ struct UndoToast: View {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(skin.ink.good)
                     Text(d.title).font(skin.font(.body, 12, .medium)).lineLimit(1).frame(maxWidth: 420, alignment: .leading)
                     JuicyButton(color: skin.ink.primary, lift: 1.1, radius: 6, action: { Task { await store.undo(d.ref) } }) {
-                        Text("UNDO  ⌘Z").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary)
+                        Text("Undo  ⌘Z").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.primary)
                             .padding(4).contentShape(Rectangle())
                     }
                     .keyboardShortcut("z", modifiers: .command)

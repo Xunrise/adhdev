@@ -32,23 +32,23 @@ struct BattleInput: View {
     private var moves: some View {
         HStack(spacing: 6) {
             if let t = target { Moves(key: t) }
-            Text(keys.count > 1 ? "⇧⏎ new line · TAB switches target" : "⇧⏎ new line")
+            Text(keys.count > 1 ? "⇧⏎ new line · " + skin.cased("tab") + " switches target" : "⇧⏎ new line")
                 .font(skin.font(.label, 10)).opacity(0.4).padding(.leading, 8)
             Spacer()
-            NavButton(label: "🏃 FLEE") { fleeing = true }
+            NavButton(label: skin.wording.flee) { fleeing = true }
                 .popover(isPresented: $fleeing) { fleeMenu }
-            Text("DEFEAT \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(0.5)
+            Text(skin.cased(skin.wording.defeat) + " \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(0.5)
             CompleteSlider(color: skin.ink.boss) { await victory() }.id(target)
         }
     }
 
     private var fleeMenu: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("FLEE FROM \(target ?? "")").font(skin.font(.label, 11, .heavy)).opacity(0.6)
+            Text(skin.cased(skin.wording.fleeFrom) + " \(target ?? "")").font(skin.font(.label, 11, .heavy)).opacity(0.6)
             Text("Stops its Claude session. Where does the ticket go?").font(skin.font(.body, 11)).opacity(0.6)
             HStack(spacing: 6) {
                 ForEach([("canceled", skin.ink.danger), ("todo", skin.ink.primary), ("backlog", skin.ink.muted)], id: \.0) { status, color in
-                    Chip(label: status.uppercased(), on: false, color: color) {
+                    Chip(label: status, on: false, color: color) {
                         fleeing = false
                         guard let k = target else { return }
                         Sound.release(0.6)
@@ -146,7 +146,7 @@ struct BattleInput: View {
             }
         }
         .overlay {
-            if text.isEmpty { Text("reply to \(target ?? "claude") · ⏎ to fire").font(skin.font(.label, 16)).opacity(0.3).fixedSize() }
+            if text.isEmpty { Text(skin.wording.replyHint(target ?? "claude")).font(skin.font(.label, 16)).opacity(0.3).fixedSize() }
         }
     }
 
@@ -179,13 +179,13 @@ private struct Moves: View {
             if f.state == .needs, let p = f.permission {
                 Text("⚠ \(p.title ?? "permission")").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.danger).lineLimit(1)
                 ForEach(p.options, id: \.optionId) { o in
-                    Chip(label: o.name.uppercased(), on: false, color: o.isAllow ? skin.ink.good : skin.ink.danger) {
+                    Chip(label: o.name, on: false, color: o.isAllow ? skin.ink.good : skin.ink.danger) {
                         if o.isAllow { Sound.relief() } else { Sound.release(0.5) }
                         Task { await fights.answer(key, o.optionId) }
                     }
                 }
             } else if f.state == .working {
-                Chip(label: "⛔ INTERRUPT", on: false, color: skin.ink.danger) { Task { await fights.cancel(key) } }
+                Chip(label: skin.wording.interrupt, on: false, color: skin.ink.danger) { Task { await fights.cancel(key) } }
             }
         }
     }

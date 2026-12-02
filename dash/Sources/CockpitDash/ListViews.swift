@@ -12,7 +12,7 @@ struct ListScreen: View {
     var body: some View {
         ScrollView {
             if sections.isEmpty {
-                Text("NOTHING HERE").font(skin.font(.label, 12, .heavy)).opacity(0.35)
+                Text("Nothing here").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(0.35)
                     .frame(maxWidth: .infinity).padding(.top, 80)
             }
             // headers and rows are siblings of one lazy stack, so only the rows on screen are built
