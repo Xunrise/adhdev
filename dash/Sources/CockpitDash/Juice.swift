@@ -50,6 +50,7 @@ struct JuicyButton<Label: View>: View {
     @State private var flash = 0.0
     @State private var white = 0.0
     @State private var ripple = false
+    @State private var rippling = false  // the ripple circle exists only while it plays
     @State private var burst: CGFloat = 0
     @State private var bursting = false
     @State private var released = false  // the button's action ran for this press
@@ -67,10 +68,12 @@ struct JuicyButton<Label: View>: View {
                         .scaleEffect(x: charge, anchor: .leading)
                     RoundedRectangle(cornerRadius: radius).fill(color.opacity(flash))
                     RoundedRectangle(cornerRadius: radius).fill(Color.white.opacity(white))
-                    Circle().fill(color.opacity(ripple ? 0 : 0.45))
-                        .frame(width: 30, height: 30)
-                        .scaleEffect(ripple ? 9 : 0.2)
-                        .position(pointer.location)
+                    if rippling {
+                        Circle().fill(color.opacity(ripple ? 0 : 0.45))
+                            .frame(width: 30, height: 30)
+                            .scaleEffect(ripple ? 9 : 0.2)
+                            .position(pointer.location)
+                    }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: radius))
                 .allowsHitTesting(false)
@@ -110,7 +113,8 @@ struct JuicyButton<Label: View>: View {
             withAnimation(.easeOut(duration: 0.2)) { charge = 0 }
             Sound.click(); Haptics.align()
             flash = 0.3
-            withAnimation(.easeOut(duration: J.rippleDuration)) { ripple = true; flash = 0 }
+            ripple = false; rippling = true
+            withAnimation(.easeOut(duration: J.rippleDuration)) { ripple = true; flash = 0 } completion: { rippling = false }
         }
     }
 

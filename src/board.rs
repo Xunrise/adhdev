@@ -133,6 +133,7 @@ pub fn build(conn: &Connection, now_ms: i64) -> Result<Value> {
     let mut accounts = vec![];
     for name in names {
         let (color, projects) = tree.remove(&name).unwrap_or_default();
+        let color = color.or_else(|| (name == "Internal").then(|| crate::projects::INTERNAL_COLOR.to_string()));
         let mut counts = [0i64; 4]; // open, overdue, waiting, done
         let mut out = vec![];
         for (project, mut items) in projects {

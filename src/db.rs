@@ -67,6 +67,8 @@ pub fn open(path: &Path) -> Result<Connection> {
     conn.busy_timeout(std::time::Duration::from_millis(2000))?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     migrate(&conn)?;
+    // clients created before colours were assigned (or by an older build) get theirs here
+    crate::projects::fill_account_colors(&conn)?;
     Ok(conn)
 }
 

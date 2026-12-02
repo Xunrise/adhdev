@@ -87,6 +87,40 @@ pub fn set_repo(conn: &Connection, project: &str, repo: &str) -> Result<()> {
 }
 
 /// Files a project under an account (client); an empty account clears it. The account is created when new.
+/// Colours handed to clients that have none: distinct neon hues, used in this order.
+pub const ACCOUNT_PALETTE: [&str; 10] =
+    ["#33d9ff", "#ff8c26", "#4dff80", "#bf66ff", "#ff59b3", "#4da6ff", "#26d9a6", "#ff5a5a", "#b3bfd9", "#e6e64d"];
+/// The colour of "Internal", the synthetic client of cockpit tickets whose project has none.
+pub const INTERNAL_COLOR: &str = "#ffe64d";
+
+/// Creates the client if it is missing and gives it a colour.
+pub fn ensure_account(conn: &Connection, name: &str) -> Result<()> {
+    conn.execute("INSERT OR IGNORE INTO accounts(name) VALUES(?)", [name])?;
+    fill_account_colors(conn)
+}
+
+/// Gives every client without a colour, by name, the next palette colour no client uses yet; once all are
+/// taken it cycles. Idempotent: clients that have a colour keep it.
+pub fn fill_account_colors(conn: &Connection) -> Result<()> {
+    let missing: Vec<String> = conn
+        .prepare("SELECT name FROM accounts WHERE color IS NULL ORDER BY name")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let used: std::collections::HashSet<String> = conn
+        .prepare("SELECT lower(color) FROM accounts WHERE color IS NOT NULL")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut free = ACCOUNT_PALETTE.iter().filter(|c| !used.contains(**c));
+    for (i, name) in missing.iter().enumerate() {
+        let color = free.next().copied().unwrap_or(ACCOUNT_PALETTE[i % ACCOUNT_PALETTE.len()]);
+        conn.execute("UPDATE accounts SET color=? WHERE name=?", params![color, name])?;
+    }
+    Ok(())
+}
+
 pub fn set_account(conn: &Connection, project: &str, account: &str) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     if !exists(&tx, project)? {
@@ -94,7 +128,7 @@ pub fn set_account(conn: &Connection, project: &str, account: &str) -> Result<()
     }
     let account = Some(account.trim()).filter(|a| !a.is_empty());
     if let Some(a) = account {
-        tx.execute("INSERT OR IGNORE INTO accounts(name) VALUES(?)", [a])?;
+        ensure_account(&tx, a)?;
     }
     tx.execute("UPDATE projects SET account=? WHERE name=?", params![account, project])?;
     Ok(tx.commit()?)
@@ -208,5 +242,22 @@ mod tests {
         assert!(services(&c, "none").unwrap().is_empty());
         let l = list(&c).unwrap();
         assert_eq!(l[0]["palaver"], "Palaver P");
+    }
+
+    #[test]
+    fn clients_get_distinct_colours_once() {
+        let (_d, c) = temp_db();
+        c.execute("INSERT INTO accounts(name,color) VALUES('Kept','#33d9ff')", []).unwrap();
+        c.execute("INSERT INTO accounts(name) VALUES('Zed')", []).unwrap();
+        ensure_account(&c, "Alpha").unwrap();
+        ensure_account(&c, "Alpha").unwrap();
+        let color =
+            |n: &str| c.query_row("SELECT color FROM accounts WHERE name=?", [n], |r| r.get::<_, String>(0)).unwrap();
+        // the palette's first colour is taken by Kept; the others get the next free ones, by name
+        assert_eq!(color("Kept"), "#33d9ff");
+        assert_eq!(color("Alpha"), ACCOUNT_PALETTE[1]);
+        assert_eq!(color("Zed"), ACCOUNT_PALETTE[2]);
+        let n: i64 = c.query_row("SELECT count(*) FROM accounts", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 3);
     }
 }

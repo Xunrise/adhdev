@@ -78,7 +78,7 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
         params![source, ext, account, opt(it, "project")?, title, status, due, opt(it, "url")?, iso_from_ms(now_ms), done_at],
     )?;
     if let Some(a) = account {
-        conn.execute("INSERT OR IGNORE INTO accounts(name) VALUES(?)", [a])?;
+        crate::projects::ensure_account(conn, &a)?;
     }
     // an item that was already done when first seen was finished before the cockpit knew it: no XP
     if status == "done" && before.is_some_and(|b| b != "done") {
