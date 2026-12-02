@@ -1,0 +1,71 @@
+import Foundation
+
+/// An item with the account and project it sits under.
+public struct Entry: Equatable, Identifiable, Sendable {
+    public let item: Item
+    public let account: String
+    public let project: String
+    public var id: String { item.ref }
+}
+
+public struct ListSection: Equatable, Identifiable, Sendable {
+    public enum Kind: Equatable, Sendable { case overdue, dueThisWeek, waiting, project }
+    public let title: String
+    public let kind: Kind
+    public let entries: [Entry]
+    public var id: String { title }
+}
+
+/// Grouping and sorting for the list screens. Uses the daemon's `overdue` / `due_this_week` flags only, so the
+/// app never does date maths against its own clock. Run once per board `rev`, never in a view body.
+public enum Lists {
+    public static func entries(_ board: Board) -> [Entry] {
+        board.accounts.flatMap { a in a.projects.flatMap { p in p.items.map { Entry(item: $0, account: a.name, project: p.name) } } }
+    }
+
+    /// Overdue, Due this week, Waiting on others; empty sections are left out. Done items never appear.
+    public static func now(_ board: Board) -> [ListSection] {
+        let open = entries(board).filter { !$0.item.isDone }
+        func section(_ title: String, _ kind: ListSection.Kind, _ keep: (Item) -> Bool) -> ListSection {
+            ListSection(title: title, kind: kind, entries: byDue(open.filter { keep($0.item) }))
+        }
+        return [
+            section("OVERDUE", .overdue) { $0.status != .waiting && $0.overdue },
+            section("DUE THIS WEEK", .dueThisWeek) { $0.status != .waiting && !$0.overdue && $0.dueThisWeek },
+            section("WAITING ON OTHERS", .waiting) { $0.status == .waiting },
+        ].filter { !$0.entries.isEmpty }
+    }
+
+    /// One section per project: overdue, open, waiting, then the done items (newest first) at the bottom.
+    public static func client(_ account: Account) -> [ListSection] {
+        account.projects.compactMap { p in
+            let es = p.items.map { Entry(item: $0, account: account.name, project: p.name) }
+            guard !es.isEmpty else { return nil }
+            let sorted = stableSorted(es) { a, b in
+                let (ra, rb) = (rank(a.item), rank(b.item))
+                if ra != rb { return ra < rb }
+                if ra == 3 { return (a.item.doneAt ?? "") > (b.item.doneAt ?? "") }
+                return dueBefore(a.item, b.item)
+            }
+            return ListSection(title: p.name.uppercased(), kind: .project, entries: sorted)
+        }
+    }
+
+    static func rank(_ i: Item) -> Int { i.isDone ? 3 : i.status == .waiting ? 2 : i.overdue ? 0 : 1 }
+
+    /// Earlier due first, no due last; ties keep the daemon's order.
+    private static func byDue(_ es: [Entry]) -> [Entry] { stableSorted(es) { dueBefore($0.item, $1.item) } }
+
+    private static func dueBefore(_ a: Item, _ b: Item) -> Bool {
+        switch (a.due, b.due) {
+        case (let x?, let y?): x < y
+        case (_?, nil): true
+        default: false
+        }
+    }
+
+    /// `sorted(by:)` does not promise to keep the order of equal elements; this does.
+    private static func stableSorted(_ es: [Entry], by less: (Entry, Entry) -> Bool) -> [Entry] {
+        es.enumerated().sorted { less($0.element, $1.element) || (!less($1.element, $0.element) && $0.offset < $1.offset) }.map(\.element)
+    }
+}

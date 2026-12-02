@@ -80,6 +80,37 @@ pub fn ms_from_iso(s: &str) -> Option<i64> {
     Some(ms)
 }
 
+/// The thing asked for does not exist (HTTP 404).
+#[derive(Debug)]
+pub struct NotFound(pub String);
+
+/// The request clashes with the current state (HTTP 409).
+#[derive(Debug)]
+pub struct Conflict(pub String);
+
+macro_rules! typed_error {
+    ($t:ty) => {
+        impl std::fmt::Display for $t {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+        impl std::error::Error for $t {}
+    };
+}
+typed_error!(NotFound);
+typed_error!(Conflict);
+
+/// The calendar day of an instant in a time zone.
+pub fn day_in<Tz: chrono::TimeZone>(ms: i64, tz: &Tz) -> chrono::NaiveDate {
+    chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default().with_timezone(tz).date_naive()
+}
+
+/// The calendar day of an instant on this Mac (local time zone, DST included).
+pub fn local_day(ms: i64) -> chrono::NaiveDate {
+    day_in(ms, &chrono::Local)
+}
+
 /// Runs a command, returns trimmed stdout on success, empty string otherwise.
 pub fn sh(prog: &str, args: &[&str], cwd: Option<&Path>) -> String {
     let mut c = Command::new(prog);
@@ -129,6 +160,13 @@ mod tests {
         assert_eq!(ms_from_iso(&iso_from_ms(ms)), Some(ms));
         assert_eq!(iso_from_ms(0), "1970-01-01T00:00:00.000Z");
         assert_eq!(ms_from_iso("2026-11-18T00:00:00Z"), ms_from_iso("2026-11-18T00:00:00.000Z"));
+    }
+
+    #[test]
+    fn days_follow_the_time_zone_not_utc() {
+        let ms = ms_from_iso("2026-11-18T22:30:00Z").unwrap();
+        let day = |h: i32| day_in(ms, &chrono::FixedOffset::east_opt(h * 3600).unwrap()).to_string();
+        assert_eq!((day(0).as_str(), day(2).as_str(), day(-5).as_str()), ("2026-11-18", "2026-11-19", "2026-11-18"));
     }
 }
 

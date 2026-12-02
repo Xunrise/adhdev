@@ -85,7 +85,8 @@ impl Tmux {
 
     fn command(&self, s: Server, args: &[&str]) -> Command {
         let mut c = Command::new("tmux");
-        c.args(["-L", self.sock(s)]);
+        // -u: without a UTF-8 locale (launchd) tmux rewrites TAB and non-ASCII in -F output to `_`
+        c.args(["-u", "-L", self.sock(s)]);
         if let (Server::Cockpit, Some(conf)) = (s, &self.conf) {
             c.arg("-f").arg(conf);
         }
@@ -242,6 +243,15 @@ mod tests {
         assert_eq!(d.to_string(), "%3");
         assert!(PaneRef::parse("3").is_err());
         assert!(PaneRef::parse("cockpit:%x").is_err());
+    }
+
+    #[test]
+    fn tab_and_non_ascii_survive_an_empty_locale() {
+        let Some(g) = testutil::guard() else { return };
+        let t = &g.0;
+        t.run(Server::Cockpit, &["new-session", "-d", "-s", SESSION, "cat"]).unwrap();
+        let out = t.run(Server::Cockpit, &["display-message", "-p", "-t", SESSION, "a\tb│c"]).unwrap();
+        assert_eq!(out.trim_end_matches('\n'), "a\tb│c");
     }
 
     #[test]

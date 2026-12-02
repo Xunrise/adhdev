@@ -1,0 +1,99 @@
+import AppKit
+import DashCore
+import Observation
+import SwiftUI
+
+enum Screen: Hashable {
+    case home, focus, now, history
+    /// Prep the next round: pick bosses, quest giver, round length.
+    case prep
+    /// One local day, `YYYY-MM-DD`.
+    case day(String)
+    case client(String)
+    /// The task view of a board ref (`cockpit:KEY` or `source:ext_id`).
+    case task(String)
+    /// A fight, by id.
+    case battle(Int)
+}
+
+/// Current screen plus back/forward history. Every screen change, from a click or a swipe, hands off with the
+/// same spring.
+@MainActor @Observable
+final class Navigator {
+    private(set) var screen: Screen = .home
+    /// The new-task sheet.
+    var composing = false
+    private var back: [Screen] = []
+    private var forward: [Screen] = []
+
+    func go(_ s: Screen) {
+        guard s != screen else { return }
+        back.append(screen)
+        if back.count > Tuning.Feedback.historyLimit { back.removeFirst() }
+        forward.removeAll()
+        move(to: s)
+    }
+
+    /// Trackpad swipe: right goes back, left goes forward.
+    func swipe(_ direction: Int) {
+        if direction > 0, let s = back.popLast() {
+            forward.append(screen); Sound.release(0.4); move(to: s)
+        } else if direction < 0, let s = forward.popLast() {
+            back.append(screen); Sound.click(); move(to: s)
+        }
+    }
+
+    private func move(to s: Screen) {
+        withAnimation(.spring(response: Tuning.Juice.screenResponse, dampingFraction: Tuning.Juice.screenDamping)) { screen = s }
+    }
+}
+
+/// When the user last moved the pointer, scrolled, typed or clicked in this app. Reading credit and prep time count
+/// only while this is recent. A local monitor: it sees only our own windows' events, never system-wide input.
+@MainActor
+enum InputActivity {
+    private(set) static var last = Date.distantPast
+    private static var monitor: Any?
+
+    static func install() {
+        guard monitor == nil else { return }
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .scrollWheel, .keyDown]
+        monitor = NSEvent.addLocalMonitorForEvents(matching: mask) { e in
+            MainActor.assumeIsolated {
+                last = Date()
+                // Mouse-moved events reach the monitor only for windows that ask for them.
+                if e.window?.acceptsMouseMovedEvents == false { e.window?.acceptsMouseMovedEvents = true }
+            }
+            return e
+        }
+        NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
+    }
+}
+
+/// Two-finger horizontal swipes, read from scroll-wheel phases (works without the system swipe-between-pages
+/// setting). Calls back with -1 for a swipe left and +1 for a swipe right.
+@MainActor
+enum Swipe {
+    private static var monitor: Any?
+
+    static func install(_ handler: @escaping @MainActor (Int) -> Void) {
+        guard monitor == nil else { return }
+        var acc = 0.0
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+            guard e.hasPreciseScrollingDeltas else { return e }
+            switch e.phase {
+            case .began: acc = 0
+            case .changed:
+                if abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) * Tuning.Feedback.swipeDominance { acc += e.scrollingDeltaX }
+            case .ended:
+                if abs(acc) > Tuning.Feedback.swipeDistance {
+                    let dir = acc > 0 ? 1 : -1
+                    MainActor.assumeIsolated { handler(dir); Haptics.align() }
+                }
+                acc = 0
+            default: break
+            }
+            return e
+        }
+    }
+}

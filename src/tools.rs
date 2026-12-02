@@ -1,10 +1,11 @@
 //! The tool registry: every cockpit capability as a named tool with a description and params.
 //! One table serves HTTP (`/api/tools`), the CLI (`cockpit tool NAME '{json}'`) and, later, MCP.
+use crate::acp;
 use crate::ctx::Ctx;
 use crate::panes::{self, Sel};
 use crate::projects::{self, Service};
 use crate::tickets::{self, NewTicket, Ticket};
-use crate::{connections, palaver, settings, summary};
+use crate::{connections, focus, items, palaver, settings, summary};
 use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
@@ -142,10 +143,185 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool { name: "ticket.links", desc: "Context linked to a ticket", params: &[("key", "ticket key")], run: |c, a| tickets::links(&c.db()?, &str_arg(&a, "key")?).map(Value::Array) },
     Tool {
+        name: "ticket.comment",
+        desc: "Add a comment to a ticket's activity log",
+        params: &[("key", "ticket key"), ("text", "the comment")],
+        run: |c, a| {
+            let (conn, key) = (c.db()?, str_arg(&a, "key")?);
+            tickets::get(&conn, &key)?;
+            tickets::event(&conn, &key, None, "comment", &str_arg(&a, "text")?)?;
+            ticket_view(c, &conn, &tickets::get(&conn, &key)?)
+        },
+    },
+    Tool {
+        name: "ticket.close",
+        desc: "Close a ticket with an optional summary; earns item XP",
+        params: &[("key", "ticket key"), ("summary", "optional: what was done")],
+        run: |c, a| {
+            let (conn, key) = (c.db()?, str_arg(&a, "key")?);
+            let tx = conn.unchecked_transaction()?;
+            tickets::close(&tx, &key, None, &opt_str(&a, "summary").unwrap_or_default())?;
+            tx.commit()?;
+            ticket_view(c, &conn, &tickets::get(&conn, &key)?)
+        },
+    },
+    Tool {
+        name: "fight.join",
+        desc: "Put a ticket into a fight (a new one unless `fight` names an open one) and into doing; it starts a Claude session seeded with the ticket unless agent is false. Needs the daemon",
+        params: &[("key", "ticket key"), ("fight", "optional: id of an open fight to join"), ("agent", "optional: false for a solo boss without a Claude session (default true)")],
+        run: |c, a| {
+            let agent = match a.get("agent") {
+                None | Some(Value::Null) => true,
+                Some(v) => v.as_bool().ok_or_else(|| anyhow!("agent must be true or false"))?,
+            };
+            acp::fights::join(c, &str_arg(&a, "key")?, opt_int(&a, "fight")?, agent)
+        },
+    },
+    Tool {
+        name: "fight.flee",
+        desc: "Leave the fight: stops the ticket's Claude session and moves the ticket to canceled, todo or backlog",
+        params: &[("key", "ticket key"), ("status", "canceled | todo | backlog")],
+        run: |c, a| acp::fights::flee(c, &str_arg(&a, "key")?, &str_arg(&a, "status")?),
+    },
+    Tool {
+        name: "fight.defeat",
+        desc: "Defeat the boss: closes the ticket (earns item XP), removes it from its fight and stops its Claude session",
+        params: &[("key", "ticket key"), ("summary", "optional: what was done")],
+        run: |c, a| acp::fights::defeat(c, &str_arg(&a, "key")?, &opt_str(&a, "summary").unwrap_or_else(|| "defeated in focus mode".into())),
+    },
+    Tool {
+        name: "project.set_account",
+        desc: "File a project under an account (client) for the dashboard; an empty account clears it",
+        params: &[("project", "cockpit project"), ("account", "account name, created when new; empty clears")],
+        run: |c, a| {
+            let (p, acc) = (str_arg(&a, "project")?, a["account"].as_str().ok_or_else(|| anyhow!("account required"))?.to_string());
+            projects::set_account(&c.db()?, &p, &acc)?;
+            Ok(json!({"project": p, "account": Some(acc.trim()).filter(|a| !a.is_empty())}))
+        },
+    },
+    Tool {
+        name: "focus.start",
+        desc: "Start a focus (or break) block; a block already running is superseded. Returns the block with remaining_s",
+        params: &[("planned_min", "minutes, 1-1440"), ("kind", "focus (default) or break"), ("ref", "optional item ref the block is for")],
+        run: |c, a| {
+            let kind = opt_str(&a, "kind").unwrap_or_else(|| "focus".into());
+            focus::start(&c.db()?, c.now(), &kind, int_arg(&a, "planned_min")?, opt_str(&a, "ref").as_deref())
+        },
+    },
+    Tool {
+        name: "focus.adjust",
+        desc: "Change the planned minutes of the running block (at least 1). Returns the block",
+        params: &[("planned_min", "minutes, 1-1440")],
+        run: |c, a| focus::adjust(&c.db()?, c.now(), int_arg(&a, "planned_min")?),
+    },
+    Tool {
+        name: "focus.stop",
+        desc: "End the running block as completed (default) or abandoned. A running round is finished with the same outcome. Returns {outcome, xp, break_min (minutes of break on offer after a completed focus block), round}",
+        params: &[("outcome", "completed (default) or abandoned")],
+        run: |c, a| focus::stop(&c.db()?, c.now(), &opt_str(&a, "outcome").unwrap_or_else(|| "completed".into())),
+    },
+    Tool {
+        name: "round.start",
+        desc: "Start a round: a focus block fought against a lineup of bosses (supersedes a running block). Returns the round with its block, meter and tier",
+        params: &[
+            ("planned_min", "minutes, 1-1440"),
+            ("lineup", "array of ticket keys or {key, solo?, objectives?}"),
+            ("fight", "optional fight id"),
+            ("ref", "optional item ref"),
+        ],
+        run: |c, a| {
+            let lineup = focus::parse_lineup(&a["lineup"])?;
+            focus::start_round(&c.db()?, c.now(), int_arg(&a, "planned_min")?, &lineup, opt_int(&a, "fight")?, opt_str(&a, "ref").as_deref())
+        },
+    },
+    Tool {
+        name: "round.read",
+        desc: "Credit reading time to the running round (the app knows when you really read). Returns {credited}; false when no round runs",
+        params: &[("seconds", "credited seconds, > 0")],
+        run: |c, a| {
+            let s = num(&a, "seconds", 0.0)?;
+            let credited = focus::signal(&c.db()?, c.now(), "read", None, Some(&s.to_string()))?;
+            Ok(json!({"credited": credited}))
+        },
+    },
+    Tool {
+        name: "round.finish",
+        desc: "Finish the running round as completed or abandoned; the daemon computes the XP from the recorded signals. Returns {id, outcome, xp, break_min, round: {xp, breakdown}}",
+        params: &[("outcome", "completed or abandoned")],
+        run: |c, a| focus::finish(&c.db()?, c.now(), &str_arg(&a, "outcome")?),
+    },
+    Tool {
+        name: "round.prep",
+        desc: "Record prep work (it is banked into the next round). Returns {xp, pending}",
+        params: &[
+            ("minutes", "active prep minutes (counts up to 10)"),
+            ("subtasks", "accepted subtasks"),
+            ("groomed", "groomed tickets"),
+            ("chained", "quests chained into an adventure"),
+        ],
+        run: |c, a| {
+            focus::prep(&c.db()?, c.now(), num(&a, "minutes", 0.0)?, opt_int(&a, "subtasks")?.unwrap_or(0), opt_int(&a, "groomed")?.unwrap_or(0), opt_int(&a, "chained")?.unwrap_or(0))
+        },
+    },
+    Tool {
+        name: "quest.start",
+        desc: "Start (or reuse) the quest giver session of a project; without a project it runs in the home directory. Returns the session view. Needs the daemon",
+        params: &[("project", "optional project name"), ("minutes", "optional round length the quests are sized for (default 25)")],
+        run: |c, a| crate::quest::start(c, opt_str(&a, "project").as_deref(), if a["minutes"].is_null() { None } else { Some(num(&a, "minutes", 25.0)?) }),
+    },
+    Tool {
+        name: "quest.accept",
+        desc: "Accept a quest offer in one transaction: a keyed quest (KEY-1) grooms that ticket (why and `- [ ]` subtasks appended), an unkeyed one creates a ticket in `project`. Returns {key, created, objectives, prep}",
+        params: &[("offer", "the quest offer {title, why, objectives[], key?}; its fields may also be passed at the top level"), ("project", "project for a new ticket")],
+        run: |c, a| crate::quest::accept_quest(c, &a),
+    },
+    Tool {
+        name: "adventure.accept",
+        desc: "Accept an adventure offer in one transaction: a parent ticket (keyed grooms, else new \"Adventure: title\") and one ticket per quest, each blocked by the previous. Returns {parent, keys, first, prep}",
+        params: &[("offer", "the adventure offer {title, goal, key?, quests[{title, why, objectives[], key?}]}; fields may also be top level"), ("project", "project for new tickets")],
+        run: |c, a| crate::quest::accept_adventure(c, &a),
+    },
+    Tool {
+        name: "item.done",
+        desc: "Finish an item (cockpit:KEY or source:ext_id); a mirrored item closes its ticket. Returns the XP earned",
+        params: &[("ref", "item ref, e.g. cockpit:DEM-1 or secretary:abc")],
+        run: |c, a| {
+            let r = str_arg(&a, "ref")?;
+            let earned = items::done(&c.db()?, c.now(), &r)?;
+            Ok(json!({"ref": r, "earned": earned}))
+        },
+    },
+    Tool {
+        name: "item.undo",
+        desc: "Undo a finished item; takes its XP back and reopens a mirrored ticket. Returns the XP taken back",
+        params: &[("ref", "item ref")],
+        run: |c, a| {
+            let r = str_arg(&a, "ref")?;
+            let taken = items::undo(&c.db()?, &r)?;
+            Ok(json!({"ref": r, "taken": taken}))
+        },
+    },
+    Tool {
+        name: "item.mirror",
+        desc: "Mirror an external item as a ticket in a cockpit project (idempotent); returns the ticket key",
+        params: &[("ref", "external item ref, e.g. secretary:abc"), ("project", "cockpit project"), ("repo", "optional repo; defaults to the project's repo")],
+        run: |c, a| {
+            let r = str_arg(&a, "ref")?;
+            let key = items::mirror(&c.db()?, &r, &str_arg(&a, "project")?, opt_str(&a, "repo").as_deref())?;
+            Ok(json!({"ref": r, "ticket": key}))
+        },
+    },
+    Tool {
         name: "ticket.start",
         desc: "Start a Claude session for a ticket in its own window of the cockpit's tmux; restarts Claude when it exited in that window, does nothing when it is running",
         params: &[("key", "ticket key")],
-        run: |c, a| panes::start_ticket(&c.db()?, &c.tmux, &str_arg(&a, "key")?),
+        run: |c, a| {
+            let (conn, key) = (c.db()?, str_arg(&a, "key")?);
+            if crate::acp::is_live(&conn, &key) {
+                bail!(crate::util::Conflict(format!("{key} already has a Claude session in the dashboard (ACP); stop it first")));
+            }
+            panes::start_ticket(&conn, &c.tmux, &key)
+        },
     },
     Tool {
         name: "ticket.link_meeting",
@@ -250,6 +426,24 @@ fn str_arg(a: &Value, k: &str) -> Result<String> {
     opt_str(a, k).ok_or_else(|| anyhow!("{k} required"))
 }
 
+fn int_arg(a: &Value, k: &str) -> Result<i64> {
+    a[k].as_i64().ok_or_else(|| anyhow!("{k} must be an integer"))
+}
+
+fn opt_int(a: &Value, k: &str) -> Result<Option<i64>> {
+    if a[k].is_null() {
+        return Ok(None);
+    }
+    int_arg(a, k).map(Some)
+}
+
+fn num(a: &Value, k: &str, default: f64) -> Result<f64> {
+    if a[k].is_null() {
+        return Ok(default);
+    }
+    a[k].as_f64().ok_or_else(|| anyhow!("{k} must be a number"))
+}
+
 fn opt_str(a: &Value, k: &str) -> Option<String> {
     a[k].as_str().filter(|s| !s.is_empty()).map(String::from)
 }
@@ -291,6 +485,7 @@ fn ticket_view(c: &Ctx, conn: &Connection, t: &Ticket) -> Result<Value> {
     let mut v = serde_json::to_value(t)?;
     v["links"] = Value::Array(tickets::links(conn, &t.key)?);
     v["sessions"] = Value::Array(sessions);
+    v["events"] = Value::Array(tickets::events(conn, &t.key)?);
     Ok(v)
 }
 
@@ -393,6 +588,94 @@ mod tests {
     }
 
     #[test]
+    fn item_and_ticket_tools_run_the_dash_flow() {
+        let (_d, mut c) = ctx();
+        c.clock = std::sync::Arc::new(|| 1_796_000_000_000);
+        let conn = c.db().unwrap();
+        crate::projects::set_repo(&conn, "P", "repo").unwrap();
+        crate::items::ingest(&conn, c.now(), "secretary", &[json!({"ext_id": "n1", "title": "mail"})]).unwrap();
+        let k = t(&c, "item.mirror", json!({"ref": "secretary:n1", "project": "P"}))["ticket"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(t(&c, "item.mirror", json!({"ref": "secretary:n1", "project": "P"}))["ticket"], k.as_str());
+        let v = t(&c, "ticket.comment", json!({"key": k, "text": "looked at it"}));
+        assert_eq!(v["events"].as_array().unwrap().last().unwrap()["text"], "looked at it");
+        assert!(call(&c, "ticket.comment", json!({"key": k})).is_err(), "text is required");
+        assert!(call(&c, "ticket.comment", json!({"key": "NOPE-1", "text": "x"})).is_err());
+        assert_eq!(t(&c, "item.done", json!({"ref": "secretary:n1"}))["earned"], 10);
+        assert_eq!(t(&c, "ticket.get", json!({"key": k}))["status"], "done");
+        assert_eq!(t(&c, "item.undo", json!({"ref": "secretary:n1"}))["taken"], 10);
+        let v = t(&c, "ticket.close", json!({"key": k, "summary": "shipped"}));
+        assert_eq!(v["status"], "done");
+        assert!(v["events"].as_array().unwrap().last().unwrap()["text"].as_str().unwrap().contains("shipped"));
+        assert_eq!(crate::xp::total(&conn).unwrap(), 10);
+        assert!(call(&c, "item.done", json!({})).is_err());
+        assert!(call(&c, "item.mirror", json!({"ref": "secretary:n1"})).is_err(), "project is required");
+    }
+
+    #[test]
+    fn focus_and_round_tools_run_a_round_end_to_end() {
+        let (_d, mut c) = ctx();
+        let now = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(1_796_000_000_000));
+        let n = now.clone();
+        c.clock = std::sync::Arc::new(move || n.load(std::sync::atomic::Ordering::SeqCst));
+        let tick = |ms: i64| now.fetch_add(ms, std::sync::atomic::Ordering::SeqCst);
+        let b = t(&c, "focus.start", json!({"planned_min": 25, "ref": "cockpit:A-1"}));
+        assert_eq!((b["kind"].as_str(), b["remaining_s"].as_i64()), (Some("focus"), Some(1500)));
+        assert_eq!(t(&c, "focus.adjust", json!({"planned_min": 30}))["planned_min"], 30);
+        assert!(call(&c, "focus.adjust", json!({"planned_min": 0})).is_err());
+        assert!(
+            call(&c, "focus.adjust", json!({})).is_err()
+                && call(&c, "focus.adjust", json!({"planned_min": "x"})).is_err()
+        );
+        let r = t(
+            &c,
+            "round.start",
+            json!({"planned_min": 20, "lineup": ["A-1", {"key": "B-2", "solo": true}], "fight": 3}),
+        );
+        assert_eq!((r["block"]["superseded"]["outcome"].as_str(), r["fight"].as_i64()), (Some("superseded"), Some(3)));
+        assert!(call(&c, "round.start", json!({"planned_min": 20, "lineup": "A-1"})).is_err());
+        tick(60_000);
+        assert_eq!(t(&c, "round.read", json!({"seconds": 8.5}))["credited"], true);
+        assert!(call(&c, "round.read", json!({"seconds": 0})).is_err());
+        assert_eq!(t(&c, "round.prep", json!({"minutes": 2, "groomed": 1}))["pending"], 12);
+        tick(19 * 60_000);
+        let f = t(&c, "round.finish", json!({"outcome": "completed"}));
+        assert_eq!((f["outcome"].as_str(), f["round"]["breakdown"]["prep"].as_i64()), (Some("completed"), Some(12)));
+        assert_eq!(f["xp"], 20 * 2 + 12, "20 minutes at tier 1, plus the banked prep");
+        assert_eq!(t(&c, "round.read", json!({"seconds": 5}))["credited"], false);
+        let e = call(&c, "round.finish", json!({"outcome": "completed"})).unwrap_err();
+        assert!(e.downcast_ref::<crate::util::NotFound>().is_some());
+        assert!(call(&c, "round.finish", json!({"outcome": "won"})).is_err());
+        let s = t(&c, "focus.start", json!({"planned_min": 1}));
+        assert_eq!(s["superseded"], Value::Null);
+        assert_eq!(t(&c, "focus.stop", json!({}))["outcome"], "completed");
+        assert!(call(&c, "focus.stop", json!({"outcome": "abandoned"})).is_err(), "nothing runs");
+    }
+
+    #[test]
+    fn project_set_account_files_a_project_and_clears_it() {
+        let (_d, c) = ctx();
+        mk(&c, "repo", Some("P"));
+        t(&c, "project.set_account", json!({"project": "P", "account": " PSA "}));
+        let conn = c.db().unwrap();
+        let acc = |conn: &Connection| -> Option<String> {
+            conn.query_row("SELECT account FROM projects WHERE name='P'", [], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(acc(&conn).as_deref(), Some("PSA"));
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM accounts WHERE name='PSA'", [], |r| r.get::<_, i64>(0)).unwrap(),
+            1
+        );
+        t(&c, "project.set_account", json!({"project": "P", "account": ""}));
+        assert_eq!(acc(&conn), None);
+        let e = call(&c, "project.set_account", json!({"project": "Nope", "account": "X"})).unwrap_err();
+        assert!(e.downcast_ref::<crate::util::NotFound>().is_some());
+        assert!(call(&c, "project.set_account", json!({"project": "P"})).is_err());
+    }
+
+    #[test]
     fn registry_has_every_documented_tool() {
         let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
         for n in [
@@ -409,6 +692,25 @@ mod tests {
             "ticket.update",
             "ticket.set_project",
             "ticket.links",
+            "ticket.comment",
+            "ticket.close",
+            "item.done",
+            "item.undo",
+            "item.mirror",
+            "project.set_account",
+            "fight.join",
+            "fight.flee",
+            "fight.defeat",
+            "focus.start",
+            "focus.adjust",
+            "focus.stop",
+            "round.start",
+            "round.read",
+            "round.finish",
+            "round.prep",
+            "quest.start",
+            "quest.accept",
+            "adventure.accept",
             "ticket.link_meeting",
             "ticket.auto_link_meetings",
             "ticket.for_change",
@@ -590,7 +892,7 @@ mod tests {
     #[test]
     fn settings_projects_and_links_through_tools() {
         let (_d, c) = ctx();
-        assert_eq!(t(&c, "settings.get", json!({})).as_array().unwrap().len(), 6);
+        assert_eq!(t(&c, "settings.get", json!({})).as_array().unwrap().len(), 7);
         t(&c, "settings.set", json!({"key": "queue_width", "value": 45}));
         let s = t(&c, "settings.get", json!({}));
         assert_eq!(s.as_array().unwrap().iter().find(|x| x["key"] == "queue_width").unwrap()["value"], 45);

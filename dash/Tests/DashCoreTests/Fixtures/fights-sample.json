@@ -1,0 +1,54 @@
+[
+  {
+    "id": 1,
+    "created": "2026-12-02T13:44:54.039Z",
+    "bosses": [
+      {
+        "key": "DEM-1",
+        "title": "first",
+        "project": "P",
+        "priority": 3,
+        "status": "doing",
+        "agent": true,
+        "joined": "2026-12-02T13:44:54.039Z",
+        "objectives": {
+          "done": 1,
+          "total": 2
+        },
+        "session": {
+          "state": "working",
+          "status": "reading",
+          "segments": [
+            {
+              "kind": "status",
+              "text": "reading"
+            },
+            {
+              "kind": "say",
+              "text": "hello there"
+            }
+          ],
+          "permission": null,
+          "context": null,
+          "error": null
+        }
+      },
+      {
+        "key": "DEM-2",
+        "title": "mail",
+        "project": "P",
+        "priority": 3,
+        "status": "doing",
+        "agent": false,
+        "joined": "2026-12-02T13:44:54.039Z",
+        "objectives": {
+          "done": 0,
+          "total": 0
+        },
+        "session": {
+          "state": "solo"
+        }
+      }
+    ]
+  }
+]

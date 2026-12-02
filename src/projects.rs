@@ -86,6 +86,20 @@ pub fn set_repo(conn: &Connection, project: &str, repo: &str) -> Result<()> {
     Ok(())
 }
 
+/// Files a project under an account (client); an empty account clears it. The account is created when new.
+pub fn set_account(conn: &Connection, project: &str, account: &str) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    if !exists(&tx, project)? {
+        return Err(crate::util::NotFound(format!("no project {project}")).into());
+    }
+    let account = Some(account.trim()).filter(|a| !a.is_empty());
+    if let Some(a) = account {
+        tx.execute("INSERT OR IGNORE INTO accounts(name) VALUES(?)", [a])?;
+    }
+    tx.execute("UPDATE projects SET account=? WHERE name=?", params![account, project])?;
+    Ok(tx.commit()?)
+}
+
 /// Planned tickets by cluster (A-Z, unclustered last), then rank.
 pub fn sort_planned(v: &mut [Ticket]) {
     v.sort_by(|a, b| {

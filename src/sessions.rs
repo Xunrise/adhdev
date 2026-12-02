@@ -17,6 +17,8 @@ pub struct HookEnv {
     pub tmux: Option<String>,
     pub tmux_pane: Option<String>,
     pub tk_issue: Option<String>,
+    /// Set by the cockpit for the Claude of an ACP session (`COCKPIT_ACP=1`): its hooks are not a tmux session.
+    pub acp: bool,
     /// How Claude should call the cockpit CLI.
     pub exe: String,
 }
@@ -27,6 +29,7 @@ impl HookEnv {
             tmux: std::env::var("TMUX").ok().filter(|s| !s.is_empty()),
             tmux_pane: std::env::var("TMUX_PANE").ok().filter(|s| !s.is_empty()),
             tk_issue: std::env::var("TK_ISSUE").ok().filter(|s| !s.is_empty()),
+            acp: std::env::var("COCKPIT_ACP").is_ok_and(|v| v == "1"),
             exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "cockpit".into()),
         }
     }
@@ -122,7 +125,7 @@ fn s<'a>(v: &'a Value, k: &str) -> &'a str {
 /// Handles one hook event. Returns text for Claude's context (SessionStart only).
 pub fn handle(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Result<String> {
     let sid = s(h, "session_id");
-    if sid.is_empty() {
+    if sid.is_empty() || env.acp {
         return Ok(String::new());
     }
     let cwd = s(h, "cwd");
@@ -244,6 +247,18 @@ pub fn context_text(env: &HookEnv, sid: &str, issue: Option<&tickets::Ticket>, o
     t
 }
 
+/// The hook session (a tmux or terminal Claude) that is working on the ticket right now, by id.
+pub fn ticket_hook_live(conn: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row(
+            "SELECT s.id FROM tickets t JOIN sessions s ON s.id = t.session
+             WHERE t.key=? AND s.state IN ('needs','turn','working') AND s.ended IS NULL",
+            [key],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
 /// The session's tmux pane, when it still exists.
 pub fn live_pane(conn: &Connection, tmux: &Tmux, sid: &str) -> Option<PaneRef> {
     let pane: Option<String> =
@@ -291,6 +306,33 @@ mod tests {
 
     fn start(c: &Connection, t: &Tmux, e: &HookEnv) -> String {
         handle(c, t, e, &ev("SessionStart", json!({"transcript_path": "/x.jsonl"}))).unwrap()
+    }
+
+    #[test]
+    fn hooks_of_an_acp_session_are_ignored() {
+        let (_d, c) = temp_db();
+        let t = Tmux::private("unit");
+        let acp = HookEnv { acp: true, ..env() };
+        for e in ["SessionStart", "UserPromptSubmit", "Stop", "SessionEnd"] {
+            assert_eq!(handle(&c, &t, &acp, &ev(e, json!({"prompt": "x"}))).unwrap(), "", "{e}");
+        }
+        let n: i64 = c.query_row("SELECT count(*) FROM sessions", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0, "it never shows up as a tmux session");
+        handle(&c, &t, &env(), &ev("UserPromptSubmit", json!({"prompt": "x"}))).unwrap();
+        let n: i64 = c.query_row("SELECT count(*) FROM sessions", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn ticket_hook_live_finds_the_working_claude_of_a_ticket() {
+        let (_d, c) = temp_db();
+        let k = create(&c, NewTicket { repo: "r".into(), title: "t".into(), ..Default::default() }).unwrap();
+        assert_eq!(ticket_hook_live(&c, &k).unwrap(), None);
+        c.execute("INSERT INTO sessions(id,repo,cwd,state) VALUES('s1','r','/tmp','turn')", []).unwrap();
+        c.execute("UPDATE tickets SET session='s1' WHERE key=?", [&k]).unwrap();
+        assert_eq!(ticket_hook_live(&c, &k).unwrap().as_deref(), Some("s1"));
+        c.execute("UPDATE sessions SET ended='2026-12-02T10:00:00.000Z', state='ended'", []).unwrap();
+        assert_eq!(ticket_hook_live(&c, &k).unwrap(), None);
     }
 
     #[test]

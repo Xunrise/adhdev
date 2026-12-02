@@ -92,11 +92,21 @@ pub fn status(port: u16) -> Value {
     let agent_pid = launchctl(&["print", &target()]).ok().and_then(|o| parse_pid(&o));
     match health(port) {
         Some(h) => {
-            json!({"running": true, "pid": h["pid"], "port": h["port"], "db": h["db"], "uptime_s": h["uptime_s"], "started": h["started"], "build": h["build"], "agent_installed": installed()})
+            json!({"running": true, "pid": h["pid"], "port": h["port"], "db": h["db"], "uptime_s": h["uptime_s"], "started": h["started"], "build": h["build"], "acp": h["acp"], "agent_installed": installed()})
         }
         None => {
             json!({"running": false, "pid": agent_pid, "port": port, "db": paths::db_path(), "uptime_s": null, "agent_installed": installed()})
         }
+    }
+}
+
+/// Whether the daemon can start Claude sessions: the stored `claude-agent-acp` path and if it runs.
+fn agent_line(acp: &Value) -> String {
+    match (acp["bin"].as_str(), acp["usable"].as_bool()) {
+        (Some(bin), Some(true)) => format!("{bin} (usable)"),
+        (Some(bin), _) => format!("{bin} (not usable: missing or not executable; run `cockpit install`)"),
+        (None, _) if acp.is_null() => "unknown (older than agent checks)".into(),
+        (None, _) => "not set (run `cockpit install` to find claude-agent-acp)".into(),
     }
 }
 
@@ -112,6 +122,7 @@ fn print_status(s: &Value, as_json: bool) {
         println!("db       {}", s["db"].as_str().unwrap_or(""));
         println!("uptime   {}", format_uptime(s["uptime_s"].as_i64().unwrap_or(0)));
         println!("build    {}", s["build"].as_str().unwrap_or("unknown (older than build ids)"));
+        println!("agent    {}", agent_line(&s["acp"]));
     } else {
         println!("cockpit daemon: not running (nothing answers on port {})", s["port"]);
         println!("db       {}", s["db"].as_str().unwrap_or(""));
@@ -221,6 +232,14 @@ mod tests {
     }
 
     #[test]
+    fn the_agent_line_says_whether_claude_sessions_can_start() {
+        assert_eq!(agent_line(&json!({"bin": "/b/agent", "usable": true})), "/b/agent (usable)");
+        assert!(agent_line(&json!({"bin": "/b/agent", "usable": false})).contains("not usable"));
+        assert!(agent_line(&json!({"bin": null, "usable": false})).contains("not set"));
+        assert!(agent_line(&Value::Null).contains("unknown"));
+    }
+
+    #[test]
     fn uptime_is_human_readable() {
         assert_eq!(format_uptime(5), "5s");
         assert_eq!(format_uptime(125), "2m 5s");
@@ -245,6 +264,7 @@ mod tests {
         assert_eq!(status(port)["build"], crate::util::build_id());
         let s = status(port);
         assert_eq!((s["running"].as_bool(), s["port"].as_u64()), (Some(true), Some(port as u64)));
+        assert_eq!(s["acp"], json!({"bin": null, "usable": false}), "health reports the agent binary");
         // the Host header the client sends (localhost:<port>) passes the guard
         assert!(http_get(&format!("localhost:{port}"), "/api/summary", Duration::from_secs(2)).is_some());
     }

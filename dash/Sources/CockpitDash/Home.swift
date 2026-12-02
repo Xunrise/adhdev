@@ -1,0 +1,169 @@
+import DashCore
+import SwiftUI
+
+/// Landing page: tiles, activity grid, charts and open project cards. Every number comes from the board's
+/// precomputed `ChartAggregates`.
+struct HomeView: View {
+    @Environment(BoardStore.self) private var store
+    @Environment(Navigator.self) private var nav
+
+    var body: some View {
+        if let s = store.board?.stats, let c = store.charts {
+            let today = c.today
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 14) {
+                        LevelTile(stats: s) { nav.go(.history) }
+                        Tile(icon: "flame.fill", title: "STREAK", value: Formatting.days(s.streak), sub: "best \(Formatting.days(s.bestStreak))", color: .orange) { nav.go(.history) }
+                        Tile(icon: "bolt.fill", title: "XP TODAY", value: "\(s.xpToday)", sub: "\(s.doneToday) done", color: .cyan) { nav.go(.day(today)) }
+                        TimelineView(.everyMinute) { ctx in
+                            Tile(icon: "gauge.with.dots.needle.67percent", title: "XP / HR", value: "\(c.xpPerHour(xpToday: s.xpToday, now: ctx.date))",
+                                 sub: "since first win today", color: .purple) { nav.go(.day(today)) }
+                        }
+                        Tile(icon: "timer", title: "FOCUS", value: "\(c.focusMinutesToday)m", sub: "\(c.focusBlocksToday) blocks today", color: .green) { nav.go(.day(today)) }
+                    }
+                    Panel("ACTIVITY") { ActivityGrid(aggregates: c) { nav.go(.day($0)) } }
+                    HStack(alignment: .top, spacing: 14) {
+                        Panel("XP BY HOUR · TODAY VS 14-DAY AVG") { HourChart(series: c.hourSeries(today), nowHour: Calendar.current.component(.hour, from: Date())) }
+                        Panel("FOCUS MINUTES · 14 DAYS") { DayChart(series: c.focusSeries, color: .green, unit: "min", area: false) }
+                    }
+                    HStack(alignment: .top, spacing: 14) {
+                        Panel("XP · 30 DAYS") { DayChart(series: c.xpSeries, color: .purple, unit: "XP", area: true) }
+                        Panel("CLIENTS") { ClientChart(bars: c.clients) { nav.go(.client($0)) } }
+                    }
+                    Panel("OPEN PROJECTS") {
+                        if c.projects.isEmpty { Text("Nothing open.").font(.system(size: 12, design: .monospaced)).opacity(0.5) }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
+                            ForEach(c.projects) { p in ProjectCardView(card: p, color: store.color(account: p.account)) { nav.go(.client(p.account)) } }
+                        }
+                    }
+                }
+                .padding(20)
+            }
+        } else {
+            Text("LOADING").font(.system(size: 12, weight: .heavy, design: .monospaced)).opacity(0.35).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Level ring with the XP still needed for the next level.
+struct LevelTile: View {
+    let stats: Stats
+    var action: (() -> Void)?
+
+    var body: some View {
+        if let action { JuicyButton(color: .purple, radius: 14, action: action) { card } } else { card }
+    }
+
+    private var card: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().stroke(.white.opacity(0.08), lineWidth: 8)
+                Circle().trim(from: 0, to: stats.levelProgress)
+                    .stroke(AngularGradient(colors: [.cyan, .purple, .pink, .cyan], center: .center), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).shadow(color: .purple, radius: 8)
+                    .animation(.spring(response: 0.8, dampingFraction: 0.6), value: stats.levelProgress)
+                Text("\(stats.level)").font(.system(size: 26, weight: .black, design: .monospaced))
+                    .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.level)
+            }.frame(width: 72, height: 72)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("LEVEL").font(.system(size: 10, weight: .heavy, design: .monospaced)).opacity(0.6)
+                Text("\(stats.xp) XP").font(.system(size: 16, weight: .bold, design: .monospaced))
+                    .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.xp)
+                Text("\(max(0, stats.xpNext - stats.xpInto)) to next").font(.system(size: 10, design: .monospaced)).opacity(0.5)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.04)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.purple.opacity(0.35))))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+// MARK: - Activity grid (GitHub-style, fills the panel width)
+
+struct ActivityGrid: View {
+    let aggregates: ChartAggregates
+    let open: (String) -> Void
+    private let cell: CGFloat = 13, gap: CGFloat = 3
+
+    var body: some View {
+        GeometryReader { g in
+            let weeks = max(1, Int((g.size.width + gap) / (cell + gap)))
+            let columns = aggregates.grid(weeks: weeks)
+            let top = Double(aggregates.maxDayXP)
+            HStack(alignment: .top, spacing: gap) {
+                ForEach(columns.indices, id: \.self) { w in
+                    VStack(spacing: gap) {
+                        ForEach(columns[w], id: \.day) { c in
+                            GridCell(cell: c, k: Double(c.xp) / top, isToday: c.day == aggregates.today) { open(c.day) }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: 7 * cell + 6 * gap)
+    }
+}
+
+/// Days with XP are full buttons; empty past days still open their (quiet) Day view; the future is inert.
+private struct GridCell: View {
+    let cell: ChartAggregates.Cell
+    let k: Double
+    let isToday: Bool
+    let open: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        if cell.future {
+            Color.clear.frame(width: 13, height: 13)
+        } else {
+            // a year of cells: a plain tap target, not a JuicyButton with its overlay layers per cell
+            square.scaleEffect(hover && cell.xp > 0 ? 1.4 : 1).animation(.spring(response: 0.25, dampingFraction: 0.6), value: hover)
+                .onTapGesture { Sound.click(); Haptics.tap(); open() }
+        }
+    }
+
+    private var square: some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(cell.xp == 0 ? Color.white.opacity(hover ? 0.25 : 0.05) : Color.cyan.opacity(0.25 + 0.75 * k))
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(isToday || hover ? Color.white.opacity(0.9) : .clear, lineWidth: 1))
+            .shadow(color: .cyan.opacity(0.9), radius: k > 0.6 ? 5 : 0)  // radius 0 skips the blur
+            .frame(width: 13, height: 13)
+            .contentShape(Rectangle())
+            .onHover { h in hover = h; if h, cell.xp == 0 { Sound.hover(0) } }
+            .help("\(cell.day) · \(cell.xp) XP")
+    }
+}
+
+struct ProjectCardView: View {
+    let card: ChartAggregates.ProjectCard
+    let color: Color
+    let open: () -> Void
+
+    var body: some View {
+        JuicyButton(color: color, lift: 1.05, radius: 12, action: open) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().stroke(color.opacity(0.15), lineWidth: 5)
+                    Circle().trim(from: 0, to: card.progress).stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90)).shadow(color: color, radius: 3)
+                    Text("\(Int(card.progress * 100))%").font(.system(size: 10, weight: .bold, design: .monospaced))
+                }.frame(width: 46, height: 46)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(card.project).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(card.account).font(.system(size: 10, design: .monospaced)).foregroundColor(color)
+                    HStack(spacing: 8) {
+                        Text("\(card.open) open")
+                        if card.late > 0 { Text("\(card.late) late").foregroundColor(Neon.red) }
+                        Text("\(card.done) done").opacity(0.5)
+                    }.font(.system(size: 10, design: .monospaced))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.06)).overlay(RoundedRectangle(cornerRadius: 12).stroke(color.opacity(0.2))))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+}

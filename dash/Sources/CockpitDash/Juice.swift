@@ -1,0 +1,169 @@
+import AppKit
+import DashCore
+import SwiftUI
+
+private typealias J = Tuning.Juice
+
+/// Hover predicts: lift, glow, a tick and the pointing hand. Use it directly on elements that own their press
+/// (rows with a slider); everything clickable goes through `JuicyButton`.
+extension View {
+    func juicyHover(_ color: Color = .cyan, lift: Double = J.hoverLift) -> some View {
+        modifier(JuicyHover(color: color, lift: lift))
+    }
+}
+
+private struct JuicyHover: ViewModifier {
+    let color: Color
+    let lift: Double
+    @State private var hover = false
+
+    func body(content: Content) -> some View {
+        content
+            .brightness(hover ? 0.05 : 0)
+            .shadow(color: color.opacity(hover ? 0.6 : 0), radius: hover ? 18 : 0)
+            .scaleEffect(hover ? lift : 1)
+            .animation(.spring(response: J.hoverResponse, dampingFraction: J.hoverDamping), value: hover)
+            .onHover { h in
+                hover = h
+                if h { Sound.hover(); NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+    }
+}
+
+/// The app's button. Hover predicts, press anticipates (squish, thunk, the element charges up), release relieves:
+/// the charge completes, the element pops, a shockwave and sparks burst out with a chime, and `action` runs
+/// `Tuning.Juice.actionDelay` after the click while that plays. Released outside the element: ripple and blip only.
+///
+/// Built on `Button` (press state from `isPressed`, pointer position from `onContinuousHover`), so there is no
+/// per-element drag gesture or GeometryReader; the burst mounts its own GeometryReader only while it plays.
+struct JuicyButton<Label: View>: View {
+    var color: Color = .cyan
+    var lift: Double = J.hoverLift
+    var radius: CGFloat = 12
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var hover = false
+    @State private var pressed = false
+    @State private var pop = false
+    @State private var charge: CGFloat = 0
+    @State private var flash = 0.0
+    @State private var white = 0.0
+    @State private var ripple = false
+    @State private var burst: CGFloat = 0
+    @State private var bursting = false
+    @State private var released = false  // the button's action ran for this press
+    @State private var pointer = Pointer()
+
+    /// The last pointer position, kept out of view state so moving the mouse never invalidates the view.
+    private final class Pointer { var location = CGPoint.zero }
+
+    var body: some View {
+        Button(action: release, label: label)
+            .buttonStyle(PressReader(pressed: $pressed))
+            .overlay {
+                ZStack(alignment: .topLeading) {
+                    LinearGradient(colors: [color.opacity(0.1), color.opacity(0.5)], startPoint: .leading, endPoint: .trailing)
+                        .scaleEffect(x: charge, anchor: .leading)
+                    RoundedRectangle(cornerRadius: radius).fill(color.opacity(flash))
+                    RoundedRectangle(cornerRadius: radius).fill(Color.white.opacity(white))
+                    Circle().fill(color.opacity(ripple ? 0 : 0.45))
+                        .frame(width: 30, height: 30)
+                        .scaleEffect(ripple ? 9 : 0.2)
+                        .position(pointer.location)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: radius))
+                .allowsHitTesting(false)
+            }
+            .overlay {
+                if bursting { ReliefBurst(t: burst, color: color, radius: radius).allowsHitTesting(false) }
+            }
+            .brightness(hover ? 0.05 : 0)
+            .shadow(color: color.opacity(hover || bursting ? 0.6 : 0), radius: hover || bursting ? 18 : 0)
+            .scaleEffect(pop ? lift + J.popExtraLift : pressed ? J.pressScale : hover ? lift : 1)
+            .animation(.spring(response: J.hoverResponse, dampingFraction: J.hoverDamping), value: hover)
+            .animation(.spring(response: J.pressResponse, dampingFraction: J.pressDamping), value: pressed)
+            .animation(.spring(response: J.popResponse, dampingFraction: J.popDamping), value: pop)
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let p):
+                    pointer.location = p
+                    if !hover { hover = true; Sound.hover(); NSCursor.pointingHand.push() }
+                case .ended:
+                    hover = false; NSCursor.pop()
+                }
+            }
+            .onChange(of: pressed) { _, down in down ? pressDown() : pressUp() }
+    }
+
+    private func pressDown() {
+        Sound.press(); Haptics.tap()
+        ripple = false
+        withAnimation(.easeOut(duration: J.chargeHoldDuration)) { charge = J.chargeHold }
+    }
+
+    private func pressUp() {
+        // The button's action and isPressed settle in either order; look after both have.
+        Task { @MainActor in
+            await Task.yield()
+            if released { released = false; return }
+            withAnimation(.easeOut(duration: 0.2)) { charge = 0 }
+            Sound.click(); Haptics.align()
+            flash = 0.3
+            withAnimation(.easeOut(duration: J.rippleDuration)) { ripple = true; flash = 0 }
+        }
+    }
+
+    /// Charge completes, then the burst; the action fires while the burst plays out.
+    private func release() {
+        released = true
+        withAnimation(.easeIn(duration: J.chargeCompletion)) { charge = 1 }
+        Haptics.thud()
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(J.chargeCompletion))
+            Sound.relief()
+            bursting = true; burst = 0; white = 0.55; pop = true
+            withAnimation(.easeOut(duration: J.burstDuration)) { burst = 1; white = 0; charge = 0 } completion: { bursting = false }
+            try? await Task.sleep(for: .seconds(J.actionDelay - J.chargeCompletion))
+            pop = false
+            action()
+        }
+    }
+}
+
+private struct PressReader: ButtonStyle {
+    @Binding var pressed: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { _, p in pressed = p }
+    }
+}
+
+/// Shockwave ring and sparks expanding past the element's edges; t runs 0 -> 1.
+private struct ReliefBurst: View {
+    let t: CGFloat
+    let color: Color
+    let radius: CGFloat
+
+    var body: some View {
+        GeometryReader { g in
+            let c = CGPoint(x: g.size.width / 2, y: g.size.height / 2)
+            let n = J.sparks
+            ZStack {
+                RoundedRectangle(cornerRadius: radius + 18 * t)
+                    .stroke(color, lineWidth: 3 * (1 - t) + 0.5)
+                    .padding(-22 * t)
+                    .opacity(Double(1 - t))
+                    .shadow(color: color, radius: 10)
+                ForEach(0..<n, id: \.self) { i in
+                    let a = Double(i) / Double(n) * 2 * .pi + 0.2
+                    let r = 0.5 * max(g.size.width, g.size.height) * (0.45 + 0.75 * t)
+                    Circle().fill(i % 3 == 0 ? Color.white : color)
+                        .frame(width: 5 * (1 - t) + 1, height: 5 * (1 - t) + 1)
+                        .shadow(color: color, radius: 4)
+                        .position(x: c.x + cos(a) * r, y: c.y + sin(a) * r * 0.6)
+                        .opacity(Double(1 - t))
+                }
+            }
+        }
+    }
+}

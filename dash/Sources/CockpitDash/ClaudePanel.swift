@@ -1,0 +1,127 @@
+import DashCore
+import SwiftUI
+
+/// The ticket's Claude session in the task view: state, latest reply, recent tool calls, permission buttons,
+/// a reply box, interrupt, and the way into a fight. An ended session that can be resumed shows as ended and
+/// comes back on the first action (the daemon does it).
+///
+/// The quest giver in the prep screen reuses it: `begin` takes the first message when there is no session yet (it
+/// starts one), and `fightButtons: false` hides the way into a fight.
+struct ClaudePanel: View {
+    @Environment(FightStore.self) private var fights
+    @Environment(Navigator.self) private var nav
+    let key: String
+    var title = "CLAUDE"
+    var fightButtons = true
+    var begin: ((String) async -> Void)?
+    @State private var reply = ""
+
+    var body: some View {
+        // Read first so the panel redraws when the ticket enters or leaves a fight.
+        let fight = fights.fight(of: key)
+        Panel(title) {
+            if let view = fights.session(key)?.view {
+                session(view, inFight: fight != nil)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            if fightButtons { fightRow(fight) }
+        }
+        .watchSessions([key])
+    }
+
+    @ViewBuilder private func session(_ v: SessionView, inFight: Bool) -> some View {
+        let state = v.state
+        let look = BossLook.of(state)
+        HStack(spacing: 10) {
+            MiniCrab(state: state).frame(width: 34, height: 24)
+            Text(look.label).font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(look.pill.color)
+                .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(look.pill.color.opacity(0.15)))
+            if let s = v.status, state == .working { Text("⟳ " + s).font(.system(size: 11, design: .monospaced)).foregroundColor(.cyan).lineLimit(1) }
+            Spacer()
+            if v.context != nil {
+                Text("mana \(BossBars.manaLabel(v.context))").font(.system(size: 10, design: .monospaced)).opacity(0.5)
+            }
+        }
+        if let e = v.error, !e.isEmpty { Text(e).font(.system(size: 11)).foregroundColor(Neon.red) }
+        if let p = v.permission, state == .needs {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("⚠ " + (p.title ?? "Permission needed")).font(.system(size: 12, weight: .semibold)).foregroundColor(Neon.red)
+                HStack(spacing: 6) {
+                    ForEach(p.options, id: \.optionId) { o in
+                        Chip(label: o.name.uppercased(), on: false, color: o.isAllow ? .green : Neon.red) {
+                            if o.isAllow { Sound.relief() } else { Sound.release(0.5) }
+                            Task { await fights.answer(key, o.optionId) }
+                        }
+                    }
+                }
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Neon.red.opacity(0.08)))
+        }
+        let spoken = Dialogue.spoken(v.segments)
+        if !spoken.isEmpty || !(v.message ?? "").isEmpty {
+            ScrollView {
+                Text(spoken.isEmpty ? (v.message ?? "") : spoken).font(.system(size: 12)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 220).padding(10)
+            .background(RoundedRectangle(cornerRadius: 8).fill(look.pill.color.opacity(0.08)))
+        }
+        if !v.tools.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(v.tools.suffix(6), id: \.id) { t in
+                    HStack(spacing: 6) {
+                        Text(t.status == "completed" ? "✓" : t.status == "failed" ? "✗" : "…").foregroundColor(t.status == "failed" ? Neon.red : .green)
+                        Text(t.title ?? t.kind ?? "").lineLimit(1)
+                    }
+                }
+            }
+            .font(.system(size: 10.5, design: .monospaced)).foregroundColor(.green.opacity(0.7))
+        }
+        if state == .none, begin != nil {
+            replyRow("What do you want to get done? (e.g. break down WIS-1)")
+        } else if state == .none && !inFight {
+            Text("No session yet. A fight starts Claude on this ticket.").font(.system(size: 11, design: .monospaced)).opacity(0.5)
+        } else if state == .none || state == .solo {
+            HStack {
+                Text("Solo boss: no Claude on it.").font(.system(size: 11, design: .monospaced)).opacity(0.5)
+                Spacer()
+                NavButton(label: "START CLAUDE") { Task { await fights.start(key) } }
+            }
+        } else {
+            replyRow(state == .ended ? "Reply to resume Claude…" : "Reply to Claude…", interruptible: state == .working)
+        }
+    }
+
+    private func replyRow(_ placeholder: String, interruptible: Bool = false) -> some View {
+        HStack {
+            TextField(placeholder, text: $reply).textFieldStyle(.plain).onSubmit(send)
+                .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.05)))
+            NavButton(label: "SEND", enabled: !reply.isEmpty, action: send)
+            if interruptible { Chip(label: "⛔ INTERRUPT", on: false, color: Neon.red) { Task { await fights.cancel(key) } } }
+        }
+    }
+
+    /// Enter its fight, or start one / join a running one.
+    @ViewBuilder private func fightRow(_ fight: FightInfo?) -> some View {
+        HStack(spacing: 6) {
+            if let f = fight {
+                NavButton(label: "⚔ ENTER FIGHT") { nav.go(.battle(f.id)) }
+            } else {
+                NavButton(label: "⚔ NEW FIGHT") { Task { if let id = await fights.join(key) { nav.go(.battle(id)) } } }
+                ForEach(fights.fights) { f in
+                    NavButton(label: "+ JOIN \(f.keys.joined(separator: "·"))") { Task { if await fights.join(key, fight: f.id) != nil { nav.go(.battle(f.id)) } } }
+                }
+            }
+        }
+    }
+
+    private func send() {
+        let t = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        reply = ""
+        Sound.relief()
+        // No session yet: the first message starts one.
+        if let begin, fights.session(key)?.view?.state == SessionState.none { Task { await begin(t) } } else { Task { await fights.prompt(key, t) } }
+    }
+}
