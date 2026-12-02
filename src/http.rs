@@ -280,6 +280,8 @@ async fn pane_send(State(s): State<Arc<AppState>>, Path(sid): Path<String>, Json
 
 /// Serves until the process ends. Also refreshes the SSE digest every second and the call info every 5 minutes.
 pub async fn serve(state: Arc<AppState>, listener: tokio::net::TcpListener) -> anyhow::Result<()> {
+    // Create and migrate the database once, before the tick and the first request open it concurrently.
+    state.ctx.db()?;
     let st = state.clone();
     tokio::spawn(async move {
         let mut t = tokio::time::interval(std::time::Duration::from_secs(1));
