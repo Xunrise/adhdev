@@ -125,11 +125,11 @@ public enum RewardPreview {
 
 /// The meter's geometry and colours: 0...2.2, ticks at the tier bounds.
 public enum ComboGauge {
-    public enum Tint: Equatable, Sendable { case cyan, yellow, orange, pink }
+    public enum Tint: Equatable, Sendable { case calm, warm, hot, blazing }
 
     public static func fraction(_ meter: Double) -> Double { min(1, max(0, meter / Tuning.Round.meterMax)) }
     public static func tickOffsets(width: Double = Tuning.Round.meterWidth) -> [Double] { Tuning.Round.meterTicks.map { width * $0 / Tuning.Round.meterMax } }
-    public static func tint(tier: Double) -> Tint { tier >= 3 ? .pink : tier >= 2 ? .orange : tier >= 1.5 ? .yellow : .cyan }
+    public static func tint(tier: Double) -> Tint { tier >= 3 ? .blazing : tier >= 2 ? .hot : tier >= 1.5 ? .warm : .calm }
     /// "×1", "×1.5", "×3".
     public static func label(tier: Double) -> String { tier == tier.rounded() ? "×\(Int(tier))" : "×\(tier)" }
 }

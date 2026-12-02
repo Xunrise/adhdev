@@ -7,7 +7,7 @@ public enum BossBars {
         o.total <= 0 ? 1 : max(0, min(1, 1 - Double(o.done) / Double(o.total)))
     }
 
-    public enum ManaLevel: Equatable, Sendable { case normal, amber, red }
+    public enum ManaLevel: Equatable, Sendable { case normal, low, critical }
 
     /// Free context window, 0...1; nil without a usage reading.
     public static func manaFree(_ c: Context?) -> Double? {
@@ -16,7 +16,7 @@ public enum BossBars {
     }
 
     public static func manaLevel(free: Double) -> ManaLevel {
-        free < Tuning.Mana.red ? .red : free < Tuning.Mana.amber ? .amber : .normal
+        free < Tuning.Mana.red ? .critical : free < Tuning.Mana.amber ? .low : .normal
     }
 
     /// "146k of 200k free" ("~" when the reading is an estimate).
@@ -28,8 +28,8 @@ public enum BossBars {
 
 /// How a session looks: the crab's colour and legs, and the state pill.
 public struct BossLook: Equatable, Sendable {
-    public enum Crab: Equatable, Sendable { case orange, red, grey }
-    public enum Pill: Equatable, Sendable { case cyan, amber, red, grey }
+    public enum Crab: Equatable, Sendable { case boss, alarm, idle }
+    public enum Pill: Equatable, Sendable { case working, starting, turn, needs, off }
     public let label: String
     public let crab: Crab
     public let pill: Pill
@@ -38,17 +38,17 @@ public struct BossLook: Equatable, Sendable {
     /// Shakes sideways (needs you).
     public let shakes: Bool
     /// Nothing to animate but the idle blink; the mini crab freezes.
-    public var still: Bool { crab == .grey }
+    public var still: Bool { crab == .idle }
 
     public static func of(_ s: SessionState) -> BossLook {
         switch s {
-        case .needs: BossLook(label: "NEEDS YOU", crab: .red, pill: .red, scurries: false, shakes: true)
-        case .turn: BossLook(label: "YOUR TURN", crab: .orange, pill: .amber, scurries: false, shakes: false)
-        case .working: BossLook(label: "WORKING", crab: .orange, pill: .cyan, scurries: true, shakes: false)
-        case .starting: BossLook(label: "STARTING", crab: .orange, pill: .cyan, scurries: true, shakes: false)
-        case .ended: BossLook(label: "ENDED", crab: .grey, pill: .grey, scurries: false, shakes: false)
-        case .solo: BossLook(label: "SOLO", crab: .grey, pill: .grey, scurries: false, shakes: false)
-        case .none, .other: BossLook(label: "NO SESSION", crab: .grey, pill: .grey, scurries: false, shakes: false)
+        case .needs: BossLook(label: "NEEDS YOU", crab: .alarm, pill: .needs, scurries: false, shakes: true)
+        case .turn: BossLook(label: "YOUR TURN", crab: .boss, pill: .turn, scurries: false, shakes: false)
+        case .working: BossLook(label: "WORKING", crab: .boss, pill: .working, scurries: true, shakes: false)
+        case .starting: BossLook(label: "STARTING", crab: .boss, pill: .starting, scurries: true, shakes: false)
+        case .ended: BossLook(label: "ENDED", crab: .idle, pill: .off, scurries: false, shakes: false)
+        case .solo: BossLook(label: "SOLO", crab: .idle, pill: .off, scurries: false, shakes: false)
+        case .none, .other: BossLook(label: "NO SESSION", crab: .idle, pill: .off, scurries: false, shakes: false)
         }
     }
 }
@@ -170,20 +170,20 @@ public enum CombatLog {
         return sorted.suffix(limit).map(\.element)
     }
 
-    public enum Tone: Equatable, Sendable { case cyan, white, orange, grey, amber, red, green }
+    public enum Tone: Equatable, Sendable { case you, say, ask, quiet, warn, error, good }
 
     public static func look(_ role: String) -> (icon: String, tone: Tone) {
         switch role {
-        case "user": ("▲", .cyan)
-        case "say": ("✦", .white)
-        case "ask": ("?", .orange)
-        case "status": ("⟳", .grey)
-        case "warn": ("⚠", .amber)
-        case "error": ("✖", .red)
-        case "tool": ("⚙", .green)
-        case "answer": ("✓", .green)
-        case "turn": ("■", .grey)
-        default: ("·", .grey)
+        case "user": ("▲", .you)
+        case "say": ("✦", .say)
+        case "ask": ("?", .ask)
+        case "status": ("⟳", .quiet)
+        case "warn": ("⚠", .warn)
+        case "error": ("✖", .error)
+        case "tool": ("⚙", .good)
+        case "answer": ("✓", .good)
+        case "turn": ("■", .quiet)
+        default: ("·", .quiet)
         }
     }
 }

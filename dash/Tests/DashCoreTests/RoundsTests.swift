@@ -103,7 +103,7 @@ struct RewardPreviewTests {
 
 struct ComboGaugeTests {
     @Test func tintsFollowTheTiers() {
-        #expect([1, 1.5, 2, 3].map(ComboGauge.tint) == [.cyan, .yellow, .orange, .pink])
+        #expect([1, 1.5, 2, 3].map(ComboGauge.tint) == [.calm, .warm, .hot, .blazing])
         #expect([1, 1.5, 2, 3].map(ComboGauge.label) == ["×1", "×1.5", "×2", "×3"])
     }
 
