@@ -8,6 +8,7 @@ private typealias T = Tuning.Slider
 /// `onComplete` runs `Tuning.Slider.completeDelay` after the lock; returning false (the daemon refused) springs
 /// the knob back.
 struct CompleteSlider: View {
+    @Environment(\.skin) private var skin
     let color: Color
     let onComplete: () async -> Bool
 
@@ -24,19 +25,19 @@ struct CompleteSlider: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(.white.opacity(0.05)).overlay(Capsule().stroke(color.opacity(0.2 + 0.6 * p), lineWidth: 1))
+            Capsule().fill(skin.ink.ink.opacity(0.05)).overlay(Capsule().stroke(color.opacity(0.2 + 0.6 * p), lineWidth: 1))
             Capsule()
                 .fill(LinearGradient(colors: [color.opacity(0.05), color.opacity(0.25 + 0.6 * p)], startPoint: .leading, endPoint: .trailing))
                 .frame(width: x + T.knob + 4)
-                .shadow(color: color.opacity(p), radius: 14 * p)
+                .glow(color.opacity(p), 14 * p)
             HStack(spacing: 0) {
                 ForEach(1..<T.detents, id: \.self) { i in
                     Spacer()
-                    Capsule().fill(.white.opacity(Double(i) / Double(T.detents) <= p ? 0.7 : 0.12)).frame(width: 2, height: 8)
+                    Capsule().fill(skin.ink.ink.opacity(Double(i) / Double(T.detents) <= p ? 0.7 : 0.12)).frame(width: 2, height: 8)
                 }
                 Spacer()
             }.padding(.horizontal, T.knob / 2 + 2)
-            Text(locked ? "DONE" : "SLIDE  ›››").font(.system(size: 9, weight: .heavy, design: .monospaced))
+            Text(locked ? "DONE" : "SLIDE  ›››").font(skin.font(.label, 9, .heavy))
                 .opacity(locked ? 1 : max(0, 0.45 - p)).frame(maxWidth: .infinity)
             ZStack {
                 ForEach(0..<10, id: \.self) { i in
@@ -46,9 +47,9 @@ struct CompleteSlider: View {
                         .opacity(burst ? 0 : (locked ? 1 : 0))
                 }
                 Circle()
-                    .fill(RadialGradient(colors: [.white, color.opacity(0.9)], center: .topLeading, startRadius: 2, endRadius: 30))
-                    .overlay(Image(systemName: locked ? "checkmark" : "chevron.right").font(.system(size: 12, weight: .black)).foregroundColor(.black.opacity(0.7)))
-                    .shadow(color: color.opacity(dragging || locked ? 1 : 0.4), radius: dragging ? 12 : 4)
+                    .fill(RadialGradient(colors: [skin.ink.ink, color.opacity(0.9)], center: .topLeading, startRadius: 2, endRadius: 30))
+                    .overlay(Image(systemName: locked ? "checkmark" : "chevron.right").font(skin.font(.body, 12, .black)).foregroundColor(skin.ink.shade.opacity(0.7)))
+                    .glow(color.opacity(dragging || locked ? 1 : 0.4), dragging ? 12 : 4)
                     .scaleEffect(locked ? 1.15 : dragging ? 1.1 : 1)
             }
             .frame(width: T.knob, height: T.knob)

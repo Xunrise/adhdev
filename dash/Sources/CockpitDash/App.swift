@@ -8,6 +8,7 @@ struct CockpitDashApp: App {
     @State private var rounds: RoundStore
     @State private var nav: Navigator
     @State private var clock = Clock()
+    @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
 
     init() {
         Prefs.register()
@@ -19,16 +20,22 @@ struct CockpitDashApp: App {
         _rounds = State(initialValue: RoundStore(board: board, fights: fights, nav: nav))
     }
 
+    private var skin: Skin { Skin.of(SkinID(rawValue: skinID) ?? .neon) }
+
     var body: some Scene {
         WindowGroup("Cockpit") {
             Dash()
                 .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock)
                 .frame(minWidth: 1100, minHeight: 720)
-                .preferredColorScheme(.dark)
+                .environment(\.skin, skin)
+                .preferredColorScheme(skin.colorScheme)
                 .task { await store.run() }
                 .task { await fights.run() }
                 .task { await clock.run() }
                 .task { await rounds.run() }
+                #if DEBUG
+                .task { try? await Task.sleep(for: .seconds(1)); DebugHooks.install(nav: nav) }
+                #endif
                 .onAppear {
                     // In a fight a swipe switches target instead of navigating.
                     Swipe.install { dir in

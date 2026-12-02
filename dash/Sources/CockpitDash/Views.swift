@@ -2,6 +2,7 @@ import DashCore
 import SwiftUI
 
 struct Dash: View {
+    @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
     @Environment(BoardStore.self) private var store
 
@@ -15,8 +16,8 @@ struct Dash: View {
                 shell
             }
         }
-        .background(Neon.bg)
-        .foregroundColor(.white)
+        .background(skin.ink.bg)
+        .foregroundColor(skin.ink.ink)
         .overlay(LevelUpBanner())
         .overlay(RoundSummaryOverlay())
         .overlay(alignment: .bottom) { UndoToast().padding(20) }
@@ -26,10 +27,10 @@ struct Dash: View {
     private var shell: some View {
         VStack(spacing: 0) {
             TopBar().padding(.horizontal, 20).padding(.vertical, 14)
-            Divider().overlay(.white.opacity(0.1))
+            Divider().overlay(skin.ink.ink.opacity(0.1))
             HStack(spacing: 0) {
                 Sidebar().frame(width: 220)
-                Divider().overlay(.white.opacity(0.1))
+                Divider().overlay(skin.ink.ink.opacity(0.1))
                 // Hand-off: the new view springs up into place while the old one fades out.
                 content
                     .compositingGroup()  // fade/scale one flattened layer instead of every glow inside it
@@ -59,24 +60,25 @@ struct Dash: View {
 }
 
 struct Sidebar: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            entry(.home, "HOME", .cyan, symbol: "square.grid.2x2.fill")
-            entry(.focus, "FOCUS", .green, symbol: "timer")
-            entry(.now, "NOW", .white, open: store.nowOpen, late: store.nowOverdue)
-            Divider().overlay(.white.opacity(0.1)).padding(.vertical, 6)
+            entry(.home, "HOME", skin.ink.primary, symbol: "square.grid.2x2.fill")
+            entry(.focus, "FOCUS", skin.ink.good, symbol: "timer")
+            entry(.now, "NOW", skin.ink.ink, open: store.nowOpen, late: store.nowOverdue)
+            Divider().overlay(skin.ink.ink.opacity(0.1)).padding(.vertical, 6)
             ForEach(store.board?.accounts ?? []) { a in
-                entry(.client(a.name), a.name, Neon.color(a), open: a.counts.open, late: a.counts.overdue)
+                entry(.client(a.name), a.name, skin.account(a.color), open: a.counts.open, late: a.counts.overdue)
             }
             Spacer()
-            entry(.settings, "SETTINGS", .white, symbol: "gearshape.fill")
+            entry(.settings, "SETTINGS", skin.ink.ink, symbol: "gearshape.fill")
             NavButton(label: "+ NEW TASK") { nav.composing = true }.frame(maxWidth: .infinity)
         }
         .padding(10)
-        .background(Color.black.opacity(0.3))
+        .background(skin.ink.shade.opacity(0.3))
     }
 
     private func entry(_ target: Screen, _ label: String, _ color: Color, symbol: String? = nil, open: Int? = nil, late: Int = 0) -> some View {
@@ -87,23 +89,24 @@ struct Sidebar: View {
         return JuicyButton(color: color, lift: 1.04, radius: 8, action: { nav.go(target) }) {
             HStack {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 10)).foregroundColor(color).shadow(color: color, radius: on ? 6 : 0)
+                    Image(systemName: symbol).font(skin.font(.body, 10)).foregroundColor(color).glow(color, on ? 6 : 0)
                 } else {
-                    Circle().fill(color).frame(width: 8, height: 8).shadow(color: color, radius: on ? 6 : 0)
+                    Circle().fill(color).frame(width: 8, height: 8).glow(color, on ? 6 : 0)
                 }
-                Text(label).font(.system(size: 12, weight: on ? .heavy : .medium, design: .monospaced))
+                Text(label).font(skin.font(.label, 12, on ? .heavy : .medium))
                 Spacer()
-                if late > 0 { Text("\(late)").font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundColor(Neon.red) }
-                if let open { Text("\(open)").font(.system(size: 10, design: .monospaced)).opacity(0.5) }
+                if late > 0 { Text("\(late)").font(skin.font(.label, 10, .bold)).foregroundColor(skin.ink.danger) }
+                if let open { Text("\(open)").font(skin.font(.label, 10)).opacity(0.5) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(on ? color.opacity(0.15) : .clear))
+            .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(on ? color.opacity(0.15) : .clear))
             .contentShape(Rectangle())
         }
     }
 }
 
 struct TopBar: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
 
     var body: some View {
@@ -118,19 +121,19 @@ struct TopBar: View {
         let s = store.board?.stats
         return HStack(spacing: 24) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("LV \(s?.level ?? 1)").font(.system(size: 26, weight: .black, design: .monospaced)).fixedSize()
+                Text("LV \(s?.level ?? 1)").font(skin.font(.numeral, 26, .black)).fixedSize()
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: s?.level)
                 VStack(alignment: .leading, spacing: 4) {
                     let barWidth = 180.0
-                    Capsule().fill(.white.opacity(0.1))
+                    Capsule().fill(skin.ink.ink.opacity(0.1))
                         .frame(width: barWidth, height: 8)
                         .overlay(alignment: .leading) {
-                            Capsule().fill(LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing))
+                            Capsule().fill(LinearGradient(colors: [skin.ink.primary, skin.ink.xp], startPoint: .leading, endPoint: .trailing))
                                 .frame(width: barWidth * (s?.levelProgress ?? 0))
-                                .shadow(color: .cyan, radius: 6)
+                                .glow(skin.ink.primary, 6)
                         }
                         .animation(.spring(response: 0.6, dampingFraction: 0.6), value: s?.xpInto)
-                    Text("\(s?.xpInto ?? 0) / \(s?.xpNext ?? 100) XP").font(.system(size: 10, design: .monospaced)).opacity(0.6)
+                    Text("\(s?.xpInto ?? 0) / \(s?.xpNext ?? 100) XP").font(skin.font(.label, 10)).opacity(0.6)
                 }
             }
             if stats {
@@ -138,7 +141,7 @@ struct TopBar: View {
                 stat("⚡", "\(s?.doneToday ?? 0) today")
                 stat("◉", "\(s?.focusToday ?? 0) focus")
             }
-            if let e = store.error { Text(e).font(.caption).foregroundColor(Neon.red).lineLimit(1) }
+            if let e = store.error { Text(e).font(.caption).foregroundColor(skin.ink.danger).lineLimit(1) }
             Spacer()
             FightCards()
             RoundControls()
@@ -147,22 +150,23 @@ struct TopBar: View {
     }
 
     private func stat(_ icon: String, _ label: String) -> some View {
-        Text("\(icon) \(label)").font(.system(size: 13, weight: .semibold, design: .monospaced))
+        Text("\(icon) \(label)").font(skin.font(.label, 13, .semibold))
             .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: label)
     }
 }
 
 struct LevelUpBanner: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @State private var shown = false
 
     var body: some View {
         ZStack {
             if shown {
-                Color.black.opacity(0.6).ignoresSafeArea().transition(.opacity)
-                Text("LEVEL \(store.board?.stats.level ?? 1)").font(.system(size: 64, weight: .black, design: .monospaced))
-                    .foregroundStyle(LinearGradient(colors: [.cyan, .purple, .pink], startPoint: .leading, endPoint: .trailing))
-                    .shadow(color: .purple, radius: 30)
+                skin.ink.shade.opacity(0.6).ignoresSafeArea().transition(.opacity)
+                Text("LEVEL \(store.board?.stats.level ?? 1)").font(skin.font(.numeral, 64, .black))
+                    .foregroundStyle(LinearGradient(colors: [skin.ink.primary, skin.ink.xp, skin.ink.hp], startPoint: .leading, endPoint: .trailing))
+                    .glow(skin.ink.xp, 30)
                     .transition(.scale(scale: 1.4).combined(with: .opacity))
             }
         }

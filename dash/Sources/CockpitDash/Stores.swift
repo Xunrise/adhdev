@@ -31,7 +31,7 @@ final class BoardStore {
     private var dismissedBreak: Int?
     /// The length the next block starts with (presets and +/-5 before starting).
     var focusLength = FocusTimer.clamp(Prefs.int(Prefs.Key.focusLength))
-    private var accountColors: [String: Color] = [:]
+    private var accountHex: [String: String] = [:]
     /// The latest completion, offered for undo for the undo-toast setting's seconds.
     var undoOffer: UndoOffer?
     /// The round's tier step (1...4) that pitches the completion chord; 1 outside a round.
@@ -102,7 +102,7 @@ final class BoardStore {
         nowSections = Lists.now(b)
         clientSections = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, Lists.client($0)) })
         entries = Dictionary(Lists.entries(b).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        accountColors = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, Neon.color($0)) })
+        accountHex = Dictionary(uniqueKeysWithValues: b.accounts.compactMap { a in a.color.map { (a.name, $0) } })
         charts = ChartAggregates(board: b, blocks: blocks)
         board = b
     }
@@ -112,7 +112,8 @@ final class BoardStore {
         breakOffer = nil
     }
 
-    func color(account: String) -> Color { accountColors[account] ?? Neon.fallback }
+    /// The board's `#rrggbb` for an account; the skin turns it into a colour.
+    func hex(account: String) -> String? { accountHex[account] }
 
     /// Shows a failure in the top bar (until the next own call or poll success clears it).
     func report(_ message: String) { error = message; errorIsPoll = false }
