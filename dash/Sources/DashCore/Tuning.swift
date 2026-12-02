@@ -116,4 +116,29 @@ public enum Tuning {
         /// Longer replies skip the per-letter pop in the input.
         public static let poppingLetters = 160
     }
+
+    /// Rounds: the reading credit, prep activity, the combo meter and the reward preview. Scoring itself is the
+    /// daemon's; the preview constants only mirror its formula to show an estimate.
+    public enum Round {
+        public static let wordsPerMinute = 230.0
+        /// Reading counts while the last input (move, scroll, key, click) is at most this old.
+        public static let readInputWindow: TimeInterval = 10
+        /// Prep counts while the last input is at most this old.
+        public static let prepInputWindow: TimeInterval = 20
+        /// Credited reading is posted in batches of at least this many seconds.
+        public static let readBatch: TimeInterval = 5
+        /// The daemon counts at most this many prep minutes.
+        public static let prepMinuteCap = 10
+        public static let meterMax = 2.2
+        public static let meterTicks = [0.5, 1.0, 1.6]
+        public static let meterWidth = 120.0
+        public static let xpPerMinute = 2.0
+        public static let bountyClaude = 40.0
+        public static let bountySolo = 25.0
+        public static let objectivesBonus = 1.25
+        public static let sweepPerBoss = 0.25
+        /// Summary card: each line counts up over `countDuration`, starting `countStagger` after the one before.
+        public static let countDuration = 0.5
+        public static let countStagger = 0.3
+    }
 }

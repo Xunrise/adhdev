@@ -61,6 +61,11 @@ public actor API {
         } catch APIError.server(404, _) { return [] }
     }
 
+    /// Finished rounds, newest first, with their breakdown.
+    public func rounds(limit: Int = 1) async throws -> [RoundRecord] {
+        try decode([RoundRecord].self, from: try await send("GET", "api/rounds?limit=\(limit)", body: nil), decoder: Board.decoder)
+    }
+
     /// Open fights, or nil when the body is byte-identical to the last answer (the daemon offers no `rev` here).
     public func fights() async throws -> [Fight]? {
         let data = try await send("GET", "api/fights", body: nil)

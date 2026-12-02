@@ -47,4 +47,12 @@ struct TuningTests {
         #expect([T.logSizeMin, T.logSizeMax, T.logSizeDefault] == [8, 18, 10] && T.poppingLetters == 160)
         #expect(Tuning.Poll.fights == 1)
     }
+
+    @Test func round() {
+        typealias T = Tuning.Round
+        #expect([T.wordsPerMinute, T.readInputWindow, T.prepInputWindow, T.readBatch] == [230, 10, 20, 5])
+        #expect(T.prepMinuteCap == 10 && T.meterMax == 2.2 && T.meterTicks == [0.5, 1.0, 1.6] && T.meterWidth == 120)
+        #expect([T.xpPerMinute, T.bountyClaude, T.bountySolo, T.objectivesBonus, T.sweepPerBoss] == [2, 40, 25, 1.25, 0.25])
+        #expect([T.countDuration, T.countStagger] == [0.5, 0.3])
+    }
 }

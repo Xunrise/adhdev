@@ -1,0 +1,30 @@
+[
+  {
+    "id": 2,
+    "focus_id": 5,
+    "fight": 3,
+    "lineup": [{"key": "COC-1", "solo": false, "objectives": true}, {"key": "COC-2", "solo": true, "objectives": false}],
+    "started": "2026-12-02T09:00:00.000Z",
+    "ended": "2026-12-02T09:25:00.000Z",
+    "outcome": "completed",
+    "xp": 172,
+    "breakdown": {
+      "minutes": 25.0, "base": 50.0, "bounties": 50.0, "combo": 1.6, "sweep": 1.0, "completion": 1.0, "prep": 12,
+      "defeated": ["COC-1"], "lineup": ["COC-1", "COC-2"], "signals": {"prompt": 3, "tool": 7, "defeat": 1, "read": 4}
+    }
+  },
+  {
+    "id": 1,
+    "focus_id": 2,
+    "fight": null,
+    "lineup": [],
+    "started": "2026-12-02T08:00:00.000Z",
+    "ended": "2026-12-02T08:03:00.000Z",
+    "outcome": "abandoned",
+    "xp": 0,
+    "breakdown": {
+      "minutes": 3.0, "base": 6.0, "bounties": 0.0, "combo": 1.0, "sweep": 1.0, "completion": 0.0, "prep": 0,
+      "defeated": [], "lineup": [], "signals": {}
+    }
+  }
+]

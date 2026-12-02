@@ -142,8 +142,10 @@ public struct SessionView: Decodable, Equatable, Sendable {
     public let error: String?
     /// For an ended session: the first action can resume it.
     public let resumable: Bool?
+    /// Quests and adventures the quest giver proposes (latest turn). Act on them only when the state is `turn`.
+    public let offers: [Offer]
 
-    enum CodingKeys: String, CodingKey { case key, session, state, message, segments, status, tools, permission, context, log, stopReason, error, resumable }
+    enum CodingKeys: String, CodingKey { case key, session, state, message, segments, status, tools, permission, context, log, stopReason, error, resumable, offers }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         key = try c.decode(String.self, forKey: .key)
@@ -159,5 +161,83 @@ public struct SessionView: Decodable, Equatable, Sendable {
         stopReason = try c.decodeIfPresent(String.self, forKey: .stopReason)
         error = try c.decodeIfPresent(String.self, forKey: .error)
         resumable = try c.decodeIfPresent(Bool.self, forKey: .resumable)
+        offers = (try c.decodeIfPresent([LossyOffer].self, forKey: .offers) ?? []).compactMap(\.offer)
     }
+}
+
+// MARK: - Quest giver offers
+
+/// A quest as offered by the quest giver (`offers` of the session view). `key` names an existing ticket to groom.
+/// Encodes back to the shape `quest.accept` reads (`offer`).
+public struct Quest: Codable, Equatable, Hashable, Sendable {
+    public let title: String
+    public let why: String
+    public let objectives: [String]
+    public let key: String?
+
+    enum CodingKeys: String, CodingKey { case title, why, objectives, key }
+    public init(title: String, why: String = "", objectives: [String], key: String? = nil) {
+        (self.title, self.why, self.objectives, self.key) = (title, why, objectives, key)
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decode(String.self, forKey: .title)
+        why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
+        objectives = try c.decodeIfPresent([String].self, forKey: .objectives) ?? []
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+    }
+}
+
+/// A chain of quests in order, each blocked by the previous one.
+public struct Adventure: Codable, Equatable, Hashable, Sendable {
+    public let title: String
+    public let goal: String
+    public let key: String?
+    public let quests: [Quest]
+
+    enum CodingKeys: String, CodingKey { case title, goal, key, quests }
+    public init(title: String, goal: String = "", key: String? = nil, quests: [Quest]) {
+        (self.title, self.goal, self.key, self.quests) = (title, goal, key, quests)
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decode(String.self, forKey: .title)
+        goal = try c.decodeIfPresent(String.self, forKey: .goal) ?? ""
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+        quests = try c.decodeIfPresent([Quest].self, forKey: .quests) ?? []
+    }
+}
+
+/// `{type: "quest", ...}` or `{type: "adventure", ...}`. Unknown types are skipped by the session view.
+public enum Offer: Decodable, Equatable, Sendable {
+    case quest(Quest)
+    case adventure(Adventure)
+
+    enum CodingKeys: String, CodingKey { case type }
+    public init(from decoder: Decoder) throws {
+        switch try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .type) {
+        case "quest": self = .quest(try Quest(from: decoder))
+        case "adventure": self = .adventure(try Adventure(from: decoder))
+        case let t: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown offer type \(t)"))
+        }
+    }
+
+    /// Stable within a session: what "accepted" is remembered by.
+    public var id: String {
+        switch self {
+        case .quest(let q): "q:\(q.key ?? "")|\(q.title)"
+        case .adventure(let a): "a:\(a.key ?? "")|\(a.title)"
+        }
+    }
+}
+
+/// The quest giver's session key: one per project, `quest:home` without one.
+public enum QuestGiver {
+    public static func key(project: String?) -> String { "quest:" + ((project?.isEmpty ?? true) ? "home" : project!) }
+}
+
+/// An offer of a type this app does not know is dropped instead of failing the whole session view.
+private struct LossyOffer: Decodable {
+    let offer: Offer?
+    init(from decoder: Decoder) throws { offer = try? Offer(from: decoder) }
 }
