@@ -418,6 +418,8 @@ impl Hub {
                 lock(&s.view).ready(sid.clone());
                 let conn = self.ctx.db()?;
                 conn.execute("UPDATE acp_sessions SET session_id=? WHERE key=?", params![sid, key])?;
+                // a boss that joined solo and gets a session later is a Claude boss from now on
+                conn.execute("UPDATE bosses SET agent=1 WHERE ticket=?", [key])?;
                 if p.kind == "ticket" {
                     let what = if p.stored.is_some() { "restarted" } else { "dispatched" };
                     tickets::event(&conn, key, None, what, "acp session")?;

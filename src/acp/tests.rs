@@ -626,6 +626,16 @@ async fn defeating_closes_the_ticket_pays_item_xp_stops_the_session_and_signals_
 }
 
 #[tokio::test]
+async fn starting_a_session_for_a_solo_boss_makes_it_a_claude_boss() {
+    let h = harness();
+    let a = ticket(&h, "one", "");
+    join(&h, &a, None, false).await.unwrap();
+    h.hub.start(&a, StartArgs::default()).await.unwrap();
+    let f = fights::list(&h.ctx, &h.hub).unwrap();
+    assert_eq!(f[0]["bosses"][0]["agent"].as_bool(), Some(true));
+}
+
+#[tokio::test]
 async fn fights_survive_a_hub_rebuild_and_their_bosses_show_as_ended_until_acted_on() {
     let h = harness();
     let (a, b) = (ticket(&h, "one", ""), ticket(&h, "two", ""));
