@@ -25,6 +25,9 @@ use view::{State, View};
 /// Sessions of the quest giver live under `quest:<project>`, a namespace ticket keys never use.
 pub const QUEST_PREFIX: &str = "quest:";
 
+const THREAD_DEFAULT: usize = 50;
+const THREAD_MAX: usize = 200;
+
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -204,6 +207,7 @@ impl Session {
         self.rpc.fail_all("agent exited");
         let at = self.at();
         self.mutate(|v| v.end(Some("agent exited".into()), &at));
+        self.persist_turn();
         self.persist_ended();
         if lock(&self.view).error.is_some() {
             eprintln!("acp: {} agent exited", self.key);
@@ -220,6 +224,38 @@ impl Session {
         }
     }
 
+    /// Stores the turn that just ended (or was cut short). The record is taken under the lock, the insert runs
+    /// outside it; a failure is logged and never reaches the user.
+    fn persist_turn(&self) {
+        let (rec, sid) = {
+            let mut v = lock(&self.view);
+            (v.turn_record(&self.at()), v.session_id.clone())
+        };
+        let Some(t) = rec else { return };
+        let r = self.ctx.db().and_then(|c| {
+            c.execute(
+                "INSERT INTO acp_turns(key, session, kind, started, ended, prompt, reply, tools, stop_reason, error)
+                 VALUES(?,?,?,?,?,?,?,?,?,?)",
+                params![
+                    self.key,
+                    sid,
+                    t.kind,
+                    t.started,
+                    t.ended,
+                    t.prompt,
+                    t.reply,
+                    t.tools.to_string(),
+                    t.stop_reason,
+                    t.error
+                ],
+            )?;
+            Ok(())
+        });
+        if let Err(e) = r {
+            eprintln!("acp: {} turn: {e:#}", self.key);
+        }
+    }
+
     fn kill(&self) {
         if let Some(h) = lock(&self.reader).take() {
             h.abort();
@@ -231,9 +267,9 @@ impl Session {
     }
 
     /// A user turn (or the seed): returns at once, the agent's answer ends it in the background.
-    fn begin(self: &Arc<Self>, text: String) -> Result<()> {
+    fn begin(self: &Arc<Self>, text: String, seed: bool) -> Result<()> {
         let at = self.at();
-        let sid = self.mutate(|v| v.begin_turn(&text, &at).map(|()| v.session_id.clone()))?;
+        let sid = self.mutate(|v| v.begin_turn(&text, seed, &at).map(|()| v.session_id.clone()))?;
         let s = self.clone();
         tokio::spawn(async move {
             let r = s
@@ -243,6 +279,7 @@ impl Session {
             let r = r.map(|v| v["stopReason"].as_str().map(String::from)).map_err(|e| e.to_string());
             let at = s.at();
             s.mutate(|v| v.end_turn(r, &at));
+            s.persist_turn();
             // the agent sends no usage_update on some versions: fall back to its transcript, once per turn
             let (sid, known) = {
                 let v = lock(&s.view);
@@ -266,6 +303,8 @@ pub struct StartArgs {
     pub minutes: Option<f64>,
     /// Only bring back a session that existed (prompt and permission after a restart).
     pub resume_only: bool,
+    /// What this round should go after; listed at the end of a ticket session's default first turn.
+    pub focus: Vec<String>,
 }
 
 struct Prepared {
@@ -345,10 +384,14 @@ impl Hub {
             )));
         }
         let cwd = tickets::repo_path(&conn, &t.repo)?.unwrap_or_else(home);
-        let seed = a
-            .prompt
-            .clone()
-            .or_else(|| stored_id.is_none().then(|| format!("Ticket {key}: {}\n\n{}", t.title, t.body)));
+        let seed = a.prompt.clone().or_else(|| {
+            let mut s = format!("Ticket {key}: {}\n\n{}", t.title, t.body);
+            if !a.focus.is_empty() {
+                s.push_str("\n\nThis round, go after:");
+                a.focus.iter().for_each(|f| s.push_str(&format!("\n- {f}")));
+            }
+            stored_id.is_none().then_some(s)
+        });
         Ok(Prepared {
             cwd,
             system: view::system_prompt(key, &t.title, &t.body),
@@ -378,7 +421,7 @@ impl Hub {
                 let first = p.seed.clone();
                 let took = a.prompt.is_some() && first.is_some();
                 if let Some(text) = first {
-                    s.begin(text)?;
+                    s.begin(text, !took)?;
                 }
                 Ok((s, took))
             }
@@ -520,7 +563,7 @@ impl Hub {
         }
         let s = self.ensure(key).await?;
         let juggle = self.mate_working(key);
-        s.begin(text.to_string())?;
+        s.begin(text.to_string(), false)?;
         if let Some(boss) = s.boss() {
             emit(&self.ctx, boss, "prompt", Some(text));
             if juggle {
@@ -562,6 +605,7 @@ impl Hub {
         let at = s.at();
         s.mutate(|v| v.end(None, &at));
         s.kill();
+        s.persist_turn();
         s.persist_ended();
         true
     }
@@ -613,6 +657,27 @@ impl Hub {
             _ if !agent => json!({"state": "solo"}),
             _ => json!({"state": "none"}),
         }
+    }
+
+    /// A session's stored turns, newest first, `limit` of them (default 50, at most 200) older than turn id
+    /// `before`. Each carries the round it fell in (`null` outside any); `more` says older turns exist.
+    pub fn thread(&self, conn: &Connection, key: &str, before: Option<i64>, limit: Option<usize>) -> Result<Value> {
+        let limit = limit.unwrap_or(THREAD_DEFAULT).clamp(1, THREAD_MAX);
+        let mut turns = crate::db::rows(
+            conn,
+            "SELECT t.id, t.session, t.kind, t.started, t.ended, t.prompt, t.reply, t.tools, t.stop_reason, t.error,
+                    (SELECT r.id FROM rounds r WHERE r.started <= t.started AND (r.ended IS NULL OR r.ended >= t.started)
+                     ORDER BY r.id DESC LIMIT 1) AS round
+             FROM acp_turns t WHERE t.key=?1 AND t.id < ?2 ORDER BY t.id DESC LIMIT ?3",
+            params![key, before.unwrap_or(i64::MAX), limit + 1],
+        )?;
+        let more = turns.len() > limit;
+        turns.truncate(limit);
+        for t in &mut turns {
+            let tools = t["tools"].as_str().and_then(|s| serde_json::from_str(s).ok());
+            t["tools"] = tools.unwrap_or_else(|| json!([]));
+        }
+        Ok(json!({"turns": turns, "more": more}))
     }
 
     fn stored_view(&self, conn: &Connection, key: &str) -> Result<Option<View>> {

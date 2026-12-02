@@ -246,6 +246,32 @@ struct Tool {
     title: Value,
     kind: Value,
     status: Value,
+    /// Bytes of the turn's message already streamed when the call started: where it falls in the text.
+    offset: usize,
+}
+
+/// The turn in progress, kept until `turn_record` takes it.
+#[derive(Debug, Clone)]
+struct Turn {
+    prompt: String,
+    seed: bool,
+    started: String,
+    error: Option<String>,
+}
+
+/// A finished (or cut short) turn, as stored in `acp_turns`.
+#[derive(Debug, Clone)]
+pub struct TurnRecord {
+    pub kind: &'static str,
+    pub started: String,
+    pub ended: String,
+    pub prompt: String,
+    /// The raw message: blank lines and indentation intact.
+    pub reply: String,
+    /// Every tool call of the turn, as a JSON array with each call's `offset` into `reply`.
+    pub tools: Value,
+    pub stop_reason: Option<String>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -271,7 +297,9 @@ pub struct View {
     pub cwd: String,
     message: String,
     thought: String,
+    /// The tool calls of the current turn.
     tools: Vec<Tool>,
+    turn: Option<Turn>,
     permission: Option<Permission>,
     log: Vec<Value>,
     /// Segments of the current message already copied to the log (they are logged once complete).
@@ -292,6 +320,7 @@ impl View {
             message: String::new(),
             thought: String::new(),
             tools: vec![],
+            turn: None,
             permission: None,
             log: vec![],
             logged: 0,
@@ -317,8 +346,9 @@ impl View {
         self.state = State::Turn;
     }
 
-    /// The user sends a turn. Only a view that waits on the user takes one.
-    pub fn begin_turn(&mut self, text: &str, at: &str) -> Result<()> {
+    /// The user sends a turn (`seed`: the briefing the cockpit sends on its own). Only a view that waits on the user
+    /// takes one.
+    pub fn begin_turn(&mut self, text: &str, seed: bool, at: &str) -> Result<()> {
         match self.state {
             State::Turn => {}
             State::Working | State::Needs => bail!(Conflict("a turn is already running".into())),
@@ -328,17 +358,39 @@ impl View {
         self.state = State::Working;
         self.message.clear();
         self.thought.clear();
+        self.tools.clear();
         self.logged = 0;
         self.stop_reason = None;
+        self.turn = Some(Turn { prompt: text.into(), seed, started: at.into(), error: None });
         self.note("user", text, at);
         Ok(())
+    }
+
+    /// Takes the turn in progress as a record to store; `None` when there is none (so it is taken once).
+    pub fn turn_record(&mut self, ended: &str) -> Option<TurnRecord> {
+        let t = self.turn.take()?;
+        Some(TurnRecord {
+            kind: if t.seed { "seed" } else { "user" },
+            started: t.started,
+            ended: ended.into(),
+            prompt: t.prompt,
+            reply: self.message.clone(),
+            tools: json!(self.tools),
+            stop_reason: self.stop_reason.clone(),
+            error: t.error,
+        })
     }
 
     /// The agent's `session/prompt` answered (`Ok(stop reason)`) or failed.
     pub fn end_turn(&mut self, result: std::result::Result<Option<String>, String>, at: &str) {
         match result {
             Ok(r) => self.stop_reason = r,
-            Err(e) => self.error = Some(e),
+            Err(e) => {
+                if let Some(t) = &mut self.turn {
+                    t.error = Some(e.clone());
+                }
+                self.error = Some(e);
+            }
         }
         self.flush_segments(true, at);
         if let Some(e) = self.error.clone() {
@@ -360,6 +412,9 @@ impl View {
         self.flush_segments(true, at);
         if let Some(e) = error {
             self.note("error", &e, at);
+            if let Some(t) = &mut self.turn {
+                t.error = Some(e.clone());
+            }
             self.error = Some(e);
         }
         self.permission = None;
@@ -425,11 +480,8 @@ impl View {
                     title: u["title"].clone(),
                     kind: u["kind"].clone(),
                     status: u["status"].clone(),
+                    offset: self.message.len(),
                 });
-                let n = self.tools.len();
-                if n > TOOLS_SHOWN {
-                    self.tools.drain(..n - TOOLS_SHOWN);
-                }
                 return u32::from(u["status"] == "completed");
             }
             "tool_call_update" => {
@@ -500,7 +552,7 @@ impl View {
             "session": self.session_id, "cwd": self.cwd, "state": self.state.as_str(),
             "message": self.message, "thought": self.thought,
             "segments": segs, "status": Self::status_line(&segs), "offers": offers(&segs),
-            "tools": self.tools, "permission": self.permission_json(), "context": self.context_json(),
+            "tools": self.tools[self.tools.len().saturating_sub(TOOLS_SHOWN)..], "permission": self.permission_json(), "context": self.context_json(),
             "log": self.log[self.log.len().saturating_sub(LOG_SHOWN)..],
             "stop_reason": self.stop_reason, "error": self.error,
         })
@@ -558,7 +610,7 @@ mod tests {
     #[test]
     fn a_turn_folds_chunks_into_segments_status_and_log() {
         let mut v = ready();
-        v.begin_turn("go", AT).unwrap();
+        v.begin_turn("go", false, AT).unwrap();
         assert_eq!(v.state, State::Working);
         v.update(&chunk("[[status]] reading"), AT);
         v.update(&chunk("\n[[say]] he"), AT);
@@ -574,19 +626,19 @@ mod tests {
         assert_eq!(j["log"][2]["text"], "hello");
         assert_eq!(j["stop_reason"], "end_turn");
         // the next turn starts from a clean message
-        v.begin_turn("again", AT).unwrap();
+        v.begin_turn("again", false, AT).unwrap();
         assert_eq!(v.json()["message"], "");
     }
 
     #[test]
     fn only_a_waiting_view_takes_a_turn() {
         let mut v = View::new("/r");
-        assert!(v.begin_turn("x", AT).unwrap_err().downcast_ref::<Conflict>().is_some());
+        assert!(v.begin_turn("x", false, AT).unwrap_err().downcast_ref::<Conflict>().is_some());
         v.ready("s".into());
-        v.begin_turn("x", AT).unwrap();
-        assert!(v.begin_turn("y", AT).unwrap_err().downcast_ref::<Conflict>().is_some());
+        v.begin_turn("x", false, AT).unwrap();
+        assert!(v.begin_turn("y", false, AT).unwrap_err().downcast_ref::<Conflict>().is_some());
         v.end(None, AT);
-        assert!(v.begin_turn("y", AT).unwrap_err().to_string().contains("ended"));
+        assert!(v.begin_turn("y", false, AT).unwrap_err().to_string().contains("ended"));
     }
 
     #[test]
@@ -625,7 +677,7 @@ mod tests {
     #[test]
     fn a_permission_request_waits_for_an_option_and_answers_by_id() {
         let mut v = ready();
-        v.begin_turn("go", AT).unwrap();
+        v.begin_turn("go", false, AT).unwrap();
         let params = json!({"toolCall": {"title": "Run npm test", "kind": "execute"}, "options": [
             {"optionId": "allow", "name": "Allow once", "kind": "allow_once"}, {"optionId": "deny", "name": "Reject", "kind": "reject_once"}]});
         v.ask(json!(7), &params, AT);
@@ -664,7 +716,7 @@ mod tests {
     #[test]
     fn every_other_update_kind_is_ignored_and_replayed_history_too() {
         let mut v = ready();
-        v.begin_turn("go", AT).unwrap();
+        v.begin_turn("go", false, AT).unwrap();
         v.update(&json!({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "hmm"}}), AT);
         assert_eq!(v.json()["thought"], "hmm");
         for kind in ["user_message_chunk", "plan", "available_commands_update", "current_mode_update", "something_new"]
@@ -684,7 +736,7 @@ mod tests {
     #[test]
     fn the_agent_exiting_ends_the_view_with_an_error_and_the_log_is_capped() {
         let mut v = ready();
-        v.begin_turn("go", AT).unwrap();
+        v.begin_turn("go", false, AT).unwrap();
         v.update(&chunk("[[say]] half"), AT);
         v.end(Some("agent exited".into()), AT);
         assert_eq!((v.state, v.json()["error"].as_str()), (State::Ended, Some("agent exited")));
@@ -701,7 +753,7 @@ mod tests {
     #[test]
     fn the_summary_carries_what_a_fight_card_shows() {
         let mut v = ready();
-        v.begin_turn("go", AT).unwrap();
+        v.begin_turn("go", false, AT).unwrap();
         v.update(&chunk("[[status]] a\n[[say]] b\n[[say]] c\n[[warn]] d\n[[say]] e\n[[status]] last"), AT);
         let s = v.summary();
         assert_eq!(
@@ -780,5 +832,55 @@ mod tests {
         );
         let q = quest_giver_prompt(25.0);
         assert!(q.contains("25-minute") && q.contains("[[quest]]") && q.contains("[[adventure]]"));
+    }
+    fn tool(id: &str) -> Value {
+        json!({"sessionUpdate": "tool_call", "toolCallId": id, "title": id, "kind": "read", "status": "pending"})
+    }
+
+    #[test]
+    fn a_turn_record_keeps_blank_lines_and_indentation() {
+        let mut v = ready();
+        v.begin_turn("go", false, AT).unwrap();
+        let msg = "[[say]] Here:\n\n```rust\nfn main() {\n    run();\n}\n```\n\nDone.";
+        v.update(&chunk(msg), AT);
+        v.end_turn(Ok(Some("end_turn".into())), "later");
+        let r = v.turn_record("later").unwrap();
+        assert_eq!((r.reply.as_str(), r.prompt.as_str(), r.kind), (msg, "go", "user"));
+        assert_eq!((r.started.as_str(), r.ended.as_str()), (AT, "later"));
+        assert_eq!((r.stop_reason.as_deref(), r.error), (Some("end_turn"), None));
+        assert!(v.turn_record("later").is_none(), "a turn is taken once");
+    }
+
+    #[test]
+    fn tool_offsets_split_the_text_and_the_record_keeps_every_call() {
+        let mut v = ready();
+        v.begin_turn("go", false, AT).unwrap();
+        v.update(&chunk("before "), AT);
+        v.update(&tool("a"), AT);
+        v.update(&chunk("middle "), AT);
+        for i in 0..9 {
+            v.update(&tool(&format!("b{i}")), AT);
+        }
+        v.update(&chunk("after"), AT);
+        v.end_turn(Ok(None), AT);
+        let r = v.turn_record(AT).unwrap();
+        let tools = r.tools.as_array().unwrap();
+        assert_eq!(tools.len(), 10, "the 8-item cap is for the live json only");
+        let at = |i: usize| tools[i]["offset"].as_u64().unwrap() as usize;
+        assert_eq!((&r.reply[..at(0)], &r.reply[at(0)..at(1)], &r.reply[at(9)..]), ("before ", "middle ", "after"));
+        // a new turn starts without the old calls
+        v.begin_turn("next", false, AT).unwrap();
+        assert!(v.json()["tools"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_seed_kind_and_a_cut_short_turn_are_recorded() {
+        let mut v = ready();
+        v.begin_turn("briefing", true, AT).unwrap();
+        v.update(&chunk("half a rep"), AT);
+        v.end(Some("agent exited".into()), AT);
+        let r = v.turn_record(AT).unwrap();
+        assert_eq!((r.kind, r.reply.as_str(), r.error.as_deref()), ("seed", "half a rep", Some("agent exited")));
+        assert!(ready().turn_record(AT).is_none(), "no turn, no record");
     }
 }

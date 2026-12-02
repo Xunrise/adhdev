@@ -135,6 +135,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/outbox/ack", post(outbox_ack_route))
         .route("/api/fights", get(fights_route))
         .route("/api/acp/:key", get(acp_get))
+        .route("/api/acp/:key/thread", get(acp_thread))
         .route("/api/acp/:key/start", post(acp_start))
         .route("/api/acp/:key/prompt", post(acp_prompt))
         .route("/api/acp/:key/permission", post(acp_permission))
@@ -272,6 +273,22 @@ async fn acp_get(State(s): State<Arc<AppState>>, Path(key): Path<String>) -> Api
     Ok(Json(blocking(move || s.acp.view(&key)).await?))
 }
 
+#[derive(serde::Deserialize)]
+struct ThreadQuery {
+    before: Option<i64>,
+    limit: Option<usize>,
+}
+
+/// A session's stored turns, newest first: `{"turns": [...], "more": bool}`. `?before=` is a turn id to page from,
+/// `?limit=` defaults to 50 (at most 200). Empty for a session that never ran.
+async fn acp_thread(
+    State(s): State<Arc<AppState>>,
+    Path(key): Path<String>,
+    axum::extract::Query(q): axum::extract::Query<ThreadQuery>,
+) -> ApiResult {
+    Ok(Json(blocking(move || s.acp.thread(&s.ctx.db()?, &key, q.before, q.limit)).await?))
+}
+
 /// `{prompt?, minutes?}`: starts (or resumes) the session. A fresh ticket session works on its ticket at once;
 /// `minutes` is the round length the quest giver (`quest:<project>`) plans for. 409 when a tmux session has the ticket.
 async fn acp_start(State(s): State<Arc<AppState>>, Path(key): Path<String>, body: Bytes) -> ApiResult {
@@ -280,6 +297,7 @@ async fn acp_start(State(s): State<Arc<AppState>>, Path(key): Path<String>, body
         prompt: v["prompt"].as_str().filter(|p| !p.trim().is_empty()).map(String::from),
         minutes: v["minutes"].as_f64(),
         resume_only: false,
+        focus: vec![],
     };
     Ok(Json(s.acp.start(&key, args).await?))
 }

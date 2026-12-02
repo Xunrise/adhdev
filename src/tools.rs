@@ -167,14 +167,21 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "fight.join",
-        desc: "Put a ticket into a fight (a new one unless `fight` names an open one) and into doing; it starts a Claude session seeded with the ticket unless agent is false. Needs the daemon",
-        params: &[("key", "ticket key"), ("fight", "optional: id of an open fight to join"), ("agent", "optional: false for a solo boss without a Claude session (default true)")],
+        desc: "Put a ticket into a fight (a new one unless `fight` names an open one) and into doing; it starts a Claude session seeded with the ticket (and the focus items, if any) unless agent is false. Needs the daemon",
+        params: &[("key", "ticket key"), ("fight", "optional: id of an open fight to join"), ("agent", "optional: false for a solo boss without a Claude session (default true)"), ("focus", "optional: list of strings, what this round should go after; appended to the seed prompt")],
         run: |c, a| {
             let agent = match a.get("agent") {
                 None | Some(Value::Null) => true,
                 Some(v) => v.as_bool().ok_or_else(|| anyhow!("agent must be true or false"))?,
             };
-            acp::fights::join(c, &str_arg(&a, "key")?, opt_int(&a, "fight")?, agent)
+            let focus = match a.get("focus") {
+                None | Some(Value::Null) => vec![],
+                Some(v) => v
+                    .as_array()
+                    .and_then(|l| l.iter().map(|f| f.as_str().map(String::from)).collect())
+                    .ok_or_else(|| anyhow!("focus must be a list of strings"))?,
+            };
+            acp::fights::join(c, &str_arg(&a, "key")?, opt_int(&a, "fight")?, agent, &focus)
         },
     },
     Tool {
