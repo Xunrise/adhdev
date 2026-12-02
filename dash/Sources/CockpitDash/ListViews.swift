@@ -4,6 +4,7 @@ import SwiftUI
 /// NOW (`showWhere`: rows name their client and project) and per-client lists. Sections come precomputed from
 /// the store, once per board rev.
 struct ListScreen: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     let sections: [ListSection]
     let showWhere: Bool
@@ -11,13 +12,13 @@ struct ListScreen: View {
     var body: some View {
         ScrollView {
             if sections.isEmpty {
-                Text("NOTHING HERE").font(.system(size: 12, weight: .heavy, design: .monospaced)).opacity(0.35)
+                Text("NOTHING HERE").font(skin.font(.label, 12, .heavy)).opacity(0.35)
                     .frame(maxWidth: .infinity).padding(.top, 80)
             }
             // headers and rows are siblings of one lazy stack, so only the rows on screen are built
             LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(sections) { s in
-                    Text("\(s.title) · \(s.entries.count)").font(.system(size: 11, weight: .heavy, design: .monospaced))
+                    Text("\(s.title) · \(s.entries.count)").font(skin.font(.label, 11, .heavy))
                         .foregroundColor(color(s)).padding(.leading, 4).padding(.top, 16)
                     ForEach(s.entries) { ItemRow(entry: $0, showWhere: showWhere) }
                 }
@@ -29,10 +30,10 @@ struct ListScreen: View {
 
     private func color(_ s: ListSection) -> Color {
         switch s.kind {
-        case .overdue: Neon.red
-        case .dueThisWeek: .cyan
-        case .waiting: Neon.amber
-        case .project: store.color(account: s.entries.first?.account ?? "")
+        case .overdue: skin.ink.danger
+        case .dueThisWeek: skin.ink.primary
+        case .waiting: skin.ink.warn
+        case .project: skin.account(store.hex(account: s.entries.first?.account ?? ""))
         }
     }
 }
@@ -40,6 +41,7 @@ struct ListScreen: View {
 /// One list row: title (opens the task view), due, and the slide-to-complete control. Done rows are dimmed and
 /// offer undo on hover.
 struct ItemRow: View {
+    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     let entry: Entry
@@ -48,19 +50,19 @@ struct ItemRow: View {
 
     var body: some View {
         let it = entry.item
-        let color = store.color(account: entry.account)
+        let color = skin.account(store.hex(account: entry.account))
         let waiting = it.status == .waiting
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2).fill(waiting ? Neon.amber : color).frame(width: 3).opacity(it.isDone ? 0.3 : 1)
+            RoundedRectangle(cornerRadius: skin.r(2)).fill(waiting ? skin.ink.warn : color).frame(width: 3).opacity(it.isDone ? 0.3 : 1)
             VStack(alignment: .leading, spacing: 3) {
-                Text(it.title).font(.system(size: 13, weight: .medium)).strikethrough(it.isDone).opacity(it.isDone ? 0.4 : 1)
+                Text(it.title).font(skin.font(.body, 13, .medium)).strikethrough(it.isDone).opacity(it.isDone ? 0.4 : 1)
                     .underline(hover, color: color.opacity(0.6))
                 HStack(spacing: 8) {
                     if showWhere { Text("\(entry.account) · \(entry.project)").foregroundColor(color.opacity(0.8)) }
-                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? Neon.red : .white.opacity(0.5)) }
-                    if waiting { Text("waiting on them").foregroundColor(Neon.amber) }
+                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(0.5)) }
+                    if waiting { Text("waiting on them").foregroundColor(skin.ink.warn) }
                     Text(it.source).opacity(0.3)
-                }.font(.system(size: 10, design: .monospaced))
+                }.font(skin.font(.label, 10))
             }
             .contentShape(Rectangle())
             .onTapGesture { Sound.press(); Sound.relief(); nav.go(.task(it.ref)) }
@@ -69,7 +71,7 @@ struct ItemRow: View {
                 HStack {
                     Image(systemName: "checkmark").foregroundColor(color.opacity(0.6))
                     Button("↺ undo") { Task { await store.undo(it.ref) } }.buttonStyle(.plain)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(.white.opacity(0.7))
+                        .font(skin.font(.label, 10, .semibold)).foregroundColor(skin.ink.ink.opacity(0.7))
                         .opacity(hover ? 1 : 0)
                 }.frame(width: Tuning.Slider.width)
             } else {
@@ -77,7 +79,7 @@ struct ItemRow: View {
             }
         }
         .padding(.vertical, 8).padding(.horizontal, 10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(hover ? 0.05 : 0.025)))
+        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(hover ? 0.05 : 0.025)))
         .onHover { hover = $0 }
         .juicyHover(color, lift: 1.008)
         .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.9).combined(with: .opacity)))
