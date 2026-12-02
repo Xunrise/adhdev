@@ -232,6 +232,7 @@ mod tests {
     fn daemon_answers_health_on_an_ephemeral_port() {
         let d = crate::db::tempdir::Dir::new();
         let state = AppState::new(Ctx::for_test(d.path(), crate::tmux::Tmux::private("daemon-unit")));
+        state.ctx.db().unwrap(); // create and migrate before the tick and the requests open it at once
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let listener = rt.block_on(tokio::net::TcpListener::bind(("127.0.0.1", 0))).unwrap();
         let port = listener.local_addr().unwrap().port();

@@ -41,6 +41,13 @@ impl AppState {
 
     /// Publishes the summary to SSE listeners when it changed since the last tick. Hooks write the database
     /// from other processes, so the stream polls a digest instead of being pushed to.
+    /// Completes a focus block whose time is up, so a round ends even when no app is open.
+    pub fn expire(&self) {
+        if let Err(e) = self.ctx.db().and_then(|c| crate::focus::tick(&c, self.ctx.now())) {
+            eprintln!("focus tick: {e:#}");
+        }
+    }
+
     pub fn tick(&self) {
         if self.tx.receiver_count() == 0 {
             return;
@@ -110,6 +117,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/tools/:name", post(tool_route))
         .route("/api/state", get(state_route))
         .route("/api/board", get(board_route))
+        .route("/api/focus/history", get(focus_history_route))
+        .route("/api/rounds", get(rounds_route))
         .route("/api/ingest", post(ingest_route))
         .route("/api/pane/:sid", get(pane_screen))
         .route("/api/pane/:sid/send", post(pane_send))
@@ -157,6 +166,27 @@ async fn tool_route(State(s): State<Arc<AppState>>, Path(name): Path<String>, bo
 
 async fn board_route(State(s): State<Arc<AppState>>) -> ApiResult {
     Ok(Json(blocking(move || crate::board::get(&s.ctx)).await?))
+}
+
+#[derive(serde::Deserialize)]
+struct Limit {
+    limit: Option<i64>,
+}
+
+/// Ended focus blocks, newest first. `?limit=` (default 100).
+async fn focus_history_route(
+    State(s): State<Arc<AppState>>,
+    axum::extract::Query(q): axum::extract::Query<Limit>,
+) -> ApiResult {
+    Ok(Json(blocking(move || crate::focus::history(&s.ctx.db()?, q.limit.unwrap_or(100)).map(Value::Array)).await?))
+}
+
+/// Finished rounds with their breakdown, newest first. `?limit=` (default 100).
+async fn rounds_route(
+    State(s): State<Arc<AppState>>,
+    axum::extract::Query(q): axum::extract::Query<Limit>,
+) -> ApiResult {
+    Ok(Json(blocking(move || crate::focus::rounds(&s.ctx.db()?, q.limit.unwrap_or(100)).map(Value::Array)).await?))
 }
 
 /// `{"source": "...", "items": [...]}`: upserts external items (see `items::ingest`).
@@ -256,7 +286,11 @@ pub async fn serve(state: Arc<AppState>, listener: tokio::net::TcpListener) -> a
         loop {
             t.tick().await;
             let st = st.clone();
-            let _ = tokio::task::spawn_blocking(move || st.tick()).await;
+            let _ = tokio::task::spawn_blocking(move || {
+                st.expire();
+                st.tick();
+            })
+            .await;
         }
     });
     let st = state.clone();
@@ -407,6 +441,42 @@ mod tests {
         let (_, board) = send(&r, req("GET", "/api/board", h, false, "")).await;
         assert_eq!(board["stats"]["xp"], 10);
         drop(s);
+    }
+
+    #[tokio::test]
+    async fn focus_routes_and_the_expiry_tick() {
+        let d = crate::db::tempdir::Dir::new();
+        let mut ctx = Ctx::for_test(d.path(), Tmux::private("http-focus"));
+        let now = Arc::new(std::sync::atomic::AtomicI64::new(1_796_000_000_000));
+        let n = now.clone();
+        ctx.clock = Arc::new(move || n.load(std::sync::atomic::Ordering::SeqCst));
+        let s = AppState::new(ctx);
+        let r = router(s.clone());
+        let h = Some("localhost:1");
+        let (st, b) =
+            send(&r, req("POST", "/api/tools/round.start", h, true, r#"{"planned_min":10,"lineup":["A-1"]}"#)).await;
+        assert_eq!((st, b["block"]["planned_min"].as_i64()), (StatusCode::OK, Some(10)));
+        let (_, board) = send(&r, req("GET", "/api/board", h, false, "")).await;
+        assert_eq!(
+            (board["focus"]["active"]["remaining_s"].as_i64(), board["round"]["lineup"][0]["key"].as_str()),
+            (Some(600), Some("A-1"))
+        );
+        now.fetch_add(11 * 60_000, std::sync::atomic::Ordering::SeqCst);
+        s.expire();
+        let (_, hist) = send(&r, req("GET", "/api/focus/history?limit=5", h, false, "")).await;
+        assert_eq!((hist[0]["outcome"].as_str(), hist[0]["round"].as_i64()), (Some("completed"), Some(1)));
+        let (st, rounds) = send(&r, req("GET", "/api/rounds", h, false, "")).await;
+        assert_eq!(
+            (st, rounds[0]["outcome"].as_str(), rounds[0]["lineup"][0]["key"].as_str()),
+            (StatusCode::OK, Some("completed"), Some("A-1"))
+        );
+        let (_, board) = send(&r, req("GET", "/api/board", h, false, "")).await;
+        assert!(board["round"].is_null() && board["focus"]["active"].is_null());
+        assert_eq!(board["focus"]["last"]["outcome"], "completed");
+        let (st, e) = send(&r, req("POST", "/api/tools/round.finish", h, true, r#"{"outcome":"completed"}"#)).await;
+        assert_eq!((st, e["error"].as_str()), (StatusCode::NOT_FOUND, Some("no active round")));
+        let (st, _) = send(&r, req("POST", "/api/tools/focus.start", h, false, r#"{"planned_min":5}"#)).await;
+        assert_eq!(st, StatusCode::FORBIDDEN);
     }
 
     #[test]

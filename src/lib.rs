@@ -4,6 +4,7 @@ pub mod connections;
 pub mod ctx;
 pub mod daemon;
 pub mod db;
+pub mod focus;
 pub mod http;
 pub mod install;
 pub mod items;

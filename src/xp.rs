@@ -1,4 +1,4 @@
-//! The XP ledger. Every award is a row; undo deletes the rows of a ref. Kinds: `item`, later `focus`, `round`, `prep`.
+//! The XP ledger. Every award is a row; undo deletes the rows of a ref. Kinds: `item`, `focus`, `round`, `prep`.
 use crate::score::ITEM_XP;
 use crate::util::{iso_from_ms, ms_from_iso, now_iso};
 use anyhow::Result;
@@ -56,7 +56,7 @@ pub fn by_day(conn: &Connection) -> Result<BTreeMap<NaiveDate, Day>> {
         let d = out.entry(crate::util::local_day(ms)).or_default();
         d.xp += amount;
         d.items += (kind == "item") as i64;
-        d.focus += (kind == "focus") as i64;
+        d.focus += matches!(kind.as_str(), "focus" | "round") as i64;
     }
     Ok(out)
 }

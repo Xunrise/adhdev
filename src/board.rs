@@ -2,7 +2,7 @@
 //! tickets, plus stats and the XP activity log. "Today" and every day boundary are local time.
 use crate::ctx::Ctx;
 use crate::util::{iso_from_ms, local_day};
-use crate::{score, xp};
+use crate::{focus, score, xp};
 use anyhow::Result;
 use chrono::{Days, NaiveDate};
 use rusqlite::Connection;
@@ -171,9 +171,13 @@ pub fn build(conn: &Connection, now_ms: i64) -> Result<Value> {
         .collect();
     let log = xp::log(conn, now_ms - LOG_DAYS * DAY_MS, now_ms + DAY_MS)?;
     let mut board = json!({"today": today.to_string(), "accounts": accounts, "stats": stats, "days": days, "log": log});
+    // the rev covers what changes with the data; the live values (remaining time, meter, tier) tick every second
+    let (focus, round) = focus::view(conn, now_ms, false)?;
+    (board["focus"], board["round"]) = (focus, round);
     let mut h = std::collections::hash_map::DefaultHasher::new();
     board.to_string().hash(&mut h);
     board["rev"] = format!("{:016x}", h.finish()).into();
+    (board["focus"], board["round"]) = focus::view(conn, now_ms, true)?;
     Ok(board)
 }
 
@@ -383,6 +387,51 @@ mod tests {
     }
 
     #[test]
+    fn the_board_shows_the_running_block_and_round_and_the_rev_ignores_their_live_values() {
+        let (_d, c) = temp_db();
+        let now = local_ms(2026, 12, 2, 12);
+        let b = build(&c, now).unwrap();
+        assert!(b["focus"]["active"].is_null() && b["focus"]["last"].is_null() && b["round"].is_null());
+        focus::start_round(
+            &c,
+            now,
+            25,
+            &[focus::Lineup { key: "A-1".into(), solo: false, objectives: false }],
+            None,
+            None,
+        )
+        .unwrap();
+        let b1 = build(&c, now + 5_000).unwrap();
+        let b2 = build(&c, now + 65_000).unwrap();
+        assert_eq!(b1["rev"], b2["rev"], "only live values moved");
+        assert_eq!(
+            (b1["focus"]["active"]["remaining_s"].as_i64(), b2["focus"]["active"]["remaining_s"].as_i64()),
+            (Some(1495), Some(1435))
+        );
+        assert_eq!((b1["round"]["lineup"][0]["key"].as_str(), b1["round"]["tier"].as_f64()), (Some("A-1"), Some(1.0)));
+        assert!(b1["round"]["meter"].as_f64().unwrap() > b2["round"]["meter"].as_f64().unwrap());
+        let r0 = build(&c, now).unwrap()["rev"].clone();
+        focus::finish(&c, now + 5_000, "abandoned").unwrap();
+        assert_ne!(build(&c, now + 5_000).unwrap()["rev"], r0, "an ended round changes the data");
+    }
+
+    #[test]
+    fn finished_focus_and_rounds_reach_the_stats_and_the_log() {
+        let (_d, c) = temp_db();
+        let now = local_ms(2026, 12, 2, 12);
+        focus::start(&c, now - 3_600_000, "focus", 25, None).unwrap();
+        focus::stop(&c, now - 3_000_000, "completed").unwrap();
+        focus::start_round(&c, now - 2_000_000, 25, &[], None, None).unwrap();
+        focus::finish(&c, now - 1_000_000, "completed").unwrap();
+        let b = build(&c, now).unwrap();
+        assert_eq!(b["stats"]["focus_today"], 2);
+        let kinds: Vec<_> = b["log"].as_array().unwrap().iter().map(|l| l["kind"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["focus", "round"]);
+        assert_eq!(b["focus"]["last"]["break_min"], 5);
+        assert!(b["focus"]["active"].is_null());
+    }
+
+    #[test]
     fn writes_a_sample_when_asked() {
         let Ok(path) = std::env::var("BOARD_SAMPLE_OUT") else { return };
         let (_d, c) = temp_db();
@@ -413,6 +462,18 @@ mod tests {
         items::mirror(&c, "secretary:n2", "Cockpit", None).unwrap();
         xp::award_at(&c, &iso_from_ms(now - DAY_MS), "item", "cockpit:OLD-1", 10, "Yesterday's task").unwrap();
         tickets::close(&c, &a, None, "").unwrap();
+        focus::start(&c, now - 7_200_000, "focus", 25, Some("cockpit:CLO-1")).unwrap();
+        focus::stop(&c, now - 5_700_000, "completed").unwrap();
+        focus::start_round(
+            &c,
+            now - 600_000,
+            25,
+            &[focus::Lineup { key: "COC-1".into(), solo: false, objectives: true }],
+            None,
+            Some("cockpit:COC-1"),
+        )
+        .unwrap();
+        focus::signal(&c, now - 300_000, "tool", Some("COC-1"), None).unwrap();
         let b = build(&c, now).unwrap();
         std::fs::write(path, serde_json::to_string_pretty(&b).unwrap()).unwrap();
     }

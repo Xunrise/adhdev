@@ -38,6 +38,14 @@ const MIGRATIONS: &[&str] = &[
      INSERT INTO xp(at, kind, ref, amount, detail)
        SELECT e.at, 'item', 'cockpit:' || e.ticket, 10, COALESCE(t.title, '')
        FROM events e LEFT JOIN tickets t ON t.key = e.ticket WHERE e.kind = 'closed' AND e.ticket IS NOT NULL ORDER BY e.id;",
+    // v5: pomodoro blocks, rounds (a block fought against a lineup of bosses) and the signals that score them
+    "CREATE TABLE focus(id INTEGER PRIMARY KEY, ref TEXT, kind TEXT NOT NULL DEFAULT 'focus', planned_min INTEGER NOT NULL,
+       started TEXT NOT NULL, ended TEXT, outcome TEXT CHECK(outcome IN ('completed','abandoned','superseded')));
+     CREATE INDEX focus_ended ON focus(ended);
+     CREATE TABLE rounds(id INTEGER PRIMARY KEY, focus_id INTEGER NOT NULL, fight INTEGER, lineup TEXT NOT NULL,
+       started TEXT NOT NULL, ended TEXT, outcome TEXT CHECK(outcome IN ('completed','abandoned')), xp INTEGER, breakdown TEXT);
+     CREATE TABLE round_signals(round INTEGER NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, boss TEXT, value TEXT);
+     CREATE INDEX round_signals_round ON round_signals(round);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -139,6 +147,11 @@ mod tests {
         drop(c);
         let c = open(&path).unwrap();
         assert_eq!(rows(&c, "SELECT * FROM xp", []).unwrap().len(), 2);
+        assert!(c.prepare("SELECT outcome FROM focus").is_ok() && c.prepare("SELECT breakdown FROM rounds").is_ok());
+        assert!(c.prepare("SELECT value FROM round_signals").is_ok());
+        assert!(c
+            .execute("INSERT INTO focus(kind, planned_min, started, outcome) VALUES('focus',1,'x','won')", [])
+            .is_err());
         assert!(c.prepare("SELECT account FROM projects").is_ok() && c.prepare("SELECT ticket FROM items").is_ok());
     }
 }
