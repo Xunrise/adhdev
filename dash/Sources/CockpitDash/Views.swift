@@ -28,25 +28,16 @@ struct Dash: View {
         .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
     }
 
-    /// FOCUS is a placeholder until its page lands.
     @ViewBuilder private var content: some View {
         switch nav.screen {
         case .home: HomeView()
         case .history: HistoryScreen()
         case .day(let d): DayScreen(day: d)
-        case .focus: Placeholder(title: "FOCUS")
+        case .focus: FocusPage()
         case .now: ListScreen(sections: store.nowSections, showWhere: true)
         case .client(let name): ListScreen(sections: store.clientSections[name] ?? [], showWhere: false)
         case .task(let ref): TaskScreen(ref: ref)
         }
-    }
-}
-
-private struct Placeholder: View {
-    let title: String
-    var body: some View {
-        Text(title).font(.system(size: 14, weight: .heavy, design: .monospaced)).opacity(0.4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -121,6 +112,7 @@ struct TopBar: View {
             stat("◉", "\(s?.focusToday ?? 0) focus")
             if let e = store.error { Text(e).font(.caption).foregroundColor(Neon.red).lineLimit(1) }
             Spacer()
+            FocusDock()
         }
     }
 

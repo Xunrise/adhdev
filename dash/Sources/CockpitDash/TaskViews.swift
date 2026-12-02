@@ -20,6 +20,7 @@ struct TaskScreen: View {
                         Text("\(e.account) · \(e.project)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(color)
                     }
                     Spacer()
+                    if let e = entry, !e.item.isDone { StartFocusButton(ref: ref) }
                 }
                 if ref.hasPrefix("cockpit:") {
                     TicketPanel(key: String(ref.dropFirst("cockpit:".count)), color: color)

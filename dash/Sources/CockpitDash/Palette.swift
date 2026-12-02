@@ -5,6 +5,8 @@ enum Neon {
     static let bg = Color(red: 0.02, green: 0.03, blue: 0.07)
     static let amber = Color(red: 1, green: 0.75, blue: 0.2)
     static let red = Color(red: 1, green: 0.25, blue: 0.3)
+    /// Breaks.
+    static let rest = Color(red: 0.4, green: 0.8, blue: 1)
     static let fallback = Color(red: 0.6, green: 0.7, blue: 1)
 
     /// The account's own colour from the board (`#rrggbb`), else a neutral blue.

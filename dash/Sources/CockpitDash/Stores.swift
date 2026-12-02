@@ -21,6 +21,16 @@ final class BoardStore {
     /// Everything HOME, Day and History draw, computed once per board rev (and when the ended focus blocks change).
     private(set) var charts: ChartAggregates?
     private var blocks: [FocusBlock] = []
+    /// The pomodoro and the round, read from every poll (the board's `rev` does not cover them).
+    private(set) var focus: FocusLive?
+    private(set) var round: RoundLive?
+    /// Everything the FOCUS page draws, computed when the ended blocks or the board change.
+    private(set) var focusStats: FocusStats?
+    /// The break the daemon offers after a completed block (5, or 15 after every 4th), until started or skipped.
+    private(set) var breakOffer: Int?
+    private var dismissedBreak: Int?
+    /// The length the next block starts with (presets and +/-5 before starting).
+    var focusLength = Tuning.Focus.initial
     private var accountColors: [String: Color] = [:]
     /// The latest completion, offered for undo for `Tuning.Feedback.undoToast` seconds.
     var undoOffer: UndoOffer?
@@ -43,13 +53,38 @@ final class BoardStore {
 
     func refresh() async {
         do {
-            if let b = try await api.board() {
-                apply(b)
-                // Focus minutes come from the block history; a missing route or a failure keeps the last blocks.
-                if let fresh = try? await api.focusHistory(), fresh != blocks { blocks = fresh; charts = ChartAggregates(board: b, blocks: fresh) }
+            let p = try await api.poll()
+            let blocksMoved = applyLive(p.live)
+            if let b = p.board { apply(b) }
+            // Focus minutes come from the block history. It is refetched when the board changes or a block starts or
+            // ends (an abandoned block earns no XP, so the rev alone would miss it). A missing route or a failure
+            // keeps the last blocks.
+            if p.board != nil || blocksMoved, let fresh = try? await api.focusHistory() {
+                let changed = fresh != blocks
+                blocks = fresh
+                if let b = board, changed || p.board != nil {
+                    if changed { charts = ChartAggregates(board: b, blocks: fresh) }
+                    focusStats = FocusStats(blocks: fresh, today: b.today) { [entries] in entries[$0]?.account }
+                }
             }
             if errorIsPoll { error = nil; errorIsPoll = false }
         } catch { self.error = error.localizedDescription; errorIsPoll = true }
+    }
+
+    /// Takes the live fields. Only assigns what changed, so views that read `focus` redraw when a block starts or
+    /// ends and not on every poll. Returns whether the running or last block is a different one.
+    private func applyLive(_ l: Live) -> Bool {
+        let f = l.focus
+        let moved = f?.active?.id != focus?.active?.id || f?.last?.id != focus?.last?.id
+        // A block that ran out (or was ended here) chimes once, when the daemon reports it completed.
+        if let was = focus?.active, f?.active == nil, let last = f?.last, last.id == was.id, last.outcome == "completed" {
+            Sound.focusDone(); Haptics.thud()
+        }
+        if f != focus { focus = f }
+        if l.round != round { round = l.round }
+        let offer = FocusTimer.breakOffer(f, dismissed: dismissedBreak, now: Date())
+        if offer != breakOffer { breakOffer = offer }
+        return moved
     }
 
     private func apply(_ b: Board) {
@@ -63,6 +98,11 @@ final class BoardStore {
         accountColors = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, Neon.color($0)) })
         charts = ChartAggregates(board: b, blocks: blocks)
         board = b
+    }
+
+    func skipBreak() {
+        dismissedBreak = focus?.last?.id
+        breakOffer = nil
     }
 
     func color(account: String) -> Color { accountColors[account] ?? Neon.fallback }

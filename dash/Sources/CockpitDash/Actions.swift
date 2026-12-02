@@ -76,3 +76,46 @@ extension BoardStore {
         undoOffer = UndoOffer(ref: ref, title: entries[ref]?.item.title ?? fallback ?? ref)
     }
 }
+
+/// Pomodoro. The daemon owns the block and completes it when it runs out; these only start, change and end it.
+extension BoardStore {
+    private struct StartBlock: Encodable {
+        let plannedMin: Int
+        let kind: String
+        let ref: String?
+        enum CodingKeys: String, CodingKey { case plannedMin = "planned_min", kind, ref }
+    }
+    private struct Planned: Encodable {
+        let plannedMin: Int
+        enum CodingKeys: String, CodingKey { case plannedMin = "planned_min" }
+    }
+    private struct Outcome: Encodable { let outcome: String }
+
+    /// Starts a focus block of `focusLength` minutes, about `ref` when given.
+    func startFocus(ref: String? = nil) async {
+        Sound.start()
+        _ = await call("focus.start", StartBlock(plannedMin: focusLength, kind: "focus", ref: ref), as: Ignored.self)
+        await refresh()
+    }
+
+    /// Starts the offered break.
+    func startBreak(_ minutes: Int) async {
+        Sound.start()
+        _ = await call("focus.start", StartBlock(plannedMin: minutes, kind: "break", ref: nil), as: Ignored.self)
+        await refresh()
+    }
+
+    /// +/-5 minutes on the running block; refused (with a sound) outside 5...120 or when it would end it already.
+    func adjustFocus(by delta: Int) async {
+        guard let b = focus?.active, let m = FocusTimer.adjusted(b, by: delta, now: Date()) else { Sound.release(0.3); return }
+        Sound.click()
+        _ = await call("focus.adjust", Planned(plannedMin: m), as: Ignored.self)
+        await refresh()
+    }
+
+    func stopFocus(completed: Bool) async {
+        if !completed { Sound.release(0.5) }
+        _ = await call("focus.stop", Outcome(outcome: completed ? "completed" : "abandoned"), as: Ignored.self)
+        await refresh()
+    }
+}
