@@ -24,6 +24,20 @@ const MIGRATIONS: &[&str] = &[
     // v2: a project's home repo, so planned tickets can be added before the project has any
     "ALTER TABLE projects ADD COLUMN repo TEXT;
      UPDATE projects SET repo = name WHERE repo IS NULL AND name IN (SELECT name FROM repos);",
+    // v3: accounts (clients) and items ingested from external sources
+    "CREATE TABLE accounts(name TEXT PRIMARY KEY, color TEXT);
+     ALTER TABLE projects ADD COLUMN account TEXT;
+     CREATE TABLE items(id INTEGER PRIMARY KEY, source TEXT NOT NULL, ext_id TEXT NOT NULL, account TEXT, project TEXT,
+       title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'todo', due TEXT, url TEXT, updated TEXT, done_at TEXT, ticket TEXT,
+       UNIQUE(source, ext_id));
+     CREATE INDEX items_ticket ON items(ticket);",
+    // v4: the XP ledger; every closed ticket so far is worth one item award, so history and level carry over
+    "CREATE TABLE xp(id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT, amount INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '');
+     CREATE INDEX xp_at ON xp(at);
+     CREATE INDEX xp_ref ON xp(ref);
+     INSERT INTO xp(at, kind, ref, amount, detail)
+       SELECT e.at, 'item', 'cockpit:' || e.ticket, 10, COALESCE(t.title, '')
+       FROM events e LEFT JOIN tickets t ON t.key = e.ticket WHERE e.kind = 'closed' AND e.ticket IS NOT NULL ORDER BY e.id;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -97,6 +111,35 @@ mod tests {
         assert_eq!(mode, "wal");
         drop(c);
         open(&d.path().join("t.db")).unwrap(); // reopening is a no-op
+    }
+
+    #[test]
+    fn v4_backfills_xp_from_closed_events_and_migrating_again_changes_nothing() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(2).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO tickets(key,repo,title,created,updated) VALUES('A-1','r','first','x','x'),('A-2','r','second','x','x');
+             INSERT INTO events(ticket,kind,at) VALUES('A-1','closed','2026-11-01T10:00:00.000Z'),('A-1','created','2026-10-01T10:00:00.000Z'),
+               ('A-2','closed','2026-11-02T10:00:00.000Z');",
+        )
+        .unwrap();
+        drop(c);
+        let c = open(&path).unwrap();
+        let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v, MIGRATIONS.len());
+        let got = rows(&c, "SELECT at, kind, ref, amount, detail FROM xp ORDER BY id", []).unwrap();
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert_eq!(got[0]["ref"], "cockpit:A-1");
+        assert_eq!((got[0]["kind"].as_str(), got[0]["amount"].as_i64()), (Some("item"), Some(10)));
+        assert_eq!(got[1]["detail"], "second");
+        drop(c);
+        let c = open(&path).unwrap();
+        assert_eq!(rows(&c, "SELECT * FROM xp", []).unwrap().len(), 2);
+        assert!(c.prepare("SELECT account FROM projects").is_ok() && c.prepare("SELECT ticket FROM items").is_ok());
     }
 }
 
