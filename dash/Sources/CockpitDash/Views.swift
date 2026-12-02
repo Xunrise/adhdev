@@ -28,10 +28,12 @@ struct Dash: View {
         .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
     }
 
-    /// HOME and FOCUS are placeholders until their pages land.
+    /// FOCUS is a placeholder until its page lands.
     @ViewBuilder private var content: some View {
         switch nav.screen {
-        case .home: Placeholder(title: "HOME")
+        case .home: HomeView()
+        case .history: HistoryScreen()
+        case .day(let d): DayScreen(day: d)
         case .focus: Placeholder(title: "FOCUS")
         case .now: ListScreen(sections: store.nowSections, showWhere: true)
         case .client(let name): ListScreen(sections: store.clientSections[name] ?? [], showWhere: false)
@@ -69,7 +71,10 @@ struct Sidebar: View {
     }
 
     private func entry(_ target: Screen, _ label: String, _ color: Color, symbol: String? = nil, open: Int? = nil, late: Int = 0) -> some View {
-        let on = nav.screen == target
+        // HOME stays lit on its Day and History pages.
+        var on = nav.screen == target
+        if target == .home, case .day = nav.screen { on = true }
+        if target == .home, nav.screen == .history { on = true }
         return JuicyButton(color: color, lift: 1.04, radius: 8, action: { nav.go(target) }) {
             HStack {
                 if let symbol {
@@ -97,6 +102,7 @@ struct TopBar: View {
         HStack(spacing: 24) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("LV \(s?.level ?? 1)").font(.system(size: 26, weight: .black, design: .monospaced))
+                    .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: s?.level)
                 VStack(alignment: .leading, spacing: 4) {
                     let barWidth = 180.0
                     Capsule().fill(.white.opacity(0.1))
@@ -120,6 +126,7 @@ struct TopBar: View {
 
     private func stat(_ icon: String, _ label: String) -> some View {
         Text("\(icon) \(label)").font(.system(size: 13, weight: .semibold, design: .monospaced))
+            .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: label)
     }
 }
 
@@ -130,6 +137,7 @@ struct LevelUpBanner: View {
     var body: some View {
         ZStack {
             if shown {
+                Color.black.opacity(0.6).ignoresSafeArea().transition(.opacity)
                 Text("LEVEL \(store.board?.stats.level ?? 1)").font(.system(size: 64, weight: .black, design: .monospaced))
                     .foregroundStyle(LinearGradient(colors: [.cyan, .purple, .pink], startPoint: .leading, endPoint: .trailing))
                     .shadow(color: .purple, radius: 30)

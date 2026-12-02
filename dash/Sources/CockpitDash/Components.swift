@@ -72,6 +72,7 @@ struct Tile: View {
                 Text(title).font(.system(size: 10, weight: .heavy, design: .monospaced)).opacity(0.6)
             }
             Text(value).font(.system(size: 22, weight: .black, design: .monospaced)).shadow(color: color.opacity(0.6), radius: 6)
+                .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: value)
             Text(sub).font(.system(size: 10, design: .monospaced)).opacity(0.5)
         }
         .padding(16)

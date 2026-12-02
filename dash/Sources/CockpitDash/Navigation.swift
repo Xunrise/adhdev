@@ -4,7 +4,9 @@ import Observation
 import SwiftUI
 
 enum Screen: Hashable {
-    case home, focus, now
+    case home, focus, now, history
+    /// One local day, `YYYY-MM-DD`.
+    case day(String)
     case client(String)
     /// The task view of a board ref (`cockpit:KEY` or `source:ext_id`).
     case task(String)

@@ -85,4 +85,14 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         d.set(4748, forKey: "port")
         #expect(API.port(defaults: d) == 4748)
     }
+
+    @Test func focusHistoryDecodesAndToleratesAnOlderDaemon() async throws {
+        let body = #"[{"id":3,"ref":null,"kind":"focus","planned_min":25,"started":"2026-12-02T09:00:00.000Z","ended":"2026-12-02T09:25:00.000Z","outcome":"completed","round":null,"xp":25}]"#
+        let ok = api { _ in (200, Data(body.utf8)) }
+        let blocks = try await ok.focusHistory(limit: 50)
+        #expect(blocks.first?.plannedMin == 25 && blocks.first?.ref == nil)
+        #expect(StubProtocol.requests.last?.url?.path == "/api/focus/history" && StubProtocol.requests.last?.url?.query == "limit=50")
+        let old = api { _ in (404, Data()) }
+        #expect(try await old.focusHistory().isEmpty)
+    }
 }

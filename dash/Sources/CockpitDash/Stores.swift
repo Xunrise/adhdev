@@ -18,6 +18,9 @@ final class BoardStore {
     private(set) var nowSections: [ListSection] = []
     private(set) var clientSections: [String: [ListSection]] = [:]
     private(set) var entries: [String: Entry] = [:]
+    /// Everything HOME, Day and History draw, computed once per board rev (and when the ended focus blocks change).
+    private(set) var charts: ChartAggregates?
+    private var blocks: [FocusBlock] = []
     private var accountColors: [String: Color] = [:]
     /// The latest completion, offered for undo for `Tuning.Feedback.undoToast` seconds.
     var undoOffer: UndoOffer?
@@ -40,7 +43,11 @@ final class BoardStore {
 
     func refresh() async {
         do {
-            if let b = try await api.board() { apply(b) }
+            if let b = try await api.board() {
+                apply(b)
+                // Focus minutes come from the block history; a missing route or a failure keeps the last blocks.
+                if let fresh = try? await api.focusHistory(), fresh != blocks { blocks = fresh; charts = ChartAggregates(board: b, blocks: fresh) }
+            }
             if errorIsPoll { error = nil; errorIsPoll = false }
         } catch { self.error = error.localizedDescription; errorIsPoll = true }
     }
@@ -54,6 +61,7 @@ final class BoardStore {
         clientSections = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, Lists.client($0)) })
         entries = Dictionary(Lists.entries(b).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         accountColors = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, Neon.color($0)) })
+        charts = ChartAggregates(board: b, blocks: blocks)
         board = b
     }
 

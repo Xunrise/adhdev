@@ -45,6 +45,13 @@ public actor API {
         return board
     }
 
+    /// Ended focus blocks, newest first. An older daemon without the route yields none.
+    public func focusHistory(limit: Int = 1000) async throws -> [FocusBlock] {
+        do {
+            return try decode([FocusBlock].self, from: try await send("GET", "api/focus/history?limit=\(limit)", body: nil), decoder: Board.decoder)
+        } catch APIError.server(404, _) { return [] }
+    }
+
     /// `POST /api/tools/<name>`. A tool may change the board, so the next `board()` call always decodes.
     public func tool<T: Decodable & Sendable>(_ name: String, _ args: some Encodable = [String: String](), as: T.Type = T.self) async throws -> T {
         lastRev = nil
