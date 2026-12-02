@@ -11,10 +11,21 @@ Design documents: `docs/REQUIREMENTS.md`, `docs/PLAN.md`.
 
 ## Install
 
+Needs macOS, git, tmux (`brew install tmux`), Rust (https://rustup.rs) and the `claude` CLI. Swift (Xcode command line tools) is optional and only used for Cockpit Dash.
+
 ```sh
-cargo install --path .     # puts `cockpit` in ~/.cargo/bin
-cockpit install            # tmux config, launchd agent, global Claude hooks
+curl -fsSL https://raw.githubusercontent.com/Xunrise/ticket-cockpit/main/install.sh | bash
 cockpit onboard            # seed projects from your recent Claude sessions
+```
+
+`install.sh` (also runnable from a checkout as `./install.sh`) builds the latest `main` into `~/.cargo/bin`, runs `cockpit install` and, when Swift is present, installs `Cockpit Dash.app` into `~/Applications` (`scripts/dash-app.sh`). Re-run it to update; `cockpit install` restarts the daemon when its build changed.
+
+Manual steps, same result:
+
+```sh
+cargo install --path . --locked   # puts `cockpit` in ~/.cargo/bin
+cockpit install                   # tmux config, launchd agent, global Claude hooks
+scripts/dash-app.sh               # optional: Cockpit Dash
 ```
 
 `cockpit install` is idempotent and prints what it changed. `--dry-run` prints the same report and writes nothing.
