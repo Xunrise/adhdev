@@ -810,3 +810,23 @@ async fn fight_tools_without_a_daemon_say_so() {
     tools::call(&ctx, "fight.join", json!({"key": k, "agent": false})).unwrap();
     tools::call(&ctx, "fight.flee", json!({"key": k, "status": "todo"})).unwrap();
 }
+
+#[tokio::test]
+async fn quest_start_runs_the_giver_in_the_project_repo_and_reuses_a_live_one() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let conn = s.ctx.db().unwrap();
+    tickets::remember_repo(&conn, "/tmp").unwrap();
+    conn.execute("INSERT INTO projects(name, repo) VALUES('PSA', 'tmp')", []).unwrap();
+    let go = |body: &'static str| send(&r, req("POST", "/api/tools/quest.start", H, true, body));
+    let (st, v) = go(r#"{"project":"PSA","minutes":40}"#).await;
+    assert_eq!((st, v["key"].as_str(), v["cwd"].as_str()), (StatusCode::OK, Some("quest:PSA"), Some("/tmp")), "{v}");
+    let text = fake.params("session/new")[0]["systemPrompt"]["content"][0]["text"].as_str().unwrap().to_string();
+    assert!(text.contains("40-minute") && text.contains("Do not change code"));
+    let (st, _) = go(r#"{"project":"PSA"}"#).await;
+    assert_eq!((st, fake.params("session/new").len()), (StatusCode::OK, 1), "reused");
+    let (_, v) = go("{}").await;
+    assert_eq!(v["key"], "quest:home");
+    let (st, _) = go(r#"{"minutes":0}"#).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+}
