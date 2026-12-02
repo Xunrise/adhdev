@@ -1,0 +1,231 @@
+{
+  "today": "2026-12-02",
+  "accounts": [
+    {
+      "name": "PSA",
+      "color": "#2f80ed",
+      "projects": [
+        {
+          "name": "Billing",
+          "items": [
+            {
+              "ref": "secretary:n4",
+              "source": "secretary",
+              "title": "Invoice",
+              "status": "done",
+              "due": null,
+              "url": "https://notion.so/n4",
+              "done_at": "2026-12-02T10:00:00.000Z",
+              "ticket": null,
+              "priority": null,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        },
+        {
+          "name": "Offer",
+          "items": [
+            {
+              "ref": "secretary:n1",
+              "source": "secretary",
+              "title": "Send offer",
+              "status": "todo",
+              "due": "2026-12-01",
+              "url": "https://notion.so/n1",
+              "done_at": null,
+              "ticket": null,
+              "priority": null,
+              "overdue": true,
+              "due_this_week": false
+            },
+            {
+              "ref": "secretary:n2",
+              "source": "secretary",
+              "title": "Prepare workshop",
+              "status": "doing",
+              "due": "2026-12-04",
+              "url": "https://notion.so/n2",
+              "done_at": null,
+              "ticket": "TIC-1",
+              "priority": null,
+              "overdue": false,
+              "due_this_week": true
+            },
+            {
+              "ref": "secretary:n3",
+              "source": "secretary",
+              "title": "Wait for contract",
+              "status": "waiting",
+              "due": null,
+              "url": "https://notion.so/n3",
+              "done_at": null,
+              "ticket": null,
+              "priority": null,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "open": 2,
+        "overdue": 1,
+        "waiting": 1,
+        "done": 1
+      }
+    },
+    {
+      "name": "SQUER",
+      "color": null,
+      "projects": [
+        {
+          "name": "Cockpit",
+          "items": [
+            {
+              "ref": "cockpit:R-2",
+              "source": "cockpit",
+              "title": "Write the app",
+              "status": "todo",
+              "due": null,
+              "url": null,
+              "done_at": null,
+              "ticket": "R-2",
+              "priority": 3,
+              "overdue": false,
+              "due_this_week": false
+            },
+            {
+              "ref": "cockpit:R-1",
+              "source": "cockpit",
+              "title": "Plan the dashboard",
+              "status": "done",
+              "due": null,
+              "url": null,
+              "done_at": "2026-12-02T13:19:31.066Z",
+              "ticket": "R-1",
+              "priority": 3,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "open": 1,
+        "overdue": 0,
+        "waiting": 0,
+        "done": 1
+      }
+    },
+    {
+      "name": "Internal",
+      "color": null,
+      "projects": [
+        {
+          "name": "r",
+          "items": [
+            {
+              "ref": "cockpit:R-3",
+              "source": "cockpit",
+              "title": "Loose end",
+              "status": "todo",
+              "due": null,
+              "url": null,
+              "done_at": null,
+              "ticket": "R-3",
+              "priority": 3,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "open": 1,
+        "overdue": 0,
+        "waiting": 0,
+        "done": 0
+      }
+    },
+    {
+      "name": "Unassigned",
+      "color": null,
+      "projects": [
+        {
+          "name": "Misc",
+          "items": [
+            {
+              "ref": "secretary:n5",
+              "source": "secretary",
+              "title": "No client yet",
+              "status": "todo",
+              "due": null,
+              "url": null,
+              "done_at": null,
+              "ticket": null,
+              "priority": null,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "open": 1,
+        "overdue": 0,
+        "waiting": 0,
+        "done": 0
+      }
+    }
+  ],
+  "stats": {
+    "xp": 30,
+    "level": 1,
+    "xp_into": 30,
+    "xp_next": 100,
+    "streak": 2,
+    "best_streak": 2,
+    "xp_today": 20,
+    "done_today": 2,
+    "focus_today": 0
+  },
+  "days": [
+    {
+      "day": "2026-12-01",
+      "xp": 10,
+      "done": 1,
+      "focus": 0
+    },
+    {
+      "day": "2026-12-02",
+      "xp": 20,
+      "done": 2,
+      "focus": 0
+    }
+  ],
+  "log": [
+    {
+      "at": "2026-12-01T11:00:00.000Z",
+      "kind": "item",
+      "ref": "cockpit:OLD-1",
+      "xp": 10,
+      "title": "Yesterday's task"
+    },
+    {
+      "at": "2026-12-02T10:00:00.000Z",
+      "kind": "item",
+      "ref": "secretary:n4",
+      "xp": 10,
+      "title": "Invoice"
+    },
+    {
+      "at": "2026-12-02T13:19:31.066Z",
+      "kind": "item",
+      "ref": "cockpit:R-1",
+      "xp": 10,
+      "title": "Plan the dashboard"
+    }
+  ],
+  "rev": "6537239aa542dcae"
+}

@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+@testable import DashCore
+
+/// Serves canned responses; one handler at a time, so the suite is serialized.
+final class StubProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, Data))?
+    nonisolated(unsafe) static var requests: [URLRequest] = []
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.requests.append(request)
+        let (status, body) = Self.handler!(request)
+        let r = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: r, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@Suite(.serialized) struct APITests {
+    func api(_ handler: @escaping (URLRequest) -> (Int, Data)) -> API {
+        StubProtocol.handler = handler
+        StubProtocol.requests = []
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [StubProtocol.self]
+        return API(port: 4748, session: URLSession(configuration: c))
+    }
+
+    @Test func unchangedRevIsNotDecodedAgain() async throws {
+        let sample = try fixture("board-sample")
+        var calls = 0
+        let api = api { _ in
+            calls += 1
+            // The second body shares the rev but would not decode as a board.
+            return (200, calls == 1 ? sample : Data(#"{"rev":"6537239aa542dcae"}"#.utf8))
+        }
+        let first = try await api.board()
+        #expect(first?.rev == "6537239aa542dcae")
+        #expect(try await api.board() == nil)
+    }
+
+    @Test func aToolCallForcesTheNextBoardThrough() async throws {
+        let sample = try fixture("board-sample")
+        let api = api { r in r.url!.path == "/api/board" ? (200, sample) : (200, Data(#"{"earned":10}"#.utf8)) }
+        _ = try await api.board()
+        struct R: Decodable, Sendable { let earned: Int }
+        let r: R = try await api.tool("item.done", ["ref": "cockpit:R-2"])
+        #expect(r.earned == 10)
+        #expect(try await api.board() != nil)
+    }
+
+    @Test func sendsGuardHeadersAndToolBody() async throws {
+        let api = api { _ in (200, Data("{}".utf8)) }
+        struct E: Decodable, Sendable {}
+        let _: E = try await api.tool("item.undo", ["ref": "secretary:n1"])
+        let r = try #require(StubProtocol.requests.first)
+        #expect(r.url?.absoluteString == "http://127.0.0.1:4748/api/tools/item.undo")
+        #expect(r.httpMethod == "POST")
+        #expect(r.value(forHTTPHeaderField: "x-tk") == "1")
+        #expect(r.value(forHTTPHeaderField: "Host") == "localhost:4748")
+    }
+
+    @Test func surfacesTheDaemonsErrorMessage() async {
+        let api = api { _ in (409, Data(#"{"error":"ticket R-1 has a live session"}"#.utf8)) }
+        await #expect(throws: APIError.server(status: 409, message: "ticket R-1 has a live session")) { try await api.board() }
+    }
+
+    @Test func fallsBackToTheStatusWhenThereIsNoErrorBody() async {
+        let api = api { _ in (502, Data("<html>".utf8)) }
+        await #expect(throws: APIError.server(status: 502, message: "HTTP 502")) { try await api.board() }
+    }
+
+    @Test func garbageIsADecodingError() async {
+        let api = api { _ in (200, Data("nope".utf8)) }
+        do { _ = try await api.board(); Issue.record("expected a throw") } catch let e as APIError {
+            if case .decoding = e {} else { Issue.record("wrong error \(e)") }
+        } catch { Issue.record("wrong error \(error)") }
+    }
+
+    @Test func portDefaultsAndOverrides() {
+        let d = UserDefaults(suiteName: "dash-test-\(UUID())")!
+        #expect(API.port(defaults: d) == 4747)
+        d.set(4748, forKey: "port")
+        #expect(API.port(defaults: d) == 4748)
+    }
+}

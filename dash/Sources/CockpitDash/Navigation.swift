@@ -1,0 +1,67 @@
+import AppKit
+import DashCore
+import Observation
+import SwiftUI
+
+enum Screen: Hashable {
+    case home, focus, now
+    case client(String)
+}
+
+/// Current screen plus back/forward history. Every screen change, from a click or a swipe, hands off with the
+/// same spring.
+@MainActor @Observable
+final class Navigator {
+    private(set) var screen: Screen = .home
+    private var back: [Screen] = []
+    private var forward: [Screen] = []
+
+    func go(_ s: Screen) {
+        guard s != screen else { return }
+        back.append(screen)
+        if back.count > Tuning.Feedback.historyLimit { back.removeFirst() }
+        forward.removeAll()
+        move(to: s)
+    }
+
+    /// Trackpad swipe: right goes back, left goes forward.
+    func swipe(_ direction: Int) {
+        if direction > 0, let s = back.popLast() {
+            forward.append(screen); Sound.release(0.4); move(to: s)
+        } else if direction < 0, let s = forward.popLast() {
+            back.append(screen); Sound.click(); move(to: s)
+        }
+    }
+
+    private func move(to s: Screen) {
+        withAnimation(.spring(response: Tuning.Juice.screenResponse, dampingFraction: Tuning.Juice.screenDamping)) { screen = s }
+    }
+}
+
+/// Two-finger horizontal swipes, read from scroll-wheel phases (works without the system swipe-between-pages
+/// setting). Calls back with -1 for a swipe left and +1 for a swipe right.
+@MainActor
+enum Swipe {
+    private static var monitor: Any?
+
+    static func install(_ handler: @escaping @MainActor (Int) -> Void) {
+        guard monitor == nil else { return }
+        var acc = 0.0
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+            guard e.hasPreciseScrollingDeltas else { return e }
+            switch e.phase {
+            case .began: acc = 0
+            case .changed:
+                if abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) * Tuning.Feedback.swipeDominance { acc += e.scrollingDeltaX }
+            case .ended:
+                if abs(acc) > Tuning.Feedback.swipeDistance {
+                    let dir = acc > 0 ? 1 : -1
+                    MainActor.assumeIsolated { handler(dir); Haptics.align() }
+                }
+                acc = 0
+            default: break
+            }
+            return e
+        }
+    }
+}
