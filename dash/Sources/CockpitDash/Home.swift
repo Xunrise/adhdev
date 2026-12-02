@@ -15,24 +15,24 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 14) {
                         LevelTile(stats: s) { nav.go(.history) }
-                        Tile(icon: "flame.fill", title: "STREAK", value: Formatting.days(s.streak), sub: "best \(Formatting.days(s.bestStreak))", color: skin.ink.heat) { nav.go(.history) }
-                        Tile(icon: "bolt.fill", title: "XP TODAY", value: "\(s.xpToday)", sub: "\(s.doneToday) done", color: skin.ink.primary) { nav.go(.day(today)) }
+                        Tile(icon: "flame.fill", title: "Streak", value: Formatting.days(s.streak), sub: "best \(Formatting.days(s.bestStreak))", color: skin.ink.heat) { nav.go(.history) }
+                        Tile(icon: "bolt.fill", title: skin.wording.xpToday, value: "\(s.xpToday)", sub: "\(s.doneToday) done", color: skin.ink.primary) { nav.go(.day(today)) }
                         TimelineView(.everyMinute) { ctx in
-                            Tile(icon: "gauge.with.dots.needle.67percent", title: "XP / HR", value: "\(c.xpPerHour(xpToday: s.xpToday, now: ctx.date))",
+                            Tile(icon: "gauge.with.dots.needle.67percent", title: skin.wording.xpPerHour, value: "\(c.xpPerHour(xpToday: s.xpToday, now: ctx.date))",
                                  sub: "since first win today", color: skin.ink.xp) { nav.go(.day(today)) }
                         }
-                        Tile(icon: "timer", title: "FOCUS", value: "\(c.focusMinutesToday)m", sub: "\(c.focusBlocksToday) blocks today", color: skin.ink.good) { nav.go(.day(today)) }
+                        Tile(icon: "timer", title: "Focus", value: "\(c.focusMinutesToday)m", sub: "\(c.focusBlocksToday) blocks today", color: skin.ink.good) { nav.go(.day(today)) }
                     }
-                    Panel("ACTIVITY") { ActivityGrid(aggregates: c) { nav.go(.day($0)) } }
+                    Panel("Activity") { ActivityGrid(aggregates: c) { nav.go(.day($0)) } }
                     HStack(alignment: .top, spacing: 14) {
-                        Panel("XP BY HOUR · TODAY VS 14-DAY AVG") { HourChart(series: c.hourSeries(today), nowHour: Calendar.current.component(.hour, from: Date())) }
-                        Panel("FOCUS MINUTES · 14 DAYS") { DayChart(series: c.focusSeries, color: skin.ink.good, unit: "min", area: false) }
+                        Panel(skin.wording.xpByHourToday) { HourChart(series: c.hourSeries(today), nowHour: Calendar.current.component(.hour, from: Date())) }
+                        Panel("Focus minutes · 14 days") { DayChart(series: c.focusSeries, color: skin.ink.good, unit: "min", area: false) }
                     }
                     HStack(alignment: .top, spacing: 14) {
-                        Panel("XP · 30 DAYS") { DayChart(series: c.xpSeries, color: skin.ink.xp, unit: "XP", area: true) }
-                        Panel("CLIENTS") { ClientChart(bars: c.clients) { nav.go(.client($0)) } }
+                        Panel(skin.wording.xp30Days) { DayChart(series: c.xpSeries, color: skin.ink.xp, unit: skin.wording.xp, area: true) }
+                        Panel("Clients") { ClientChart(bars: c.clients) { nav.go(.client($0)) } }
                     }
-                    Panel("OPEN PROJECTS") {
+                    Panel("Open projects") {
                         if c.projects.isEmpty { Text("Nothing open.").font(skin.font(.label, 12)).opacity(0.5) }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
                             ForEach(c.projects) { p in ProjectCardView(card: p, color: skin.account(store.hex(account: p.account))) { nav.go(.client(p.account)) } }
@@ -42,7 +42,7 @@ struct HomeView: View {
                 .padding(20)
             }
         } else {
-            Text("LOADING").font(skin.font(.label, 12, .heavy)).opacity(0.35).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("Loading").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(0.35).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -69,8 +69,8 @@ struct LevelTile: View {
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.level)
             }.frame(width: 72, height: 72)
             VStack(alignment: .leading, spacing: 4) {
-                Text("LEVEL").font(skin.font(.label, 10, .heavy)).opacity(0.6)
-                Text("\(stats.xp) XP").font(skin.font(.label, 16, .bold))
+                Text(skin.wording.level).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(0.6)
+                Text(skin.wording.xpAmount(stats.xp)).font(skin.font(.label, 16, .bold))
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.xp)
                 Text("\(max(0, stats.xpNext - stats.xpInto)) to next").font(skin.font(.label, 10)).opacity(0.5)
             }
@@ -135,7 +135,7 @@ private struct GridCell: View {
             .frame(width: 13, height: 13)
             .contentShape(Rectangle())
             .onHover { h in hover = h; if h, cell.xp == 0 { Sound.hover(0) } }
-            .help("\(cell.day) · \(cell.xp) XP")
+            .help("\(cell.day) · " + skin.wording.xpAmount(cell.xp))
     }
 }
 

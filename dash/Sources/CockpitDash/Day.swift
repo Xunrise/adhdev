@@ -2,7 +2,7 @@ import DashCore
 import SwiftUI
 
 private func title(_ day: String) -> String {
-    Formatting.day(day)?.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased() ?? day
+    Formatting.day(day)?.formatted(.dateTime.weekday(.wide).day().month(.wide)) ?? day
 }
 
 /// One day: totals, XP by hour against the 14 days before, and a timeline of what happened.
@@ -20,23 +20,23 @@ struct DayScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 12) {
-                        NavButton(label: "← HOME") { nav.go(.home) }
+                        NavButton(label: "← Home") { nav.go(.home) }
                         Spacer()
                         NavButton(label: "‹") { nav.go(.day(c.shift(day, by: -1))) }
-                        Text(isToday ? "TODAY" : title(day)).font(skin.font(.numeral, 22, .black)).frame(minWidth: 320)
+                        Text(isToday ? "Today" : title(day)).font(skin.font(.numeral, 22, .black)).textCase(skin.caps).frame(minWidth: 320)
                         NavButton(label: "›", enabled: !isToday) { nav.go(.day(c.shift(day, by: 1))) }
                         Spacer()
-                        NavButton(label: "HISTORY →") { nav.go(.history) }
+                        NavButton(label: "History →") { nav.go(.history) }
                     }
                     HStack(spacing: 14) {
-                        Tile(icon: "bolt.fill", title: "XP", value: "\(t.xp)", sub: "earned this day", color: skin.ink.primary)
-                        Tile(icon: "checkmark.circle.fill", title: "DONE", value: "\(t.done)", sub: "items closed", color: skin.ink.xp)
-                        Tile(icon: "timer", title: "FOCUS", value: "\(t.focusMinutes)m", sub: "\(t.blocks) blocks", color: skin.ink.good)
+                        Tile(icon: "bolt.fill", title: skin.wording.xp, value: "\(t.xp)", sub: "earned this day", color: skin.ink.primary)
+                        Tile(icon: "checkmark.circle.fill", title: "Done", value: "\(t.done)", sub: "items closed", color: skin.ink.xp)
+                        Tile(icon: "timer", title: "Focus", value: "\(t.focusMinutes)m", sub: "\(t.blocks) blocks", color: skin.ink.good)
                     }
-                    Panel("XP BY HOUR · VS 14 DAYS BEFORE") {
+                    Panel(skin.wording.xpByHourDay) {
                         HourChart(series: c.hourSeries(day), nowHour: isToday ? Calendar.current.component(.hour, from: Date()) : nil)
                     }
-                    Panel("TIMELINE") {
+                    Panel("Timeline") {
                         if entries.isEmpty {
                             Text(isToday ? "Nothing yet. Slide something to done." : "A quiet day.")
                                 .font(skin.font(.label, 12)).opacity(0.5).padding(.vertical, 20)
@@ -81,7 +81,7 @@ private struct TimelineRow: View {
                 if let m = entry.minutes { Text("\(m) min focus block").font(skin.font(.label, 10)).opacity(0.5) }
             }
             Spacer()
-            Text("+\(entry.xp) XP").font(skin.font(.label, 12, .heavy)).foregroundColor(color)
+            Text("+" + skin.wording.xpAmount(entry.xp)).font(skin.font(.label, 12, .heavy)).foregroundColor(color)
         }
         .padding(.vertical, 8).padding(.horizontal, 12)
         .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(color.opacity(0.06)))
@@ -106,18 +106,18 @@ struct HistoryScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        NavButton(label: "← HOME") { nav.go(.home) }
+                        NavButton(label: "← Home") { nav.go(.home) }
                         Spacer()
-                        Text("HISTORY").font(skin.font(.numeral, 22, .black))
+                        Text("History").font(skin.font(.numeral, 22, .black)).textCase(skin.caps)
                         Spacer()
-                        NavButton(label: "TODAY →") { nav.go(.day(c.today)) }
+                        NavButton(label: "Today →") { nav.go(.day(c.today)) }
                     }
                     HStack(spacing: 14) {
                         LevelTile(stats: s)
-                        Tile(icon: "bolt.fill", title: "TOTAL XP", value: "\(s.xp)", sub: "\(c.activeDays.count) active days", color: skin.ink.primary)
-                        Tile(icon: "flame.fill", title: "STREAK", value: Formatting.days(s.streak), sub: "best \(Formatting.days(s.bestStreak))", color: skin.ink.heat)
+                        Tile(icon: "bolt.fill", title: skin.wording.totalXp, value: "\(s.xp)", sub: "\(c.activeDays.count) active days", color: skin.ink.primary)
+                        Tile(icon: "flame.fill", title: "Streak", value: Formatting.days(s.streak), sub: "best \(Formatting.days(s.bestStreak))", color: skin.ink.heat)
                     }
-                    Panel("ACTIVE DAYS") {
+                    Panel("Active days") {
                         LazyVStack(spacing: 6) {
                             ForEach(c.activeDays, id: \.self) { d in
                                 let t = c.totals(d)
@@ -151,7 +151,7 @@ private struct HistoryRow: View {
                             .frame(width: max(6, g.size.width * fraction)).glow(skin.ink.primary, 5)
                     }
                 }.frame(height: 8)
-                Text("\(totals.xp) XP").font(skin.font(.label, 12, .heavy)).frame(width: 64, alignment: .trailing)
+                Text(skin.wording.xpAmount(totals.xp)).font(skin.font(.label, 12, .heavy)).frame(width: 64, alignment: .trailing)
                 Text("\(totals.done) done · \(totals.focusMinutes)m").font(skin.font(.label, 10)).opacity(0.5).frame(width: 110, alignment: .trailing)
             }
             .padding(.vertical, 10).padding(.horizontal, 12)

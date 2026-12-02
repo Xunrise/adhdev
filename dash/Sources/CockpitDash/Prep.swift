@@ -17,7 +17,7 @@ struct PrepScreen: View {
                     header
                     BreakBanner()
                     RoundPanel()
-                    Panel("PICK BOSSES") { BossPicker(project: project) }
+                    Panel(skin.wording.pickBosses) { BossPicker(project: project) }
                 }
                 .frame(width: 440)
                 VStack(alignment: .leading, spacing: 14) {
@@ -34,12 +34,12 @@ struct PrepScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("⚔ PREP THE ROUND").font(skin.font(.numeral, 20, .black))
+                Text(skin.wording.prepTheRound).font(skin.font(.numeral, 20, .black)).textCase(skin.caps)
                 Spacer()
-                Text("PREP XP +\(rounds.prepPending)").font(skin.font(.label, 12, .black)).foregroundColor(skin.ink.xp)
+                Text(skin.wording.prepXp(rounds.prepPending)).font(skin.font(.label, 12, .black)).textCase(skin.caps).foregroundColor(skin.ink.xp)
                     .contentTransition(.numericText()).animation(.spring, value: rounds.prepPending)
             }
-            Text("\(rounds.prepMinutes)m prepping · counts while you use this screen").font(skin.font(.label, 10)).opacity(0.6)
+            Text(skin.wording.prepNote(rounds.prepMinutes)).font(skin.font(.label, 10)).opacity(0.6)
         }
     }
 }
@@ -53,7 +53,7 @@ private struct BreakBanner: View {
         if let b = store.focus?.active, b.isBreak {
             HStack(spacing: 10) {
                 Image(systemName: "cup.and.saucer.fill").foregroundColor(skin.ink.rest)
-                Text("BREAK · prep the next round while you rest").font(skin.font(.label, 11, .heavy))
+                Text(skin.wording.breakPrep).font(skin.font(.label, 11, .heavy))
                 Spacer()
                 BreakCountdown(block: b)
             }
@@ -92,7 +92,7 @@ private struct BossPicker: View {
             if project.isEmpty {
                 Text("Pick a project (right) to pick external items: they are mirrored into it.").font(skin.font(.label, 10)).foregroundColor(skin.ink.warn)
             }
-            if groups.isEmpty { Text("NOTHING TO PICK").font(skin.font(.label, 11, .heavy)).opacity(0.35).padding(.vertical, 20) }
+            if groups.isEmpty { Text("Nothing to pick").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).opacity(0.35).padding(.vertical, 20) }
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(groups, id: \.title) { g in
                     Text(g.title).font(skin.font(.label, 10, .heavy)).foregroundColor(g.color).padding(.top, 8)
@@ -152,17 +152,17 @@ private struct LineupPanel: View {
 
     var body: some View {
         let n = rounds.lineup.count
-        Panel("LINEUP · \(n) BOSS\(n == 1 ? "" : "ES")") {
+        Panel(skin.wording.lineupTitle(n)) {
             if rounds.lineup.isEmpty {
-                Text("Pick bosses on the left, invent one below, or ask the quest giver.").font(skin.font(.body, 11)).opacity(0.5)
+                Text(skin.wording.pickBossesHint).font(skin.font(.body, 11)).opacity(0.5)
             }
             ForEach(rounds.lineup) { slot($0) }
             HStack(spacing: 6) {
                 TextField("Invent a goal on the spot…", text: $invent).textFieldStyle(.plain).onSubmit(add)
                     .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
-                NavButton(label: project.isEmpty ? "PROJECT…" : "◆ \(project)") { pickingProject = true }
+                NavButton(label: project.isEmpty ? skin.cased("Project…") : "◆ \(project)", cased: false) { pickingProject = true }
                     .popover(isPresented: $pickingProject) { ProjectPicker(project: $project).padding(12).frame(width: 320) }
-                NavButton(label: "+ ADD", enabled: !invent.isEmpty && !project.isEmpty, action: add)
+                NavButton(label: "+ Add", enabled: !invent.isEmpty && !project.isEmpty, action: add)
             }
         }
     }
@@ -180,12 +180,12 @@ private struct LineupPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(s.key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat)
-                    if s.objectives { Text("OBJECTIVES ×1.25").font(skin.font(.label, 8, .heavy)).foregroundColor(skin.ink.good) }
+                    if s.objectives { Text(skin.wording.objectivesBonus).font(skin.font(.label, 8, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.good) }
                 }
                 Text(s.title).font(skin.font(.body, 12, .semibold)).lineLimit(1)
             }
             Spacer()
-            Chip(label: s.agent ? "🤖 CLAUDE" : "✋ SOLO", on: s.agent, color: s.agent ? skin.ink.boss : skin.ink.primary) { rounds.toggleAgent(s.key) }
+            Chip(label: s.agent ? "🤖 Claude" : "✋ Solo", on: s.agent, color: s.agent ? skin.ink.boss : skin.ink.primary) { rounds.toggleAgent(s.key) }
             Chip(label: "✕", on: false, color: skin.ink.danger) { rounds.remove(s.key) }
         }
         .padding(8)
@@ -206,25 +206,25 @@ private struct RoundPanel: View {
         let minutes = store.focusLength
         let est = RewardPreview.estimate(rounds.lineup.map { .init(solo: !$0.agent, objectives: $0.objectives) }, minutes: minutes, prep: rounds.prepPending)
         let claude = rounds.lineup.filter(\.agent).count, solo = rounds.lineup.count - claude
-        Panel("ROUND") {
+        Panel(skin.wording.round) {
             HStack(spacing: 6) {
-                ForEach(Prefs.presets(presets), id: \.self) { m in Chip(label: "\(m) MIN", on: minutes == m, color: skin.ink.good) { store.focusLength = m } }
+                ForEach(Prefs.presets(presets), id: \.self) { m in Chip(label: "\(m) min", on: minutes == m, color: skin.ink.good) { store.focusLength = m } }
                 Chip(label: "−5", on: false, color: skin.ink.good) { store.focusLength = FocusTimer.clamp(minutes - Tuning.Focus.step) }
                 Chip(label: "+5", on: false, color: skin.ink.good) { store.focusLength = FocusTimer.clamp(minutes + Tuning.Focus.step) }
                 Text("\(minutes) min").font(skin.font(.label, 11, .heavy)).opacity(0.6).padding(.leading, 6)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("PREVIEW · an estimate, the daemon scores the round").font(skin.font(.label, 9, .heavy)).opacity(0.45)
-                Text("base \(Int(est.base)) + bounties \(Int(est.bounties)) (\(claude)×40 + \(solo)×25, ×1.25 with objectives)").font(skin.font(.label, 11))
-                Text("× combo ×1–×3 · × sweep ×\(String(format: "%.2f", est.sweep)) if every boss falls · + prep \(Int(est.prep))")
+                Text(skin.cased("Preview") + " · " + skin.wording.roundPreviewNote).font(skin.font(.label, 9, .heavy)).opacity(0.45)
+                Text(skin.wording.estimateBase(Int(est.base), Int(est.bounties), claude, solo)).font(skin.font(.label, 11))
+                Text(skin.wording.estimateMultipliers(String(format: "%.2f", est.sweep), Int(est.prep)))
                     .font(skin.font(.label, 11)).opacity(0.7)
-                Text("every boss falls: \(est.total(tier: 1)) XP at ×1 · \(est.total(tier: 3)) XP at ×3")
+                Text(skin.wording.estimateTotal(est.total(tier: 1), est.total(tier: 3)))
                     .font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.xp)
             }
             HStack {
-                if store.round != nil { Text("A round is running. Finish it first.").font(skin.font(.label, 10)).foregroundColor(skin.ink.warn) }
+                if store.round != nil { Text(skin.wording.roundRunning).font(skin.font(.label, 10)).foregroundColor(skin.ink.warn) }
                 Spacer()
-                NavButton(label: "⚔ START ROUND", enabled: !rounds.lineup.isEmpty && store.round == nil && !rounds.starting) {
+                NavButton(label: skin.wording.startRound, enabled: !rounds.lineup.isEmpty && store.round == nil && !rounds.starting) {
                     Task { await rounds.startRound(minutes: minutes) }
                 }
             }
@@ -237,6 +237,7 @@ private struct RoundPanel: View {
 /// The planning agent: talks through the next round and proposes quests and adventures to accept. Its
 /// conversation is the shared Claude panel on the `quest:<project>` session.
 private struct QuestGiverPanel: View {
+    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(BoardStore.self) private var store
     @Environment(RoundStore.self) private var rounds
@@ -245,7 +246,7 @@ private struct QuestGiverPanel: View {
     var body: some View {
         let key = QuestGiver.key(project: project)
         VStack(alignment: .leading, spacing: 10) {
-            ClaudePanel(key: key, title: "QUEST GIVER · \(project.isEmpty ? "home" : project)", fightButtons: false) { text in
+            ClaudePanel(key: key, title: skin.cased(skin.wording.questGiver) + " · \(project.isEmpty ? "home" : project)", fightButtons: false) { text in
                 await rounds.askQuestGiver(text, project: project, minutes: store.focusLength)
             }
             .id(key)
@@ -291,8 +292,8 @@ private struct QuestCard: View {
                 if let k = quest.key { Text(k).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat) }
                 Text(quest.title).font(skin.font(.body, 13, .heavy))
                 Spacer()
-                if done { Text("ACCEPTED").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.good) } else {
-                    NavButton(label: quest.key == nil ? "ACCEPT" : "GROOM \(quest.key!)", enabled: ready && !needsProject) {
+                if done { Text("Accepted").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.good) } else {
+                    NavButton(label: quest.key == nil ? "Accept" : "Groom \(quest.key!)", enabled: ready && !needsProject) {
                         Task { await rounds.accept(quest, id: id, project: project) }
                     }
                 }
@@ -301,7 +302,7 @@ private struct QuestCard: View {
             ForEach(quest.objectives, id: \.self) { o in
                 HStack(spacing: 6) { Image(systemName: "square").foregroundColor(skin.ink.boss); Text(o).font(skin.font(.body, 11)) }
             }
-            if needsProject { Text("Pick a project (lineup panel) to accept.").font(skin.font(.label, 9)).foregroundColor(skin.ink.warn) }
+            if needsProject { Text(skin.wording.pickProjectToAccept).font(skin.font(.label, 9)).foregroundColor(skin.ink.warn) }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.boss.opacity(done ? 0.03 : 0.08)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.boss.opacity(done ? 0.2 : 0.5))))
@@ -323,12 +324,12 @@ private struct AdventureCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("🗺").font(skin.font(.body, 15))
-                Text("ADVENTURE").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.xp)
+                Text(skin.wording.adventure).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.xp)
                 if let k = adventure.key { Text(k).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat) }
                 Text(adventure.title).font(skin.font(.body, 13, .heavy))
                 Spacer()
-                if done { Text("ACCEPTED").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.good) } else {
-                    NavButton(label: "ACCEPT · \(adventure.quests.count) QUESTS", enabled: ready && !needsProject && !adventure.quests.isEmpty) {
+                if done { Text("Accepted").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.good) } else {
+                    NavButton(label: skin.wording.acceptQuests(adventure.quests.count), enabled: ready && !needsProject && !adventure.quests.isEmpty) {
                         Task { await rounds.accept(adventure, id: id, project: project) }
                     }
                 }
@@ -339,12 +340,12 @@ private struct AdventureCard: View {
                     Text("\(i + 1)").font(skin.font(.label, 11, .black)).foregroundColor(skin.ink.xp).frame(width: 16)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(q.title).font(skin.font(.body, 12, .semibold))
-                        Text("\(q.objectives.count) subtasks · one round").font(skin.font(.label, 9)).opacity(0.5)
+                        Text(skin.wording.oneRound(q.objectives.count)).font(skin.font(.label, 9)).opacity(0.5)
                     }
                     if i < adventure.quests.count - 1 { Spacer(); Text("→").opacity(0.4) }
                 }
             }
-            if needsProject { Text("Pick a project (lineup panel) to accept.").font(skin.font(.label, 9)).foregroundColor(skin.ink.warn) }
+            if needsProject { Text(skin.wording.pickProjectToAccept).font(skin.font(.label, 9)).foregroundColor(skin.ink.warn) }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.xp.opacity(done ? 0.03 : 0.1)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.xp.opacity(done ? 0.2 : 0.6))))

@@ -8,7 +8,7 @@ struct SettingsScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("SETTINGS").font(skin.font(.numeral, 26, .black))
+                Text("Settings").font(skin.font(.numeral, 26, .black)).textCase(skin.caps)
                 SoundPanel()
                 MotionPanel()
                 FocusPanel()
@@ -34,7 +34,7 @@ private struct SettingsPanel<C: View>: View {
     var body: some View {
         Panel(title) { content }
             .overlay(alignment: .topTrailing) {
-                Chip(label: "RESET", on: false, color: skin.ink.muted) { Prefs.reset(section) }.padding(10)
+                Chip(label: "Reset", on: false, color: skin.ink.muted) { Prefs.reset(section) }.padding(10)
             }
     }
 }
@@ -42,8 +42,8 @@ private struct SettingsPanel<C: View>: View {
 private struct SoundPanel: View {
     @Environment(\.skin) private var skin
     var body: some View {
-        SettingsPanel(title: "SOUND", section: .sound) {
-            LevelRow(base: Prefs.masterKey, label: "MASTER", color: skin.ink.ink, big: true) { Sound.click() }
+        SettingsPanel(title: "Sound", section: .sound) {
+            LevelRow(base: Prefs.masterKey, label: skin.cased("Master"), color: skin.ink.ink, big: true) { Sound.click() }
             ForEach(SoundGroup.allCases, id: \.self) { GroupSection(group: $0) }
         }
     }
@@ -66,10 +66,10 @@ private struct GroupSection: View {
         let sounds = SoundID.allCases.filter { $0.group == group }
         VStack(spacing: 10) {
             Divider().overlay(skin.ink.ink.opacity(0.08))
-            LevelRow(base: group.key, label: group.label, color: group.color(skin), open: $open) { sounds.first.map(Sound.preview) }
+            LevelRow(base: group.key, label: skin.cased(skin.wording.soundGroup(group)), color: group.color(skin), open: $open) { sounds.first.map(Sound.preview) }
             if open {
                 ForEach(sounds, id: \.self) { s in
-                    LevelRow(base: s.key, label: s.label, color: group.color(skin), max: 1.5) { Sound.preview(s) }
+                    LevelRow(base: s.key, label: skin.wording.sound(s), color: group.color(skin), max: 1.5) { Sound.preview(s) }
                         .padding(.leading, 28)
                         .opacity(groupOn && master ? 1 : 0.4)
                 }
@@ -82,12 +82,12 @@ private struct GroupSection: View {
 private struct MotionPanel: View {
     @Environment(\.skin) private var skin
     var body: some View {
-        SettingsPanel(title: "HAPTICS & MOTION", section: .motion) {
+        SettingsPanel(title: "Haptics & motion", section: .motion) {
             ToggleRow(label: "Trackpad haptics", key: Prefs.Key.haptics, color: skin.ink.xp)
             ToggleRow(label: "Sparks & shockwaves", key: Prefs.Key.sparks, color: skin.ink.xp)
             ToggleRow(label: "Hover lift", key: Prefs.Key.hoverLift, color: skin.ink.xp)
-            SliderRow(label: "Battle shake strength", key: Prefs.Key.shake, range: 0...1.5, step: 0.1, color: skin.ink.xp) { "\(Int(($0 * 100).rounded()))%" }
-            ToggleRow(label: "Animated crabs", key: Prefs.Key.crabs, color: skin.ink.xp)
+            SliderRow(label: skin.wording.shakeSetting, key: Prefs.Key.shake, range: 0...1.5, step: 0.1, color: skin.ink.xp) { "\(Int(($0 * 100).rounded()))%" }
+            ToggleRow(label: skin.wording.crabsSetting, key: Prefs.Key.crabs, color: skin.ink.xp)
             ToggleRow(label: "Animated starfield", key: Prefs.Key.starfield, color: skin.ink.xp)
         }
     }
@@ -100,7 +100,7 @@ private struct FocusPanel: View {
     @AppStorage(Prefs.Key.presets) private var presets = Prefs.defaultPresets
 
     var body: some View {
-        SettingsPanel(title: "FOCUS TIMER", section: .focus) {
+        SettingsPanel(title: "Focus timer", section: .focus) {
             row("Default length") {
                 Chip(label: "−5", on: false, color: skin.ink.good) { set(length - Tuning.Focus.step) }
                 Text("\(length) min").font(skin.font(.label, 11, .heavy)).frame(width: 64)
@@ -139,10 +139,10 @@ private struct FocusPanel: View {
 private struct BattlePanel: View {
     @Environment(\.skin) private var skin
     var body: some View {
-        SettingsPanel(title: "BATTLE", section: .battle) {
+        SettingsPanel(title: skin.wording.battleSection, section: .battle) {
             SliderRow(label: "Typewriter speed", key: Prefs.Key.typeRate, range: 20...150, step: 5, color: skin.ink.hp) { "\(Int($0)) c/s" }
-            SliderRow(label: "Combat log text size", key: Prefs.Key.logSize, range: Tuning.Battle.logSizeMin...Tuning.Battle.logSizeMax, step: 1, color: skin.ink.hp) { "\(Int($0))" }
-            ToggleRow(label: "Combat log shows the target only", key: Prefs.Key.logTargetOnly, color: skin.ink.hp)
+            SliderRow(label: skin.wording.logSizeSetting, key: Prefs.Key.logSize, range: Tuning.Battle.logSizeMin...Tuning.Battle.logSizeMax, step: 1, color: skin.ink.hp) { "\(Int($0))" }
+            ToggleRow(label: skin.wording.logTargetSetting, key: Prefs.Key.logTargetOnly, color: skin.ink.hp)
         }
     }
 }
@@ -150,10 +150,10 @@ private struct BattlePanel: View {
 private struct NavigationPanel: View {
     @Environment(\.skin) private var skin
     var body: some View {
-        SettingsPanel(title: "NAVIGATION & TOASTS", section: .navigation) {
+        SettingsPanel(title: "Navigation & toasts", section: .navigation) {
             ToggleRow(label: "Trackpad swipe back / forward", key: Prefs.Key.swipe, color: skin.ink.primary)
             SliderRow(label: "Undo toast duration", key: Prefs.Key.undoSeconds, range: 4...20, step: 1, color: skin.ink.primary) { "\(Int($0)) s" }
-            ToggleRow(label: "Level-up banner", key: Prefs.Key.levelBanner, color: skin.ink.primary)
+            ToggleRow(label: skin.wording.levelBanner, key: Prefs.Key.levelBanner, color: skin.ink.primary)
         }
     }
 }
@@ -192,7 +192,7 @@ private struct ToggleRow: View {
         HStack {
             RowLabel(label)
             Spacer()
-            Chip(label: on ? "ON" : "OFF", on: on, color: color) { on.toggle() }
+            Chip(label: on ? "On" : "Off", on: on, color: color) { on.toggle() }
         }
     }
 }
@@ -246,7 +246,7 @@ private struct LevelRow: View {
             Text(label).font(skin.font(.label, big ? 14 : 12, big ? .black : open != nil ? .heavy : .regular))
                 .foregroundColor(on ? skin.ink.ink : skin.ink.ink.opacity(0.35))
             Spacer()
-            Chip(label: on ? "ON" : "OFF", on: on, color: color) { on.toggle() }
+            Chip(label: on ? "On" : "Off", on: on, color: color) { on.toggle() }
             Slider(value: $vol, in: 0...max) { editing in if !editing { preview() } }
                 .tint(color).frame(width: big ? 240 : 180).disabled(!on).opacity(on ? 1 : 0.35)
             Text("\(Int((vol * 100).rounded()))%").font(skin.font(.label, 11)).frame(width: 42, alignment: .trailing).opacity(0.7)

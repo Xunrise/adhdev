@@ -12,7 +12,7 @@ struct ClaudePanel: View {
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
     let key: String
-    var title = "CLAUDE"
+    var title: String?
     var fightButtons = true
     var begin: ((String) async -> Void)?
     @State private var reply = ""
@@ -20,7 +20,7 @@ struct ClaudePanel: View {
     var body: some View {
         // Read first so the panel redraws when the ticket enters or leaves a fight.
         let fight = fights.fight(of: key)
-        Panel(title) {
+        Panel(verbatim: title ?? skin.cased("Claude")) {
             if let view = fights.session(key)?.view {
                 session(view, inFight: fight != nil)
             } else {
@@ -36,12 +36,12 @@ struct ClaudePanel: View {
         let look = BossLook.of(state)
         HStack(spacing: 10) {
             MiniCrab(state: state).frame(width: 34, height: 24)
-            Text(look.label).font(skin.font(.label, 12, .heavy)).foregroundColor(skin.tone(look.pill).text)
+            Text(skin.wording.state(state)).font(skin.font(.label, 12, .heavy)).textCase(skin.caps).foregroundColor(skin.tone(look.pill).text)
                 .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(skin.tone(look.pill).fill))
             if let s = v.status, state == .working { Text("⟳ " + s).font(skin.font(.label, 11)).foregroundColor(skin.ink.primary).lineLimit(1) }
             Spacer()
             if v.context != nil {
-                Text("mana \(BossBars.manaLabel(v.context))").font(skin.font(.label, 10)).opacity(0.5)
+                Text("\(skin.wording.manaWord) \(BossBars.manaLabel(v.context))").font(skin.font(.label, 10)).opacity(0.5)
             }
         }
         if let e = v.error, !e.isEmpty { Text(e).font(skin.font(.body, 11)).foregroundColor(skin.ink.danger) }
@@ -50,7 +50,7 @@ struct ClaudePanel: View {
                 Text("⚠ " + (p.title ?? "Permission needed")).font(skin.font(.body, 12, .semibold)).foregroundColor(skin.ink.danger)
                 HStack(spacing: 6) {
                     ForEach(p.options, id: \.optionId) { o in
-                        Chip(label: o.name.uppercased(), on: false, color: o.isAllow ? skin.ink.good : skin.ink.danger) {
+                        Chip(label: o.name, on: false, color: o.isAllow ? skin.ink.good : skin.ink.danger) {
                             if o.isAllow { Sound.relief() } else { Sound.release(0.5) }
                             Task { await fights.answer(key, o.optionId) }
                         }
@@ -82,12 +82,12 @@ struct ClaudePanel: View {
         if state == .none, begin != nil {
             replyRow("What do you want to get done? (e.g. break down WIS-1)")
         } else if state == .none && !inFight {
-            Text("No session yet. A fight starts Claude on this ticket.").font(skin.font(.label, 11)).opacity(0.5)
+            Text(skin.wording.noSessionHint).font(skin.font(.label, 11)).opacity(0.5)
         } else if state == .none || state == .solo {
             HStack {
-                Text("Solo boss: no Claude on it.").font(skin.font(.label, 11)).opacity(0.5)
+                Text(skin.wording.soloBossHint).font(skin.font(.label, 11)).opacity(0.5)
                 Spacer()
-                NavButton(label: "START CLAUDE") { Task { await fights.start(key) } }
+                NavButton(label: "Start Claude") { Task { await fights.start(key) } }
             }
         } else {
             replyRow(state == .ended ? "Reply to resume Claude…" : "Reply to Claude…", interruptible: state == .working)
@@ -98,8 +98,8 @@ struct ClaudePanel: View {
         HStack {
             TextField(placeholder, text: $reply).textFieldStyle(.plain).onSubmit(send)
                 .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05)))
-            NavButton(label: "SEND", enabled: !reply.isEmpty, action: send)
-            if interruptible { Chip(label: "⛔ INTERRUPT", on: false, color: skin.ink.danger) { Task { await fights.cancel(key) } } }
+            NavButton(label: "Send", enabled: !reply.isEmpty, action: send)
+            if interruptible { Chip(label: skin.wording.interrupt, on: false, color: skin.ink.danger) { Task { await fights.cancel(key) } } }
         }
     }
 
@@ -107,11 +107,11 @@ struct ClaudePanel: View {
     @ViewBuilder private func fightRow(_ fight: FightInfo?) -> some View {
         HStack(spacing: 6) {
             if let f = fight {
-                NavButton(label: "⚔ ENTER FIGHT") { nav.go(.battle(f.id)) }
+                NavButton(label: skin.wording.enterFight) { nav.go(.battle(f.id)) }
             } else {
-                NavButton(label: "⚔ NEW FIGHT") { Task { if let id = await fights.join(key) { nav.go(.battle(id)) } } }
+                NavButton(label: skin.wording.newFight) { Task { if let id = await fights.join(key) { nav.go(.battle(id)) } } }
                 ForEach(fights.fights) { f in
-                    NavButton(label: "+ JOIN \(f.keys.joined(separator: "·"))") { Task { if await fights.join(key, fight: f.id) != nil { nav.go(.battle(f.id)) } } }
+                    NavButton(label: "+ Join \(f.keys.joined(separator: "·"))") { Task { if await fights.join(key, fight: f.id) != nil { nav.go(.battle(f.id)) } } }
                 }
             }
         }

@@ -55,7 +55,7 @@ private struct RunningRing: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || phase != .active)) { tl in
             RingArt(frac: frac, color: color, size: size, t: tl.date.timeIntervalSinceReferenceDate, beat: FocusTimer.tickSecond(rem) != nil) {
                 VStack(spacing: 2) {
-                    Text(block.isBreak ? "BREAK" : "FOCUS").font(skin.font(.label, size * 0.06, .heavy)).foregroundColor(color)
+                    Text(block.isBreak ? skin.wording.breakWord : "Focus").font(skin.font(.label, size * 0.06, .heavy)).textCase(skin.caps).foregroundColor(color)
                     Text(Formatting.mmss(rem)).font(skin.font(.numeral, size * 0.2, .black))
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: Int(rem))
@@ -82,7 +82,7 @@ private struct IdleRing: View {
         let color: Color = offer != nil ? skin.ink.rest : skin.ink.good
         RingArt(frac: 1, color: color.opacity(0.5), size: size, t: 0, spark: false) {
             VStack(spacing: 2) {
-                Text(offer != nil ? "WELL DONE" : "READY").font(skin.font(.label, size * 0.06, .heavy)).foregroundColor(color)
+                Text(offer != nil ? "Well done" : "Ready").font(skin.font(.label, size * 0.06, .heavy)).textCase(skin.caps).foregroundColor(color)
                 Text(Formatting.mmss(Double((offer ?? minutes) * 60))).font(skin.font(.numeral, size * 0.2, .black))
             }
         }
@@ -116,13 +116,13 @@ struct FocusWidget: View {
             HStack(spacing: 6) {
                 Chip(label: "−5", on: false, color: skin.ink.good) { Task { await store.adjustFocus(by: -Tuning.Focus.step) } }
                 Chip(label: "+5", on: false, color: skin.ink.good) { Task { await store.adjustFocus(by: Tuning.Focus.step) } }
-                Chip(label: "✓ DONE", on: false, color: skin.ink.primary) { Task { await store.stopFocus(completed: true) } }
-                Chip(label: "ABANDON", on: false, color: skin.ink.danger) { Task { await store.stopFocus(completed: false) } }
+                Chip(label: "✓ Done", on: false, color: skin.ink.primary) { Task { await store.stopFocus(completed: true) } }
+                Chip(label: "Abandon", on: false, color: skin.ink.danger) { Task { await store.stopFocus(completed: false) } }
             }
         } else if let b = store.breakOffer {
             HStack(spacing: 8) {
-                NavButton(label: "☕ \(b)-MIN BREAK") { Task { await store.startBreak(b) } }
-                NavButton(label: "SKIP") { store.skipBreak(); Sound.click() }
+                NavButton(label: skin.wording.breakMinutes(b)) { Task { await store.startBreak(b) } }
+                NavButton(label: "Skip") { store.skipBreak(); Sound.click() }
             }
         } else {
             HStack(spacing: 6) {
@@ -132,7 +132,7 @@ struct FocusWidget: View {
                 Chip(label: "−", on: false, color: skin.ink.good) { store.focusLength = FocusTimer.clamp(store.focusLength - Tuning.Focus.step) }
                 Chip(label: "+", on: false, color: skin.ink.good) { store.focusLength = FocusTimer.clamp(store.focusLength + Tuning.Focus.step) }
             }
-            NavButton(label: "▶ START FOCUS") { Task { await store.startFocus() } }
+            NavButton(label: "▶ Start focus") { Task { await store.startFocus() } }
         }
     }
 }
@@ -146,10 +146,10 @@ struct StartFocusButton: View {
     var body: some View {
         let active = store.focus?.active
         if let a = active, !a.isBreak {
-            Text(a.ref == ref ? "◉ FOCUSING" : "◉ FOCUS RUNNING").font(skin.font(.label, 11, .heavy))
+            Text(a.ref == ref ? "◉ Focusing" : "◉ Focus running").font(skin.font(.label, 11, .heavy)).textCase(skin.caps)
                 .foregroundColor(skin.ink.good).opacity(a.ref == ref ? 1 : 0.4)
         } else {
-            NavButton(label: "▶ START FOCUS · \(store.focusLength)M") { Task { await store.startFocus(ref: ref) } }
+            NavButton(label: "▶ Start focus · \(store.focusLength)m") { Task { await store.startFocus(ref: ref) } }
         }
     }
 }
@@ -168,7 +168,7 @@ struct FocusDock: View {
             if let a = active, let r = a.ref, let it = store.entries[r]?.item {
                 Text(it.title).font(skin.font(.body, 12, .semibold)).lineLimit(1).frame(maxWidth: 220, alignment: .trailing)
             } else if active == nil, store.breakOffer != nil {
-                Text("☕ break time").font(skin.font(.label, 12, .semibold)).foregroundColor(skin.ink.rest)
+                Text(skin.wording.breakTime).font(skin.font(.label, 12, .semibold)).foregroundColor(skin.ink.rest)
             }
             JuicyButton(color: skin.ink.good, lift: 1.08, radius: 26, action: { open = true }) {
                 Group {
@@ -220,30 +220,30 @@ struct FocusPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 16) {
-                    Panel("POMODORO") { FocusWidget(size: 240).frame(maxWidth: .infinity) }.frame(width: 340)
+                    Panel("Pomodoro") { FocusWidget(size: 240).frame(maxWidth: .infinity) }.frame(width: 340)
                     VStack(spacing: 14) {
                         HStack(spacing: 14) {
-                            Tile(icon: "timer", title: "TODAY", value: "\(s?.minutesToday ?? 0)m", sub: "\(s?.finishedToday ?? 0) blocks done", color: skin.ink.good)
-                            Tile(icon: "calendar", title: "7 DAYS", value: "\(s?.minutes7 ?? 0)m",
+                            Tile(icon: "timer", title: "Today", value: "\(s?.minutesToday ?? 0)m", sub: "\(s?.finishedToday ?? 0) blocks done", color: skin.ink.good)
+                            Tile(icon: "calendar", title: "7 days", value: "\(s?.minutes7 ?? 0)m",
                                  sub: s?.vsPrevWeek.map { String(format: "%+d%% vs week before", $0) } ?? "no week before", color: skin.ink.primary)
-                            Tile(icon: "flame.fill", title: "FOCUS STREAK", value: Formatting.days(s?.streak ?? 0), sub: "days with a finished block", color: skin.ink.heat)
+                            Tile(icon: "flame.fill", title: "Focus streak", value: Formatting.days(s?.streak ?? 0), sub: "days with a finished block", color: skin.ink.heat)
                         }
                         HStack(spacing: 14) {
-                            Tile(icon: "checkmark.seal.fill", title: "COMPLETION", value: s?.completionRate.map { "\($0)%" } ?? "-",
+                            Tile(icon: "checkmark.seal.fill", title: "Completion", value: s?.completionRate.map { "\($0)%" } ?? "-",
                                  sub: "\(s?.finished ?? 0) of \(s?.rated ?? 0) blocks finished", color: skin.ink.xp)
-                            Tile(icon: "ruler", title: "AVG BLOCK", value: "\(s?.avgFinished ?? 0)m", sub: "of finished blocks", color: skin.ink.hp)
-                            Tile(icon: "cup.and.saucer.fill", title: "BREAKS", value: "\(s?.breaks ?? 0)", sub: "taken", color: skin.ink.rest)
+                            Tile(icon: "ruler", title: "Avg block", value: "\(s?.avgFinished ?? 0)m", sub: "of finished blocks", color: skin.ink.hp)
+                            Tile(icon: "cup.and.saucer.fill", title: skin.wording.breaks, value: "\(s?.breaks ?? 0)", sub: "taken", color: skin.ink.rest)
                         }
                     }
                 }
                 if let s {
                     HStack(alignment: .top, spacing: 14) {
-                        Panel("FOCUS MINUTES · 30 DAYS") { DayMinutesChart(days: s.dayMinutes) }
-                        Panel("WHEN YOU FOCUS · WEEKDAY × HOUR") { Heatmap(grid: s.heatmap) }
+                        Panel("Focus minutes · 30 days") { DayMinutesChart(days: s.dayMinutes) }
+                        Panel("When you focus · weekday × hour") { Heatmap(grid: s.heatmap) }
                     }
                     HStack(alignment: .top, spacing: 14) {
-                        Panel("BY CLIENT · 30 DAYS") { ClientMinutesChart(clients: s.clients) }
-                        Panel("SESSIONS") { SessionList(sessions: s.sessions) }
+                        Panel("By client · 30 days") { ClientMinutesChart(clients: s.clients) }
+                        Panel("Sessions") { SessionList(sessions: s.sessions) }
                     }
                 } else {
                     Text("No blocks yet.").font(skin.font(.label, 12)).opacity(0.5)
@@ -346,6 +346,6 @@ private struct SessionList: View {
     }
 
     private func title(_ s: FocusStats.Session) -> String {
-        s.isBreak ? "Break" : s.ref.map { store.entries[$0]?.item.title ?? $0 } ?? FocusStats.freeFocus
+        s.isBreak ? skin.wording.breakWord : s.ref.map { store.entries[$0]?.item.title ?? $0 } ?? FocusStats.freeFocus
     }
 }

@@ -66,16 +66,16 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            entry(.home, "HOME", skin.ink.primary, symbol: "square.grid.2x2.fill")
-            entry(.focus, "FOCUS", skin.ink.good, symbol: "timer")
-            entry(.now, "NOW", skin.ink.ink, open: store.nowOpen, late: store.nowOverdue)
+            entry(.home, skin.cased("Home"), skin.ink.primary, symbol: "square.grid.2x2.fill")
+            entry(.focus, skin.cased("Focus"), skin.ink.good, symbol: "timer")
+            entry(.now, skin.cased("Now"), skin.ink.ink, open: store.nowOpen, late: store.nowOverdue)
             Divider().overlay(skin.ink.ink.opacity(0.1)).padding(.vertical, 6)
             ForEach(store.board?.accounts ?? []) { a in
                 entry(.client(a.name), a.name, skin.account(a.color), open: a.counts.open, late: a.counts.overdue)
             }
             Spacer()
-            entry(.settings, "SETTINGS", skin.ink.ink, symbol: "gearshape.fill")
-            NavButton(label: "+ NEW TASK") { nav.composing = true }.frame(maxWidth: .infinity)
+            entry(.settings, skin.cased("Settings"), skin.ink.ink, symbol: "gearshape.fill")
+            NavButton(label: "+ New task") { nav.composing = true }.frame(maxWidth: .infinity)
         }
         .padding(10)
         .background(skin.ink.shade.opacity(0.3))
@@ -121,7 +121,7 @@ struct TopBar: View {
         let s = store.board?.stats
         return HStack(spacing: 24) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("LV \(s?.level ?? 1)").font(skin.font(.numeral, 26, .black)).fixedSize()
+                Text(skin.cased(skin.wording.levelShort) + " \(s?.level ?? 1)").font(skin.font(.numeral, 26, .black)).fixedSize()
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: s?.level)
                 VStack(alignment: .leading, spacing: 4) {
                     let barWidth = 180.0
@@ -133,7 +133,7 @@ struct TopBar: View {
                                 .glow(skin.ink.primary, 6)
                         }
                         .animation(.spring(response: 0.6, dampingFraction: 0.6), value: s?.xpInto)
-                    Text("\(s?.xpInto ?? 0) / \(s?.xpNext ?? 100) XP").font(skin.font(.label, 10)).opacity(0.6)
+                    Text(skin.wording.xpOf(s?.xpInto ?? 0, s?.xpNext ?? 100)).font(skin.font(.label, 10)).opacity(0.6)
                 }
             }
             if stats {
@@ -164,7 +164,7 @@ struct LevelUpBanner: View {
         ZStack {
             if shown {
                 skin.ink.shade.opacity(0.6).ignoresSafeArea().transition(.opacity)
-                Text("LEVEL \(store.board?.stats.level ?? 1)").font(skin.font(.numeral, 64, .black))
+                Text(skin.cased(skin.wording.level) + " \(store.board?.stats.level ?? 1)").font(skin.font(.numeral, 64, .black))
                     .foregroundStyle(LinearGradient(colors: [skin.ink.primary, skin.ink.xp, skin.ink.hp], startPoint: .leading, endPoint: .trailing))
                     .glow(skin.ink.xp, 30)
                     .transition(.scale(scale: 1.4).combined(with: .opacity))

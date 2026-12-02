@@ -62,10 +62,10 @@ struct BattleScreen: View {
             HStack(alignment: .top, spacing: 10) {
                 FocusDock()
                 ComboMeterView()
-                NavButton(label: showQuest ? "📜 HIDE QUEST" : "📜 QUEST") { withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { showQuest.toggle() } }
+                NavButton(label: showQuest ? skin.wording.hideQuest : skin.wording.quest) { withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { showQuest.toggle() } }
                 Spacer()
-                NavButton(label: showLog ? "⚔ HIDE LOG" : "⚔ COMBAT LOG") { withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { showLog.toggle() } }
-                NavButton(label: "⟵ LEAVE · FIGHT GOES ON  ESC", action: leave)
+                NavButton(label: showLog ? skin.wording.hideLog : skin.wording.combatLog) { withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { showLog.toggle() } }
+                NavButton(label: skin.wording.leaveFight, action: leave)
                     // keyboardShortcut only fires on a real Button, so a hidden one carries Esc
                     .background(Button("", action: leave).keyboardShortcut(.cancelAction).opacity(0))
             }
@@ -193,7 +193,7 @@ private struct BattleDialogue: View {
         let needs = f.state == .needs
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("\(key) · CLAUDE").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.crab(BossLook.of(f.state)))
+                Text("\(key) · " + skin.cased("Claude")).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.crab(BossLook.of(f.state)))
                 if streaming { Text("streaming…").font(skin.font(.label, 9)).opacity(0.5) }
             }
             Text(full).font(skin.font(.label, 14, .medium)).lineLimit(10)

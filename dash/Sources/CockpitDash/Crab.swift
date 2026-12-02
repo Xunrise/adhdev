@@ -77,7 +77,7 @@ struct HPBar: View {
             }
             .frame(width: width, height: 7)
             if width > 60 {
-                Text(objectives.total == 0 ? "♥ HP · no objectives yet" : "♥ HP · \(objectives.done)/\(objectives.total) objectives done")
+                Text(objectives.total == 0 ? skin.wording.hpNone : skin.wording.hpProgress(objectives.done, objectives.total))
                     .font(skin.font(.label, 8, .bold)).foregroundColor(skin.ink.hp.opacity(0.9))
             }
         }
@@ -102,7 +102,7 @@ struct ManaBar: View {
             }
             .frame(width: width, height: 5)
             if width > 60 {
-                Text("🧠 MANA · \(BossBars.manaLabel(context))").font(skin.font(.label, 8, .bold)).foregroundColor(col.opacity(0.9))
+                Text(skin.wording.manaBar(BossBars.manaLabel(context))).font(skin.font(.label, 8, .bold)).foregroundColor(col.opacity(0.9))
             }
         }
     }

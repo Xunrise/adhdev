@@ -37,7 +37,7 @@ struct CompleteSlider: View {
                 }
                 Spacer()
             }.padding(.horizontal, T.knob / 2 + 2)
-            Text(locked ? "DONE" : "SLIDE  ›››").font(skin.font(.label, 9, .heavy))
+            Text(locked ? "Done" : "Slide  ›››").font(skin.font(.label, 9, .heavy)).textCase(skin.caps)
                 .opacity(locked ? 1 : max(0, 0.45 - p)).frame(maxWidth: .infinity)
             ZStack {
                 ForEach(0..<10, id: \.self) { i in

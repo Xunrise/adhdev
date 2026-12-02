@@ -87,7 +87,7 @@ extension Battle {
         let x = c.x, y = c.y - 122, bw = 160.0
         let pill = skin.tone(boss.look.pill)
         let name = ctx.resolve(text(boss.key, 11, .black, skin.ink.ink, role: .code))
-        let label = ctx.resolve(text(boss.look.label, 9, .heavy, pill.text))
+        let label = ctx.resolve(text(skin.cased(skin.wording.state(boss.face.state)), 9, .heavy, pill.text))
         let (ns, ls) = (name.measure(in: CGSize(width: 300, height: 30)), label.measure(in: CGSize(width: 300, height: 30)))
         let total = ns.width + 6 + ls.width + 10
         ctx.draw(name, at: CGPoint(x: x - total / 2, y: y + 8), anchor: .leading)
@@ -97,10 +97,10 @@ extension Battle {
 
         bar(&ctx, CGRect(x: x - bw / 2, y: y + 20, width: bw, height: 7), fraction: a.hp, colors: [skin.ink.danger, skin.ink.hp], glow: skin.ink.danger)
         let o = boss.objectives
-        ctx.draw(text(o.total == 0 ? "♥ HP · no objectives yet" : "♥ HP · \(o.done)/\(o.total) objectives done", 8, .bold, skin.ink.hp.opacity(0.9)), at: CGPoint(x: x, y: y + 33))
+        ctx.draw(text(o.total == 0 ? skin.wording.hpNone : skin.wording.hpProgress(o.done, o.total), 8, .bold, skin.ink.hp.opacity(0.9)), at: CGPoint(x: x, y: y + 33))
         let mc = skin.mana(boss.manaLevel)
         bar(&ctx, CGRect(x: x - bw / 2, y: y + 42, width: bw, height: 5), fraction: a.mana, colors: [mc.opacity(0.7), mc], glow: mc)
-        ctx.draw(text("🧠 MANA · " + BossBars.manaLabel(boss.face.context), 8, .bold, mc.opacity(0.9)), at: CGPoint(x: x, y: y + 55))
+        ctx.draw(text(skin.wording.manaBar(BossBars.manaLabel(boss.face.context)), 8, .bold, mc.opacity(0.9)), at: CGPoint(x: x, y: y + 55))
         if boss.face.state == .working, let s = boss.face.status {
             ctx.draw(text("⟳ " + String(s.prefix(40)), 10, .semibold, skin.ink.primary), at: CGPoint(x: x, y: y + 69))
         } else {
@@ -144,7 +144,7 @@ extension Battle {
             let r = kk * 600
             ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(col.opacity(max(0, 1 - kk / 1.2))), lineWidth: 6)
         }
-        ctx.draw(Text("DEFEATED").font(skin.font(.numeral, 40, .black)).foregroundColor(skin.ink.ink.opacity(min(1, dead * 2) * max(0, 2.2 - dead))), at: CGPoint(x: c.x, y: c.y + 20))
+        ctx.draw(Text(skin.cased(skin.wording.defeated)).font(skin.font(.numeral, 40, .black)).foregroundColor(skin.ink.ink.opacity(min(1, dead * 2) * max(0, 2.2 - dead))), at: CGPoint(x: c.x, y: c.y + 20))
     }
 
     /// Homing letters: each flies from its place in the input to the target on an arc, with a short trail.

@@ -124,7 +124,7 @@ final class Battle {
         let total = Double(laid.count) * skin.motion.letterGap + skin.motion.flight
         Task {
             try? await Task.sleep(for: .seconds(total))
-            pops.append(Pop(text: "SENT", born: Date(), target: target, color: skin.ink.primary))
+            pops.append(Pop(text: skin.cased(skin.wording.sent), born: Date(), target: target, color: skin.ink.primary))
             landed()
         }
     }
