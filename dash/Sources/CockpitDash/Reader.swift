@@ -72,7 +72,7 @@ struct Reader: View {
             tabButton(.all, skin.wording.readerAll)
             if ui.reading { Text("reading mode · ⎵ or esc to return").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(0.45).padding(.leading, 10).lineLimit(1) }
             Spacer(minLength: 4)
-            if tab == .thread, !atBottom, !ui.reading || ui.pick == nil {
+            if tab == .thread, !atBottom, !ui.reading {
                 Button { latest += 1 } label: {
                     Text("↓ latest").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary)
                         .padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(skin.ink.primary.opacity(0.12)).overlay(Capsule().stroke(skin.ink.primary.opacity(0.5))))
@@ -143,6 +143,28 @@ private struct ThreadList: View {
     let latest: Int
     let answer: (Int, String) -> Void
     let quote: (String) -> Void
+    @State private var viewport = CGFloat.zero
+    /// The end marker is in view.
+    @State private var near = true
+    /// The reader has scrolled by hand (macOS 15+); until then the list follows new content.
+    @State private var userScrolled = false
+    /// When the content last grew: growth pushes the end marker away, which must not count as the reader leaving.
+    @State private var grew = Date.distantPast
+
+    private func sync() { atBottom = near || !userScrolled }
+
+    /// Scrolls to the end now and again as lazily built rows settle their real heights.
+    private func follow(_ sv: ScrollViewProxy) {
+        grew = Date()
+        guard atBottom else { return }
+        sv.scrollTo("end", anchor: .bottom)
+        Task {
+            for ms in [150, 400] {
+                try? await Task.sleep(for: .milliseconds(ms))
+                if atBottom { sv.scrollTo("end", anchor: .bottom) }
+            }
+        }
+    }
 
     /// The pinned question's number when it is one of `item`'s.
     private func pinned(in item: ReaderItem) -> Int? {
@@ -154,7 +176,7 @@ private struct ThreadList: View {
         let items = ui.searching && !ui.query.isEmpty ? thread.items.filter { ThreadSearch.matches($0.message, ui.query) } : thread.items
         ScrollViewReader { sv in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 20) {
                     if thread.more {
                         Button {
                             let first = items.first?.id
@@ -169,14 +191,23 @@ private struct ThreadList: View {
                     ForEach(items) { item in
                         MessageView(item: item, key: key, pinned: pinned(in: item), answer: answer, quote: quote).id(item.id)
                     }
-                    Color.clear.frame(height: 1).id("end").onAppear { atBottom = true }.onDisappear { atBottom = false }
+                    Color.clear.frame(height: 1).id("end")
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("thread")).minY } action: { y in
+                            if Date().timeIntervalSince(grew) > 0.4 { near = y <= viewport + 24; sync() }
+                        }
+                        .onDisappear { if Date().timeIntervalSince(grew) > 0.4 { near = false; sync() } }
                 }
                 .padding(14)
             }
+            .coordinateSpace(name: "thread")
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+            .task(id: thread.loaded) { follow(sv) }
             .defaultScrollAnchor(.bottom)
             .onChange(of: latest) { _, _ in withAnimation { sv.scrollTo("end", anchor: .bottom) } }
-            .onChange(of: thread.items.last?.id) { _, _ in if atBottom { sv.scrollTo("end", anchor: .bottom) } }
-            .onChange(of: thread.items.last?.words) { _, _ in if atBottom { sv.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: thread.items.last?.id) { _, _ in follow(sv) }
+            .onChange(of: thread.items.last?.words) { _, _ in follow(sv) }
+            .onChange(of: userScrolled) { _, _ in sync() }
+            .modifier(ScrollIntent(userScrolled: $userScrolled))
         }
     }
 }
@@ -269,6 +300,20 @@ private struct AllTab: View {
             Text(icon).foregroundColor(color).frame(width: 12)
             if multi { Text(r.key).opacity(0.5) }
             Text(text).foregroundColor(color.opacity(quiet ? 0.7 : 1)).lineLimit(r.entry.role == "say" || r.entry.role == "user" ? 3 : 1)
+        }
+    }
+}
+
+/// Notes that the reader scrolled by hand, so a list that follows new content stops doing so. Before macOS 15 there
+/// is no such signal and the list keeps following.
+private struct ScrollIntent: ViewModifier {
+    @Binding var userScrolled: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.onScrollPhaseChange { _, new in if new == .interacting || new == .decelerating { userScrolled = true } }
+        } else {
+            content
         }
     }
 }
