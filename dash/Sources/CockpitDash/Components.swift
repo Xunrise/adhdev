@@ -62,6 +62,23 @@ struct Chip: View {
     }
 }
 
+/// The ☾ / ☕ switch of the top bars: Neon is the moon, Cozy is the cup. Writes `Prefs.skin`; every view follows live.
+struct SkinToggle: View {
+    @Environment(\.skin) private var skin
+    @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
+
+    var body: some View {
+        let cozy = skin.id == .cozy
+        JuicyButton(color: skin.ink.primary, lift: 1.1, radius: 14, action: { skinID = (cozy ? SkinID.neon : .cozy).rawValue; Sound.click() }) {
+            Text(cozy ? "☾" : "☕").font(.system(size: 15))
+                .frame(width: 30, height: 28)
+                .background(Circle().fill(skin.ink.ink.opacity(0.06)).overlay(Circle().stroke(skin.ink.primary.opacity(0.3))))
+                .contentShape(Circle())
+        }
+        .help(cozy ? "Switch to Neon" : "Switch to Cozy")
+    }
+}
+
 /// A labelled value card; clickable when `action` is set.
 struct Tile: View {
     @Environment(\.skin) private var skin

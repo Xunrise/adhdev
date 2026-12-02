@@ -133,7 +133,7 @@ struct TopBar: View {
                                 .glow(skin.ink.primary, 6)
                         }
                         .animation(.spring(response: 0.6, dampingFraction: 0.6), value: s?.xpInto)
-                    Text(skin.wording.xpOf(s?.xpInto ?? 0, s?.xpNext ?? 100)).font(skin.font(.label, 10)).opacity(0.6)
+                    Text(skin.wording.xpOf(s?.xpInto ?? 0, s?.xpNext ?? 100)).font(skin.font(.label, 10)).opacity(0.6).lineLimit(1).fixedSize()
                 }
             }
             if stats {
@@ -146,6 +146,7 @@ struct TopBar: View {
             FightCards()
             RoundControls()
             FocusDock()
+            SkinToggle()
         }
     }
 
