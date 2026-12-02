@@ -39,4 +39,12 @@ struct TuningTests {
         #expect([Tuning.Mana.red, Tuning.Mana.amber] == [0.15, 0.30])
         #expect([Tuning.Poll.board, Tuning.Poll.clock] == [2, 1])
     }
+
+    @Test func battle() {
+        typealias T = Tuning.Battle
+        #expect([T.revealRate, T.flight, T.letterGap, T.orbFlight] == [55, 0.5, 0.035, 0.35])
+        #expect([T.miniCrabFPS, T.starfieldFPS, T.pickRadius, T.toastSeconds] == [5, 15, 90, 5])
+        #expect([T.logSizeMin, T.logSizeMax, T.logSizeDefault] == [8, 18, 10] && T.poppingLetters == 160)
+        #expect(Tuning.Poll.fights == 1)
+    }
 }

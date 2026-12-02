@@ -5,6 +5,8 @@ public enum Tuning {
     public enum Poll {
         public static let board: TimeInterval = 2
         public static let clock: TimeInterval = 1
+        /// Fights list and the watched sessions.
+        public static let fights: TimeInterval = 1
     }
 
     /// The heavy slide-to-complete control.
@@ -90,5 +92,28 @@ public enum Tuning {
     public enum Mana {
         public static let red = 0.15
         public static let amber = 0.30
+    }
+
+    /// The battle screen.
+    public enum Battle {
+        /// Dialogue typewriter, characters per second.
+        public static let revealRate = 55.0
+        /// A letter's flight, and the gap between two letters of a volley.
+        public static let flight = 0.5
+        public static let letterGap = 0.035
+        /// Delay between an attack starting and its orb landing (shake, dialogue start).
+        public static let orbFlight = 0.35
+        /// The mini crabs in the top bar and the starfield redraw this often.
+        public static let miniCrabFPS = 5.0
+        public static let starfieldFPS = 15.0
+        /// Click a boss within this distance to target it.
+        public static let pickRadius = 90.0
+        public static let toastSeconds = 5.0
+        /// Combat log text size (A-/A+).
+        public static let logSizeMin = 8.0
+        public static let logSizeMax = 18.0
+        public static let logSizeDefault = 10.0
+        /// Longer replies skip the per-letter pop in the input.
+        public static let poppingLetters = 160
     }
 }

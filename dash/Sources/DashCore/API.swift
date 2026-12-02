@@ -28,6 +28,7 @@ public actor API {
     private let port: Int
     private let session: URLSession
     private var lastRev: String?
+    private var lastFights: Data?
 
     public init(port: Int = API.port(), session: URLSession = .shared) {
         self.port = port
@@ -58,6 +59,31 @@ public actor API {
         do {
             return try decode([FocusBlock].self, from: try await send("GET", "api/focus/history?limit=\(limit)", body: nil), decoder: Board.decoder)
         } catch APIError.server(404, _) { return [] }
+    }
+
+    /// Open fights, or nil when the body is byte-identical to the last answer (the daemon offers no `rev` here).
+    public func fights() async throws -> [Fight]? {
+        let data = try await send("GET", "api/fights", body: nil)
+        if data == lastFights { return nil }
+        let fights = try decode([Fight].self, from: data, decoder: Board.decoder)
+        lastFights = data
+        return fights
+    }
+
+    /// The full view of a ticket's Claude session (`{state: "none"}` when it never had one).
+    public func session(_ key: String) async throws -> SessionView {
+        try decode(SessionView.self, from: try await send("GET", Self.acpPath(key, nil), body: nil), decoder: Board.decoder)
+    }
+
+    /// `POST /api/acp/:key/<action>` (start, prompt, permission, cancel, stop); answers with the new view.
+    public func acp(_ key: String, _ action: String, _ args: some Encodable = [String: String]()) async throws -> SessionView {
+        let data = try await send("POST", Self.acpPath(key, action), body: try JSONEncoder().encode(args))
+        return try decode(SessionView.self, from: data, decoder: Board.decoder)
+    }
+
+    static func acpPath(_ key: String, _ action: String?) -> String {
+        let k = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? key
+        return "api/acp/\(k)" + (action.map { "/\($0)" } ?? "")
     }
 
     /// `POST /api/tools/<name>`. A tool may change the board, so the next `board()` call always decodes.

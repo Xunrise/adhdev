@@ -110,4 +110,22 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         let old = api { _ in (404, Data()) }
         #expect(try await old.focusHistory().isEmpty)
     }
+
+    @Test func identicalFightBodiesAreNotDecodedAgain() async throws {
+        let sample = try fixture("fights-sample")
+        let api = api { _ in (200, sample) }
+        #expect(try await api.fights()?.count == 1)
+        #expect(try await api.fights() == nil)
+    }
+
+    @Test func sessionRoutesEncodeTheKeyAndPostActions() async throws {
+        let api = api { _ in (200, Data(#"{"key":"quest:p q","state":"working"}"#.utf8)) }
+        let v = try await api.acp("quest:p q", "prompt", ["text": "hi"])
+        #expect(v.state == .working)
+        let r = try #require(StubProtocol.requests.first)
+        #expect(r.url?.absoluteString == "http://127.0.0.1:4748/api/acp/quest%3Ap%20q/prompt", "\(r.url!.absoluteString)")
+        #expect(r.httpMethod == "POST")
+        _ = try await api.session("K-1")
+        #expect(StubProtocol.requests.last?.url?.path == "/api/acp/K-1" && StubProtocol.requests.last?.httpMethod == "GET")
+    }
 }
