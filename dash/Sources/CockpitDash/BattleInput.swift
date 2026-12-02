@@ -7,6 +7,7 @@ private typealias B = Tuning.Battle
 /// invisible; its letters are drawn so each can pop. Enter charges the text and fires it letter by letter,
 /// Shift+Enter adds a line, Tab switches target, Esc leaves.
 struct BattleInput: View {
+    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Binding var text: String
     let battle: Battle
@@ -32,21 +33,21 @@ struct BattleInput: View {
         HStack(spacing: 6) {
             if let t = target { Moves(key: t) }
             Text(keys.count > 1 ? "⇧⏎ new line · TAB switches target" : "⇧⏎ new line")
-                .font(.system(size: 10, design: .monospaced)).opacity(0.4).padding(.leading, 8)
+                .font(skin.font(.label, 10)).opacity(0.4).padding(.leading, 8)
             Spacer()
             NavButton(label: "🏃 FLEE") { fleeing = true }
                 .popover(isPresented: $fleeing) { fleeMenu }
-            Text("DEFEAT \(target ?? "")").font(.system(size: 10, weight: .heavy, design: .monospaced)).opacity(0.5)
-            CompleteSlider(color: CrabArt.orange) { await victory() }.id(target)
+            Text("DEFEAT \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(0.5)
+            CompleteSlider(color: skin.ink.boss) { await victory() }.id(target)
         }
     }
 
     private var fleeMenu: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("FLEE FROM \(target ?? "")").font(.system(size: 11, weight: .heavy, design: .monospaced)).opacity(0.6)
-            Text("Stops its Claude session. Where does the ticket go?").font(.system(size: 11)).opacity(0.6)
+            Text("FLEE FROM \(target ?? "")").font(skin.font(.label, 11, .heavy)).opacity(0.6)
+            Text("Stops its Claude session. Where does the ticket go?").font(skin.font(.body, 11)).opacity(0.6)
             HStack(spacing: 6) {
-                ForEach([("canceled", Neon.red), ("todo", Color.cyan), ("backlog", Color.gray)], id: \.0) { status, color in
+                ForEach([("canceled", skin.ink.danger), ("todo", skin.ink.primary), ("backlog", skin.ink.muted)], id: \.0) { status, color in
                     Chip(label: status.uppercased(), on: false, color: color) {
                         fleeing = false
                         guard let k = target else { return }
@@ -64,8 +65,8 @@ struct BattleInput: View {
         guard let k = target, let a = battle.anim[k] else { return false }
         let look = BossLook.of(fights.session(k)?.view?.state ?? fights.boss(k)?.boss.session.state ?? .none)
         battle.anim[k]?.victoryAt = Date()
-        battle.burst(a.pos, CrabArt.color(look), 60, speed: 420)
-        battle.burst(a.pos, .white, 30, speed: 300)
+        battle.burst(a.pos, skin.crab(look), 60, speed: 420)
+        battle.burst(a.pos, skin.ink.ink, 30, speed: 300)
         battle.shake(14)
         Sound.victory()
         try? await Task.sleep(for: .seconds(1.6))
@@ -96,15 +97,15 @@ struct BattleInput: View {
         .padding(.vertical, 8)
         .frame(minHeight: 44)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.04))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(.cyan.opacity(0.25 + min(0.6, Double(count) / 60)), lineWidth: 1.5)))
-        .shadow(color: .cyan.opacity(min(0.8, Double(count) / 40)), radius: 16)
+        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.04))
+            .overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.primary.opacity(0.25 + min(0.6, Double(count) / 60)), lineWidth: 1.5)))
+        .glow(skin.ink.primary.opacity(min(0.8, Double(count) / 40)), 16)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: rows.count)
         .onTapGesture { focused = true }
         .onChange(of: text) { old, new in
             if new.count > old.count {
                 if new.last == "\n" { Sound.press() } else { Sound.type(new.count) }
-                if let p = battle.layout(new).last?.1 { battle.burst(p, .cyan, 5, speed: 120) }
+                if let p = battle.layout(new).last?.1 { battle.burst(p, skin.ink.primary, 5, speed: 120) }
             } else if new.count < old.count, !charging {
                 Sound.backspace()
             }
@@ -129,23 +130,23 @@ struct BattleInput: View {
                 HStack(spacing: 0) {
                     if count <= B.poppingLetters {
                         ForEach(Array(row.chars.enumerated()), id: \.offset) { i, c in
-                            Text(String(c)).font(.system(size: 22, weight: .black, design: .monospaced))
+                            Text(String(c)).font(skin.font(.numeral, 22, .black))
                                 .frame(width: Battle.charW, height: Battle.lineH)
-                                .foregroundColor(charging ? .white : .cyan)
-                                .shadow(color: .cyan, radius: charging ? 14 : 4 + min(10, Double(count) / 4))
+                                .foregroundColor(charging ? skin.ink.ink : skin.ink.primary)
+                                .glow(skin.ink.primary, charging ? 14 : 4 + min(10, Double(count) / 4))
                                 .transition(.asymmetric(insertion: .scale(scale: 2.4).combined(with: .opacity).combined(with: .offset(y: -14)), removal: .opacity))
                                 .id(row.start + i)
                         }
                     } else {
-                        Text(String(row.chars)).font(.system(size: 22, weight: .black, design: .monospaced)).foregroundColor(charging ? .white : .cyan)
+                        Text(String(row.chars)).font(skin.font(.numeral, 22, .black)).foregroundColor(charging ? skin.ink.ink : skin.ink.primary)
                     }
-                    if li == rows.count - 1 { Rectangle().fill(Color.cyan).frame(width: 10, height: 22).opacity(focused ? 0.8 : 0.2) }
+                    if li == rows.count - 1 { Rectangle().fill(skin.ink.primary).frame(width: 10, height: 22).opacity(focused ? 0.8 : 0.2) }
                 }
                 .frame(height: Battle.lineH)
             }
         }
         .overlay {
-            if text.isEmpty { Text("reply to \(target ?? "claude") · ⏎ to fire").font(.system(size: 16, design: .monospaced)).opacity(0.3).fixedSize() }
+            if text.isEmpty { Text("reply to \(target ?? "claude") · ⏎ to fire").font(skin.font(.label, 16)).opacity(0.3).fixedSize() }
         }
     }
 
@@ -168,6 +169,7 @@ struct BattleInput: View {
 
 /// The target's moves: the agent's permission options while it needs you, Interrupt while it works.
 private struct Moves: View {
+    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let key: String
 
@@ -175,15 +177,15 @@ private struct Moves: View {
         let face = fights.boss(key).map { Face(card: $0.boss.session, view: fights.session(key)?.view) }
         if let f = face {
             if f.state == .needs, let p = f.permission {
-                Text("⚠ \(p.title ?? "permission")").font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(Neon.red).lineLimit(1)
+                Text("⚠ \(p.title ?? "permission")").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.danger).lineLimit(1)
                 ForEach(p.options, id: \.optionId) { o in
-                    Chip(label: o.name.uppercased(), on: false, color: o.isAllow ? .green : Neon.red) {
+                    Chip(label: o.name.uppercased(), on: false, color: o.isAllow ? skin.ink.good : skin.ink.danger) {
                         if o.isAllow { Sound.relief() } else { Sound.release(0.5) }
                         Task { await fights.answer(key, o.optionId) }
                     }
                 }
             } else if f.state == .working {
-                Chip(label: "⛔ INTERRUPT", on: false, color: Neon.red) { Task { await fights.cancel(key) } }
+                Chip(label: "⛔ INTERRUPT", on: false, color: skin.ink.danger) { Task { await fights.cancel(key) } }
             }
         }
     }

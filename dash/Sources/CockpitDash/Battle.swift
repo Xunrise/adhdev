@@ -36,6 +36,8 @@ final class Battle {
     @ObservationIgnored var pops: [Pop] = []
     @ObservationIgnored var size = CGSize(width: 800, height: 600)
     @ObservationIgnored var lastFrame = Date()
+    /// The current skin, set by the screen and by every frame; colours of new sparks and pops come from it.
+    @ObservationIgnored var skin = Skin.neon
 
     // MARK: reacting to the session stream
 
@@ -60,8 +62,8 @@ final class Battle {
             case .status:
                 Sound.hover(0.3)
             case .tool(let title):
-                pops.append(Pop(text: "⚙ " + title, born: Date(), target: key, color: .cyan))
-                if let p = anim[key]?.pos { burst(p, CrabArt.color(look), 6, speed: 120) }
+                pops.append(Pop(text: "⚙ " + title, born: Date(), target: key, color: skin.ink.primary))
+                if let p = anim[key]?.pos { burst(p, skin.crab(look), 6, speed: 120) }
                 Sound.hover(0.6)
             }
         }
@@ -116,13 +118,13 @@ final class Battle {
         let laid = layout(text)
         let now = Date()
         shots += laid.enumerated().compactMap { i, e in
-            e.0 == " " ? nil : Shot(ch: e.0, start: e.1, fired: now, delay: Double(i) * B.letterGap, side: i % 2 == 0 ? 1 : -1, target: target)
+            e.0 == " " ? nil : Shot(ch: e.0, start: e.1, fired: now, delay: Double(i) * skin.motion.letterGap, side: i % 2 == 0 ? 1 : -1, target: target)
         }
-        Sound.volley(laid.count, gap: B.letterGap, flight: B.flight)
-        let total = Double(laid.count) * B.letterGap + B.flight
+        Sound.volley(laid.count, gap: skin.motion.letterGap, flight: skin.motion.flight)
+        let total = Double(laid.count) * skin.motion.letterGap + skin.motion.flight
         Task {
             try? await Task.sleep(for: .seconds(total))
-            pops.append(Pop(text: "SENT", born: Date(), target: target, color: .cyan))
+            pops.append(Pop(text: "SENT", born: Date(), target: target, color: skin.ink.primary))
             landed()
         }
     }

@@ -10,6 +10,7 @@ private typealias B = Tuning.Battle
 /// (buttons, panels, input) which redraws only on its own state. Nothing animates while the window is inactive,
 /// and nothing exists once the screen is left.
 struct BattleScreen: View {
+    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
     let fightID: Int
@@ -33,10 +34,11 @@ struct BattleScreen: View {
             .shake(battle)
             chrome(keys: keys, target: target)
         }
-        .background(Color(red: 0.01, green: 0.01, blue: 0.04))
-        .foregroundColor(.white)
+        .background(skin.ink.stage)
+        .foregroundColor(skin.ink.ink)
         .watchSessions(keys)
         .onAppear { enter() }
+        .onChange(of: skin.id, initial: true) { battle.skin = skin }
         .onDisappear { fights.leaveBattle(); fights.onEvents = nil }
         .onChange(of: keys) { _, k in
             if fights.loaded, k.isEmpty { nav.go(.home) }
@@ -92,6 +94,7 @@ struct BattleScreen: View {
 // MARK: - Layers
 
 private struct Starfield: View {
+    @Environment(\.skin) private var skin
     @Environment(\.scenePhase) private var phase
     @AppStorage(Prefs.Key.starfield) private var animated = true
 
@@ -104,7 +107,7 @@ private struct Starfield: View {
                     let speed = 10 + Double((i * 31) % 40)
                     let sy = CGFloat((Double((i * 104_729) % 1000) / 1000 * size.height + t * speed).truncatingRemainder(dividingBy: size.height))
                     let r: CGFloat = i % 7 == 0 ? 1.6 : 0.8
-                    ctx.fill(Path(ellipseIn: CGRect(x: sx, y: sy, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.15 + Double(i % 5) * 0.08)))
+                    ctx.fill(Path(ellipseIn: CGRect(x: sx, y: sy, width: r * 2, height: r * 2)), with: .color(skin.ink.ink.opacity(0.15 + Double(i % 5) * 0.08)))
                 }
             }
         }
@@ -115,6 +118,7 @@ private struct Starfield: View {
 /// The moving scene. Reads the boss models while drawing, not in its body, so a streaming boss does not
 /// re-evaluate anything but this Canvas, which redraws every frame anyway.
 private struct BattleStage: View {
+    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(\.scenePhase) private var phase
     let keys: [String]
@@ -125,13 +129,13 @@ private struct BattleStage: View {
     var body: some View {
         TimelineView(.animation(paused: phase != .active)) { tl in
             Canvas { ctx, size in
-                battle.draw(&ctx, size, tl.date, bosses: bosses(), target: target, typedLines: typedLines)
+                battle.draw(&ctx, size, tl.date, skin: skin, bosses: bosses(), target: target, typedLines: typedLines)
             }
             .contentShape(Rectangle())
             .onTapGesture { p in
                 if let k = battle.pick(at: p, among: keys) {
                     fights.select(k)
-                    if let pos = battle.anim[k]?.pos { battle.burst(pos, .cyan, 14, speed: 160) }
+                    if let pos = battle.anim[k]?.pos { battle.burst(pos, skin.ink.primary, 14, speed: 160) }
                 }
             }
         }
@@ -151,6 +155,7 @@ private struct BattleStage: View {
 /// The target's voice: the streamed reply while it works, the full reply typed out after its attack, the
 /// permission ask. The typewriter ticks only while it types.
 private struct BattleDialogue: View {
+    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let key: String
     let battle: Battle
@@ -162,7 +167,7 @@ private struct BattleDialogue: View {
             let face = Face(card: card, view: fights.session(key)?.view)
             let full = Dialogue.text(face)
             let attack = battle.attacks[key]
-            let col = CrabArt.color(BossLook.of(face.state))
+            let col = skin.crab(BossLook.of(face.state))
             if !full.isEmpty {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: !typing)) { tl in
                     let since = attack.map { tl.date.timeIntervalSince($0) - B.orbFlight } ?? .infinity
@@ -188,15 +193,15 @@ private struct BattleDialogue: View {
         let needs = f.state == .needs
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("\(key) · CLAUDE").font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(CrabArt.color(BossLook.of(f.state)))
-                if streaming { Text("streaming…").font(.system(size: 9, design: .monospaced)).opacity(0.5) }
+                Text("\(key) · CLAUDE").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.crab(BossLook.of(f.state)))
+                if streaming { Text("streaming…").font(skin.font(.label, 9)).opacity(0.5) }
             }
-            Text(full).font(.system(size: 14, weight: .medium, design: .monospaced)).lineLimit(10)
+            Text(full).font(skin.font(.label, 14, .medium)).lineLimit(10)
         }
         .frame(maxWidth: 720, alignment: .leading)
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.85)).overlay(RoundedRectangle(cornerRadius: 6).stroke(needs ? Neon.red : .white, lineWidth: 3)))
-        .shadow(color: glow, radius: 20)
+        .background(RoundedRectangle(cornerRadius: skin.r(6)).fill(skin.ink.shade.opacity(0.85)).overlay(RoundedRectangle(cornerRadius: skin.r(6)).stroke(needs ? skin.ink.danger : skin.ink.ink, lineWidth: 3)))
+        .glow(glow, 20)
         .scaleEffect(pop)
         .offset(y: 50)
         .allowsHitTesting(false)
@@ -205,21 +210,22 @@ private struct BattleDialogue: View {
 
 /// Warnings (amber) and errors (red) float at the top centre for a few seconds.
 private struct BattleToasts: View {
+    @Environment(\.skin) private var skin
     let battle: Battle
 
     var body: some View {
         VStack(spacing: 6) {
             ForEach(battle.toasts) { t in
-                let c = t.isError ? Neon.red : Neon.amber
+                let c = t.isError ? skin.ink.danger : skin.ink.warn
                 HStack(spacing: 8) {
                     Image(systemName: t.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                    Text(t.key).font(.system(size: 10, weight: .heavy, design: .monospaced)).opacity(0.7)
-                    Text(t.text).font(.system(size: 12, weight: .semibold)).lineLimit(2)
+                    Text(t.key).font(skin.font(.code, 10, .heavy)).opacity(0.7)
+                    Text(t.text).font(skin.font(.body, 12, .semibold)).lineLimit(2)
                 }
                 .foregroundColor(c)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(Capsule().fill(Color.black.opacity(0.88)).overlay(Capsule().stroke(c, lineWidth: 1.5)))
-                .shadow(color: c.opacity(0.6), radius: 10)
+                .background(Capsule().fill(skin.ink.shade.opacity(0.88)).overlay(Capsule().stroke(c, lineWidth: 1.5)))
+                .glow(c.opacity(0.6), 10)
                 .frame(maxWidth: 640)
                 .transition(.scale(scale: 1.25).combined(with: .opacity))
             }
@@ -232,6 +238,7 @@ private struct BattleToasts: View {
 
 /// An error hits the player: the screen edge flashes red. Mounted only while it fades.
 private struct EdgeFlash: View {
+    @Environment(\.skin) private var skin
     let battle: Battle
     @State private var shown = false
     @State private var alpha = 0.0
@@ -239,7 +246,7 @@ private struct EdgeFlash: View {
     var body: some View {
         ZStack {
             if shown {
-                Rectangle().strokeBorder(Neon.red, lineWidth: 40).blur(radius: 30).opacity(alpha).allowsHitTesting(false)
+                Rectangle().strokeBorder(skin.ink.danger, lineWidth: 40).blur(radius: 30).opacity(alpha).allowsHitTesting(false)
             }
         }
         .onChange(of: battle.hits) { _, _ in
