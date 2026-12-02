@@ -154,6 +154,9 @@ public enum Tuning {
         public static let windowMinHeight = 70.0
         public static let windowTop = 16.0
         public static let windowGap = 12.0
+        /// The cozy lamp: its width and where its shade starts.
+        public static let lampWidth = 36.0
+        public static let lampTop = 26.0
         /// The Neon ship's strip along the bottom, kept clear of bosses in row mode.
         public static let shipReserve = 56.0
     }

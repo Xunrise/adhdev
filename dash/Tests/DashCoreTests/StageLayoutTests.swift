@@ -33,6 +33,40 @@ struct StageLayoutTests {
         }
     }
 
+    @Test func theLampNeverTouchesACatOrItsLabel() {
+        for w in stride(from: 300.0, through: 2400, by: 100) {
+            for h in stride(from: 400.0, through: 1300, by: 100) {
+                let size = CGSize(width: w, height: h)
+                guard let lamp = StageLayout.lamp(size: size, mode: .row), let win = StageLayout.window(size: size, mode: .row) else {
+                    Issue.record("no lamp at \(size)"); continue
+                }
+                #expect(CGRect(origin: .zero, size: size).contains(lamp))
+                #expect(!lamp.intersects(win), "lamp over the window at \(size)")
+                for n in 1...5 {
+                    for s in StageLayout.slots(size: size, count: n) {
+                        for t in times {
+                            let f = StageLayout.footprint(of: s, at: t)
+                            #expect(!lamp.intersects(f), "\(size) n=\(n) slot \(s.index) t=\(t): lamp \(lamp) footprint \(f)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func stripHasNoLampAndOneSmallRugPerCat() {
+        let size = CGSize(width: 200, height: 700)
+        #expect(StageLayout.lamp(size: size, mode: .strip) == nil)
+        let slots = StageLayout.slots(size: size, count: 3)
+        let rugs = slots.map(StageLayout.rug(of:))
+        for (i, r) in rugs.enumerated() {
+            #expect(CGRect(origin: .zero, size: size).contains(r))
+            #expect(abs(r.midX - slots[i].center.x) < 0.001)
+            for o in rugs.dropFirst(i + 1) { #expect(!r.intersects(o)) }
+        }
+        #expect(Set(rugs.map(\.width)).count == 1)
+    }
+
     @Test func bossesNeverOverlapEachOther() {
         for w in stride(from: 300.0, through: 1600, by: 100) {
             for n in 2...6 {

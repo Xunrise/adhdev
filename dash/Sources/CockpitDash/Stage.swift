@@ -16,7 +16,7 @@ struct StageView: View {
 
     var body: some View {
         ZStack {
-            StageBackground(battle: battle)
+            StageBackground(battle: battle, count: keys.count)
             TimelineView(.animation(paused: phase != .active)) { tl in
                 Canvas { ctx, size in
                     battle.draw(&ctx, size, tl.date, skin: skin, bosses: bosses(), target: target)
@@ -57,6 +57,7 @@ struct StageView: View {
 struct StageBackground: View {
     @Environment(\.skin) private var skin
     let battle: Battle
+    let count: Int
     @Environment(\.scenePhase) private var phase
     @AppStorage(Prefs.Key.starfield) private var animated = true
 
@@ -66,7 +67,7 @@ struct StageBackground: View {
                 let t = tl.date.timeIntervalSinceReferenceDate
                 if skin.id == .cozy {
                     let boost = battle.tuckedAt.map { max(0, 1 - tl.date.timeIntervalSince($0) / Tuning.Cozy.lampFade) } ?? 0
-                    Room.draw(&ctx, size, t: t, skin: skin, lamp: boost)
+                    Room.draw(&ctx, size, count: count, t: t, skin: skin, lamp: boost)
                     return
                 }
                 for i in 0..<90 {

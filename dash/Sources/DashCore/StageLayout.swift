@@ -39,6 +39,21 @@ public enum StageLayout {
         return CGRect(x: (size.width - w) / 2, y: T.windowTop, width: w, height: h)
     }
 
+    /// The cozy lamp (shade and pole), or nil in strip mode: it stands beside the window in the upper part of the room,
+    /// its pole ending at the window's bottom edge, so it never reaches a boss footprint (they start below the window).
+    public static func lamp(size: CGSize, mode: Mode) -> CGRect? {
+        guard let w = window(size: size, mode: mode) else { return nil }
+        let half = Tuning.Stage.lampWidth / 2
+        let x = min(max(size.width - 46, w.maxX + Tuning.Stage.margin + half), size.width - half - Tuning.Stage.margin)
+        return CGRect(x: x - half, y: Tuning.Stage.lampTop, width: half * 2, height: max(w.maxY - Tuning.Stage.lampTop, 1))
+    }
+
+    /// The small rug under a boss in strip mode (row mode has one band across the stage).
+    public static func rug(of slot: Slot) -> CGRect {
+        let w = slot.size.width * 0.9, h = slot.size.height * 0.26
+        return CGRect(x: slot.center.x - w / 2, y: slot.center.y + slot.size.height * 0.2, width: w, height: h)
+    }
+
     /// One slot per boss. `avoidWindow` (row mode) keeps bosses below the window's bottom edge.
     public static func slots(size: CGSize, count: Int, avoidWindow: Bool = true) -> [Slot] {
         typealias T = Tuning.Stage

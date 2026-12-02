@@ -55,6 +55,7 @@ struct TuningTests {
         #expect([T.swayX, T.swayY, T.swayPeriod] == [18, 10, 6])
         #expect([T.windowWidthFraction, T.windowHeightFraction, T.windowMinWidth, T.windowMinHeight] == [0.4, 0.24, 140, 70])
         #expect([T.windowTop, T.windowGap, T.shipReserve] == [16, 12, 56])
+        #expect([T.lampWidth, T.lampTop] == [36, 26])
     }
 
     @Test func round() {
