@@ -134,7 +134,7 @@ final class FightStore {
 
     // MARK: actions
 
-    private struct Join: Encodable { let key: String; let fight: Int?; let agent: Bool }
+    private struct Join: Encodable { let key: String; let fight: Int?; let agent: Bool; let focus: [String]? }
     private struct Flee: Encodable { let key: String; let status: String }
     private struct Defeat: Encodable { let key: String; let summary: String? }
     private struct Prompt: Encodable { let text: String }
@@ -143,10 +143,11 @@ final class FightStore {
     private struct Joined: Decodable, Sendable { let fight: Int }
     private struct Done: Decodable, Sendable {}
 
-    /// Puts the ticket in a fight (a new one, or `fight`). Returns the fight id.
+    /// Puts the ticket in a fight (a new one, or `fight`). `focus` is what the first turn should go after (appended to
+    /// the seed). Returns the fight id.
     @discardableResult
-    func join(_ key: String, fight: Int? = nil, agent: Bool = true) async -> Int? {
-        let r = await board.call("fight.join", Join(key: key, fight: fight, agent: agent), as: Joined.self)
+    func join(_ key: String, fight: Int? = nil, agent: Bool = true, focus: [String] = []) async -> Int? {
+        let r = await board.call("fight.join", Join(key: key, fight: fight, agent: agent, focus: focus.isEmpty ? nil : focus), as: Joined.self)
         await settle()
         if r != nil { Sound.start() }
         return r?.fight
