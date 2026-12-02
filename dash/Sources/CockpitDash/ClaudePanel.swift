@@ -4,22 +4,28 @@ import SwiftUI
 /// The ticket's Claude session in the task view: state, latest reply, recent tool calls, permission buttons,
 /// a reply box, interrupt, and the way into a fight. An ended session that can be resumed shows as ended and
 /// comes back on the first action (the daemon does it).
+///
+/// The quest giver in the prep screen reuses it: `begin` takes the first message when there is no session yet (it
+/// starts one), and `fightButtons: false` hides the way into a fight.
 struct ClaudePanel: View {
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
     let key: String
+    var title = "CLAUDE"
+    var fightButtons = true
+    var begin: ((String) async -> Void)?
     @State private var reply = ""
 
     var body: some View {
         // Read first so the panel redraws when the ticket enters or leaves a fight.
         let fight = fights.fight(of: key)
-        Panel("CLAUDE") {
+        Panel(title) {
             if let view = fights.session(key)?.view {
                 session(view, inFight: fight != nil)
             } else {
                 ProgressView().controlSize(.small)
             }
-            fightButtons(fight)
+            if fightButtons { fightRow(fight) }
         }
         .watchSessions([key])
     }
@@ -72,7 +78,9 @@ struct ClaudePanel: View {
             }
             .font(.system(size: 10.5, design: .monospaced)).foregroundColor(.green.opacity(0.7))
         }
-        if state == .none && !inFight {
+        if state == .none, begin != nil {
+            replyRow("What do you want to get done? (e.g. break down WIS-1)")
+        } else if state == .none && !inFight {
             Text("No session yet. A fight starts Claude on this ticket.").font(.system(size: 11, design: .monospaced)).opacity(0.5)
         } else if state == .none || state == .solo {
             HStack {
@@ -81,17 +89,21 @@ struct ClaudePanel: View {
                 NavButton(label: "START CLAUDE") { Task { await fights.start(key) } }
             }
         } else {
-            HStack {
-                TextField(state == .ended ? "Reply to resume Claude…" : "Reply to Claude…", text: $reply).textFieldStyle(.plain).onSubmit(send)
-                    .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.05)))
-                NavButton(label: "SEND", enabled: !reply.isEmpty, action: send)
-                if state == .working { Chip(label: "⛔ INTERRUPT", on: false, color: Neon.red) { Task { await fights.cancel(key) } } }
-            }
+            replyRow(state == .ended ? "Reply to resume Claude…" : "Reply to Claude…", interruptible: state == .working)
+        }
+    }
+
+    private func replyRow(_ placeholder: String, interruptible: Bool = false) -> some View {
+        HStack {
+            TextField(placeholder, text: $reply).textFieldStyle(.plain).onSubmit(send)
+                .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.05)))
+            NavButton(label: "SEND", enabled: !reply.isEmpty, action: send)
+            if interruptible { Chip(label: "⛔ INTERRUPT", on: false, color: Neon.red) { Task { await fights.cancel(key) } } }
         }
     }
 
     /// Enter its fight, or start one / join a running one.
-    @ViewBuilder private func fightButtons(_ fight: FightInfo?) -> some View {
+    @ViewBuilder private func fightRow(_ fight: FightInfo?) -> some View {
         HStack(spacing: 6) {
             if let f = fight {
                 NavButton(label: "⚔ ENTER FIGHT") { nav.go(.battle(f.id)) }
@@ -109,6 +121,7 @@ struct ClaudePanel: View {
         guard !t.isEmpty else { return }
         reply = ""
         Sound.relief()
-        Task { await fights.prompt(key, t) }
+        // No session yet: the first message starts one.
+        if let begin, fights.session(key)?.view?.state == SessionState.none { Task { await begin(t) } } else { Task { await fights.prompt(key, t) } }
     }
 }

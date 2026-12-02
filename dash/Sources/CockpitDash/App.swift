@@ -4,24 +4,29 @@ import SwiftUI
 struct CockpitDashApp: App {
     @State private var store: BoardStore
     @State private var fights: FightStore
-    @State private var nav = Navigator()
+    @State private var rounds: RoundStore
+    @State private var nav: Navigator
     @State private var clock = Clock()
 
     init() {
-        let board = BoardStore()
+        let board = BoardStore(), nav = Navigator()
+        let fights = FightStore(board: board)
         _store = State(initialValue: board)
-        _fights = State(initialValue: FightStore(board: board))
+        _fights = State(initialValue: fights)
+        _nav = State(initialValue: nav)
+        _rounds = State(initialValue: RoundStore(board: board, fights: fights, nav: nav))
     }
 
     var body: some Scene {
         WindowGroup("Cockpit") {
             Dash()
-                .environment(store).environment(fights).environment(nav).environment(clock)
+                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock)
                 .frame(minWidth: 1100, minHeight: 720)
                 .preferredColorScheme(.dark)
                 .task { await store.run() }
                 .task { await fights.run() }
                 .task { await clock.run() }
+                .task { await rounds.run() }
                 .onAppear {
                     // In a fight a swipe switches target instead of navigating.
                     Swipe.install { dir in

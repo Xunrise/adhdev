@@ -37,6 +37,10 @@ final class BoardStore {
     /// The round's tier step (1...4) that pitches the completion chord; 1 outside a round.
     private(set) var combo = 1
 
+    /// Set by the round store: the round that was running when a poll finds none (finished by the daemon's timer,
+    /// abandoned or superseded).
+    @ObservationIgnored var onRoundEnd: ((RoundLive) -> Void)?
+
     let api: API
     private var lastLevel: Int?
     private var errorIsPoll = false
@@ -81,6 +85,7 @@ final class BoardStore {
             Sound.focusDone(); Haptics.thud()
         }
         if f != focus { focus = f }
+        if let was = round, l.round == nil { onRoundEnd?(was) }
         if l.round != round { round = l.round }
         let step = Combo.step(tier: l.round?.tier)
         if step != combo { combo = step }

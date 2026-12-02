@@ -18,6 +18,7 @@ struct Dash: View {
         .background(Neon.bg)
         .foregroundColor(.white)
         .overlay(LevelUpBanner())
+        .overlay(RoundSummaryOverlay())
         .overlay(alignment: .bottom) { UndoToast().padding(20) }
         .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
     }
@@ -47,6 +48,7 @@ struct Dash: View {
         case .history: HistoryScreen()
         case .day(let d): DayScreen(day: d)
         case .focus: FocusPage()
+        case .prep: PrepScreen()
         case .now: ListScreen(sections: store.nowSections, showWhere: true)
         case .client(let name): ListScreen(sections: store.clientSections[name] ?? [], showWhere: false)
         case .task(let ref): TaskScreen(ref: ref)
@@ -127,6 +129,7 @@ struct TopBar: View {
             if let e = store.error { Text(e).font(.caption).foregroundColor(Neon.red).lineLimit(1) }
             Spacer()
             FightCards()
+            RoundControls()
             FocusDock()
         }
     }

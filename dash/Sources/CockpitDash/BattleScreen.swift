@@ -59,6 +59,7 @@ struct BattleScreen: View {
         VStack {
             HStack(alignment: .top, spacing: 10) {
                 FocusDock()
+                ComboMeterView()
                 NavButton(label: showQuest ? "📜 HIDE QUEST" : "📜 QUEST") { withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { showQuest.toggle() } }
                 Spacer()
                 NavButton(label: showLog ? "⚔ HIDE LOG" : "⚔ COMBAT LOG") { withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { showLog.toggle() } }

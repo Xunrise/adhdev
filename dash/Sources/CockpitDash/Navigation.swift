@@ -5,6 +5,8 @@ import SwiftUI
 
 enum Screen: Hashable {
     case home, focus, now, history
+    /// Prep the next round: pick bosses, quest giver, round length.
+    case prep
     /// One local day, `YYYY-MM-DD`.
     case day(String)
     case client(String)
@@ -43,6 +45,28 @@ final class Navigator {
 
     private func move(to s: Screen) {
         withAnimation(.spring(response: Tuning.Juice.screenResponse, dampingFraction: Tuning.Juice.screenDamping)) { screen = s }
+    }
+}
+
+/// When the user last moved the pointer, scrolled, typed or clicked in this app. Reading credit and prep time count
+/// only while this is recent. A local monitor: it sees only our own windows' events, never system-wide input.
+@MainActor
+enum InputActivity {
+    private(set) static var last = Date.distantPast
+    private static var monitor: Any?
+
+    static func install() {
+        guard monitor == nil else { return }
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .scrollWheel, .keyDown]
+        monitor = NSEvent.addLocalMonitorForEvents(matching: mask) { e in
+            MainActor.assumeIsolated {
+                last = Date()
+                // Mouse-moved events reach the monitor only for windows that ask for them.
+                if e.window?.acceptsMouseMovedEvents == false { e.window?.acceptsMouseMovedEvents = true }
+            }
+            return e
+        }
+        NSApp.windows.forEach { $0.acceptsMouseMovedEvents = true }
     }
 }
 
