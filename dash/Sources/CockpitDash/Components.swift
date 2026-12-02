@@ -52,7 +52,7 @@ struct Chip: View {
     let action: () -> Void
     var body: some View {
         JuicyButton(color: color, lift: 1.1, radius: 12, action: action) {
-            Text(label).font(skin.font(.label, 10, .heavy)).textCase(skin.caps)
+            Text(label).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).lineLimit(1).fixedSize()
                 .padding(.horizontal, 9).padding(.vertical, 5)
                 .foregroundColor(on ? skin.ink.shade : color)
                 .background(Capsule().fill(on ? color : color.opacity(0.1)).overlay(Capsule().stroke(color.opacity(0.5))))

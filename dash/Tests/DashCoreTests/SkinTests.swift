@@ -32,7 +32,7 @@ struct SkinTests {
             ("estimateBase", w.estimateBase(1, 2, 3, 4)), ("estimateMultipliers", w.estimateMultipliers("1.50", 3)),
             ("estimateTotal", w.estimateTotal(1, 2)), ("acceptQuests", w.acceptQuests(2)), ("oneRound", w.oneRound(3)),
             ("breakAndPrep", w.breakAndPrep(5)), ("breakMinutes", w.breakMinutes(5)),
-            ("wholeLineup", w.wholeLineup(3)), ("defeatedCount", w.defeatedCount(1, 3)),
+            ("startWill", w.startWill(2, 1, 25)), ("wholeLineup", w.wholeLineup(3)), ("defeatedCount", w.defeatedCount(1, 3)),
         ]
         out += SoundGroup.allCases.map { ("soundGroup.\($0)", w.soundGroup($0)) }
         out += SoundID.allCases.map { ("sound.\($0)", w.sound($0)) }

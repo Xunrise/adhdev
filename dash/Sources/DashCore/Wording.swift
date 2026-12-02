@@ -54,6 +54,12 @@ public struct Wording: Sendable {
     public let questGiver: String
     public let acceptQuests: @Sendable (Int) -> String
     public let oneRound: @Sendable (Int) -> String
+    public let stepPick, stepLineUp, stepStart, allChip, lateOnly, addToLineup, mirrorNote, dragHint, receiptBase, receiptTier1, receiptTier3: String
+    public let startWill: @Sendable (_ bosses: Int, _ claude: Int, _ minutes: Int) -> String
+    public let startWhyEmpty, startWhyStarting: String
+    public let splitAsk, bringObjectives, lastSession: String
+    /// The second line under a length preset (Cozy names the pot); nil when the skin does not.
+    public let presetCaption: @Sendable (Int) -> String?
 
     // MARK: Round card and focus timer
     public let roundOn, prepRound, roundComplete, roundAbandoned, prepNextRound, breakTime, breakWord, breaks: String
@@ -138,6 +144,13 @@ public extension Wording {
         questGiver: "Quest giver",
         acceptQuests: { "Accept · \($0) quests" },
         oneRound: { "\($0) subtasks · one round" },
+        stepPick: "Pick", stepLineUp: "Line up", stepStart: "Start", allChip: "All", lateOnly: "Late only", addToLineup: "Add",
+        mirrorNote: "mirrors into the project when picked", dragHint: "drag to reorder", receiptBase: "Focus",
+        receiptTier1: "at combo ×1", receiptTier3: "at combo ×3",
+        startWill: { "starts \($0) boss\($0 == 1 ? "" : "es") (\($1) with Claude) · \($2) min" },
+        startWhyEmpty: "Pick at least one boss first.", startWhyStarting: "Starting…",
+        splitAsk: "Ask the quest giver to split it", bringObjectives: "Objectives to bring", lastSession: "Last session",
+        presetCaption: { _ in nil },
         roundOn: "⚔ Round on", prepRound: "⚔ Prep round", roundComplete: "Round complete",
         roundAbandoned: "Round abandoned", prepNextRound: "⚔ Prep next round", breakTime: "☕ break time", breakWord: "Break", breaks: "Breaks",
         breakAndPrep: { "☕ \($0)-min break & prep" }, breakMinutes: { "☕ \($0)-min break" },
@@ -191,6 +204,13 @@ public extension Wording {
         questGiver: "The wise old cat",
         acceptQuests: { "Accept · \($0) stories" },
         oneRound: { "\($0) subtasks · one tea break" },
+        stepPick: "pick cats", stepLineUp: "line them up", stepStart: "put the kettle on", allChip: "Everyone", lateOnly: "Late only", addToLineup: "Invite",
+        mirrorNote: "a stray cat · moves into the project when invited", dragHint: "drag to reorder", receiptBase: "the pot itself",
+        receiptTier1: "calm", receiptTier3: "purr streak ×3",
+        startWill: { "wakes \($1) cat\($1 == 1 ? "" : "s") and starts a \($2) min pot" },
+        startWhyEmpty: "Invite at least one cat first.", startWhyStarting: "Putting the kettle on…",
+        splitAsk: "Ask the wise old cat to split it", bringObjectives: "Little things to bring", lastSession: "Last time",
+        presetCaption: { ["15": "a cup", "25": "a pot", "50": "an afternoon"][String($0)] },
         roundOn: "🍵 Tea break on", prepRound: "🍵 Plan tea break", roundComplete: "Tea break complete",
         roundAbandoned: "Tea break cut short", prepNextRound: "🍵 Plan the next tea break", breakTime: "☕ Stretch & refill", breakWord: "Stretch & refill", breaks: "Stretches",
         breakAndPrep: { "☕ \($0)-min stretch & plan" }, breakMinutes: { "☕ \($0)-min stretch" },

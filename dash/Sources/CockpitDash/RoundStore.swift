@@ -15,6 +15,8 @@ final class RoundStore {
         var agent: Bool
         /// The ticket came with objectives: its bounty pays x1.25.
         var objectives: Bool
+        /// Objectives ticked in Quick Look: they go to Claude's first turn (not scored).
+        var focus: [String] = []
         var id: String { key }
     }
 
@@ -83,10 +85,10 @@ final class RoundStore {
 
     func has(key: String) -> Bool { lineup.contains { $0.key == key } }
 
-    func add(_ key: String, title: String, agent: Bool = true, objectives: Bool = false) {
+    func add(_ key: String, title: String, agent: Bool = true, objectives: Bool = false, focus: [String] = []) {
         guard !has(key: key) else { return }
         withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) {
-            lineup.append(Slot(key: key, title: title, agent: agent, objectives: objectives))
+            lineup.append(Slot(key: key, title: title, agent: agent, objectives: objectives, focus: focus))
         }
         Sound.relief(); Haptics.align()
         if !objectives {
@@ -97,6 +99,15 @@ final class RoundStore {
 
     func remove(_ key: String) { withAnimation { lineup.removeAll { $0.key == key } } }
     func toggleAgent(_ key: String) { set(key) { $0.agent.toggle() } }
+    func toggleObjectives(_ key: String) { set(key) { $0.objectives.toggle() } }
+    func setFocus(_ key: String, _ focus: [String]) { set(key) { $0.focus = focus } }
+
+    /// Drag reorder: `key` goes in front of `target`, or to the end.
+    func move(_ key: String, before target: String?) {
+        let order = PrepPick.reordered(lineup.map(\.key), moving: key, before: target)
+        guard order != lineup.map(\.key) else { return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { lineup = order.compactMap { k in lineup.first { $0.key == k } } }
+    }
 
     private func set(_ key: String, _ change: (inout Slot) -> Void) {
         if let i = lineup.firstIndex(where: { $0.key == key }) { change(&lineup[i]) }
@@ -104,12 +115,12 @@ final class RoundStore {
 
     /// A board item as a boss: a cockpit or linked ticket directly, an external item after mirroring it into
     /// `project`.
-    func pick(_ e: Entry, project: String) async {
+    func pick(_ e: Entry, project: String, focus: [String] = []) async {
         guard !e.item.isDone else { return }
         if let key = e.item.ticket {
-            add(key, title: e.item.title)
+            add(key, title: e.item.title, focus: focus)
         } else if !project.isEmpty, let key = await board.mirror(e.item.ref, project: project) {
-            add(key, title: e.item.title)
+            add(key, title: e.item.title, focus: focus)
         }
     }
 
@@ -175,7 +186,7 @@ final class RoundStore {
         withAnimation { lineup = [] }
         Sound.start(); Haptics.thud()
         await board.refresh()
-        for s in slots where s.agent { await fights.join(s.key, fight: fight, agent: true) }
+        for s in slots where s.agent { await fights.join(s.key, fight: fight, agent: true, focus: s.focus) }
         nav.go(.battle(fight))
     }
 
