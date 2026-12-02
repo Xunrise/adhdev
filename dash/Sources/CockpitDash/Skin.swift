@@ -31,7 +31,7 @@ struct Skin {
     let ink: Ink
     let motion: Motion
     let colorScheme: ColorScheme
-    private let design: (FontRole) -> Font.Design
+    private let design: (FontRole) -> Font.Design?
     private let radii: (CGFloat) -> CGFloat
 
     func font(_ role: FontRole, _ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
@@ -119,7 +119,7 @@ extension Skin {
             muted: .gray, ash: Color(white: 0.5), eye: Color(white: 0.06), mana: Color(red: 0.35, green: 0.6, blue: 1),
             fallback: Color(red: 0.6, green: 0.7, blue: 1)),
         motion: .neon, colorScheme: .dark,
-        design: { $0 == .title || $0 == .body ? .default : .monospaced },
+        design: { $0 == .title || $0 == .body ? nil : .monospaced },
         radii: { $0 })
 
     /// Placeholder tokens from the plan; not reachable from the UI until the Cozy PR.
