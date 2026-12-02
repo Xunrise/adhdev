@@ -128,4 +128,14 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         _ = try await api.session("K-1")
         #expect(StubProtocol.requests.last?.url?.path == "/api/acp/K-1" && StubProtocol.requests.last?.httpMethod == "GET")
     }
+
+    @Test func threadQueryAndMissingRoute() async throws {
+        let sample = try fixture("thread-sample")
+        let ok = api { _ in (200, sample) }
+        let page = try await ok.thread("K-1", before: 9, limit: 5)
+        #expect(page.turns.count == 3)
+        #expect(StubProtocol.requests.last?.url?.absoluteString == "http://127.0.0.1:4748/api/acp/K-1/thread?limit=5&before=9")
+        let old = api { _ in (404, Data(#"{"error":"not found"}"#.utf8)) }
+        #expect(try await old.thread("K-1") == ThreadPage(turns: [], more: false))
+    }
 }

@@ -116,6 +116,8 @@ public struct ToolCall: Decodable, Equatable, Sendable {
     public let kind: String?
     /// pending | in_progress | completed | failed
     public let status: String?
+    /// UTF-8 bytes into the turn's reply where the call started (absent from older daemons).
+    public let offset: Int?
 }
 
 public struct SessionLogEntry: Decodable, Equatable, Sendable {
