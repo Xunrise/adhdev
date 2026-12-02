@@ -1,0 +1,172 @@
+//! Fights and their bosses, persisted. A fight groups bosses; a boss is a ticket, fought either by a Claude
+//! session (`agent`) or alone. Every ticket in `doing` is in a fight: one that is in none gets a solo fight.
+use super::view::objectives;
+use super::{emit, Hub, StartArgs};
+use crate::ctx::Ctx;
+use crate::tickets;
+use crate::util::{iso_from_ms, Conflict, NotFound};
+use anyhow::{bail, Result};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::{json, Map, Value};
+
+const FLEE_TO: [&str; 3] = ["canceled", "todo", "backlog"];
+
+fn new_fight(conn: &Connection, now: &str) -> Result<i64> {
+    conn.execute("INSERT INTO fights(created) VALUES(?)", [now])?;
+    Ok(conn.last_insert_rowid())
+}
+
+fn end_empty_fights(conn: &Connection, now: &str) -> Result<()> {
+    conn.execute("UPDATE fights SET ended=? WHERE ended IS NULL AND id NOT IN (SELECT fight FROM bosses)", [now])?;
+    Ok(())
+}
+
+fn set_status(conn: &Connection, key: &str, status: &str) -> Result<()> {
+    let mut f = Map::new();
+    f.insert("status".into(), json!(status));
+    tickets::update(conn, key, &f, None)?;
+    Ok(())
+}
+
+/// Brings the fights in line with the tickets: bosses whose ticket left `doing` (closed, moved, canceled by any
+/// frontend) go, doing tickets in no fight get a solo fight, and emptied fights end.
+pub fn sync(conn: &Connection, now: &str) -> Result<()> {
+    conn.execute("DELETE FROM bosses WHERE ticket NOT IN (SELECT key FROM tickets WHERE status='doing')", [])?;
+    let free = crate::db::rows(
+        conn,
+        "SELECT key FROM tickets WHERE status='doing' AND key NOT IN (SELECT ticket FROM bosses) ORDER BY rank",
+        [],
+    )?;
+    for t in free {
+        let key = t["key"].as_str().unwrap_or_default();
+        let fight = new_fight(conn, now)?;
+        // a Claude session that runs without a fight keeps its card as a Claude boss
+        conn.execute(
+            "INSERT INTO bosses(fight, ticket, agent, joined) VALUES(?,?,?,?)",
+            params![fight, key, super::is_live(conn, key), now],
+        )?;
+    }
+    end_empty_fights(conn, now)
+}
+
+/// Fights with their bosses: ticket, objectives and the session's card.
+pub fn list(ctx: &Ctx, hub: &Hub) -> Result<Value> {
+    let conn = ctx.db()?;
+    let now = iso_from_ms(ctx.now());
+    sync(&conn, &now)?;
+    let bosses = crate::db::rows(
+        &conn,
+        "SELECT b.fight, b.ticket, b.agent, b.joined, t.title, t.body, t.status, t.project, t.priority
+         FROM bosses b JOIN tickets t ON t.key = b.ticket ORDER BY b.fight, b.joined, b.ticket",
+        [],
+    )?;
+    let fights = crate::db::rows(&conn, "SELECT id, created FROM fights WHERE ended IS NULL ORDER BY id", [])?;
+    Ok(Value::Array(
+        fights
+            .into_iter()
+            .map(|f| {
+                let mine: Vec<Value> = bosses
+                    .iter()
+                    .filter(|b| b["fight"] == f["id"])
+                    .map(|b| {
+                        let key = b["ticket"].as_str().unwrap_or_default();
+                        let agent = b["agent"].as_i64() == Some(1);
+                        let (done, total) = objectives(b["body"].as_str().unwrap_or_default());
+                        json!({
+                            "key": key, "title": b["title"], "project": b["project"], "priority": b["priority"],
+                            "status": b["status"], "agent": agent, "joined": b["joined"],
+                            "objectives": {"done": done, "total": total},
+                            "session": hub.summary(&conn, key, agent),
+                        })
+                    })
+                    .collect();
+                json!({"id": f["id"], "created": f["created"], "bosses": mine})
+            })
+            .collect(),
+    ))
+}
+
+/// Puts the ticket into a fight (a new one without `fight`; any earlier fight is left) and into `doing`.
+fn join_db(conn: &Connection, now: &str, key: &str, fight: Option<i64>, agent: bool) -> Result<i64> {
+    let tx = conn.unchecked_transaction()?;
+    let id = match fight {
+        Some(id) => {
+            let open: Option<i64> =
+                tx.query_row("SELECT id FROM fights WHERE id=? AND ended IS NULL", [id], |r| r.get(0)).optional()?;
+            open.ok_or_else(|| NotFound(format!("no fight {id}")))?
+        }
+        None => new_fight(&tx, now)?,
+    };
+    tx.execute("DELETE FROM bosses WHERE ticket=?", [key])?;
+    tx.execute("INSERT INTO bosses(fight, ticket, agent, joined) VALUES(?,?,?,?)", params![id, key, agent, now])?;
+    if tickets::get(&tx, key)?.status != "doing" {
+        set_status(&tx, key, "doing")?;
+    }
+    end_empty_fights(&tx, now)?;
+    tx.commit()?;
+    Ok(id)
+}
+
+/// The ticket joins a fight and is put in `doing`. A Claude boss (`agent`) starts its session at once, seeded with
+/// the ticket; a solo boss has none. Needs the daemon for the session.
+pub fn join(ctx: &Ctx, key: &str, fight: Option<i64>, agent: bool) -> Result<Value> {
+    let conn = ctx.db()?;
+    let t = tickets::get(&conn, key)?;
+    if matches!(t.status.as_str(), "done" | "canceled") {
+        bail!(Conflict(format!("{key} is {}", t.status)));
+    }
+    if let Some(id) = fight {
+        let open = conn.query_row("SELECT 1 FROM fights WHERE id=? AND ended IS NULL", [id], |_| Ok(())).is_ok();
+        if !open {
+            bail!(NotFound(format!("no fight {id}")));
+        }
+    }
+    let hub = if agent { Some(ctx.hub()?) } else { None };
+    if let Some(hub) = &hub {
+        super::block_on(hub.start(key, StartArgs::default()))??;
+    }
+    match join_db(&conn, &iso_from_ms(ctx.now()), key, fight, agent) {
+        Ok(id) => Ok(json!({"fight": id, "key": key, "agent": agent})),
+        Err(e) => {
+            if let Some(hub) = hub {
+                hub.stop(key);
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Leaves the fight: the session stops and the ticket goes to `canceled`, `todo` or `backlog`.
+pub fn flee(ctx: &Ctx, key: &str, status: &str) -> Result<Value> {
+    if !FLEE_TO.contains(&status) {
+        bail!("status must be one of {}", FLEE_TO.join("|"));
+    }
+    let conn = ctx.db()?;
+    tickets::get(&conn, key)?;
+    if let Ok(hub) = ctx.hub() {
+        hub.stop(key);
+    }
+    emit(ctx, key, "unwait", None);
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM bosses WHERE ticket=?", [key])?;
+    set_status(&tx, key, status)?;
+    tickets::event(&tx, key, None, "fled", status)?;
+    end_empty_fights(&tx, &iso_from_ms(ctx.now()))?;
+    tx.commit()?;
+    Ok(json!({"key": key, "status": status}))
+}
+
+/// Closes the ticket (item XP as for any close), removes the boss and stops its session.
+pub fn defeat(ctx: &Ctx, key: &str, summary: &str) -> Result<Value> {
+    let conn = ctx.db()?;
+    let tx = conn.unchecked_transaction()?;
+    tickets::close(&tx, key, None, summary)?;
+    tx.execute("DELETE FROM bosses WHERE ticket=?", [key])?;
+    end_empty_fights(&tx, &iso_from_ms(ctx.now()))?;
+    tx.commit()?;
+    if let Ok(hub) = ctx.hub() {
+        hub.stop(key);
+    }
+    emit(ctx, key, "defeat", None);
+    Ok(json!({"key": key, "status": "done"}))
+}

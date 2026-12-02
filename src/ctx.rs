@@ -5,7 +5,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 #[derive(Clone)]
 pub struct Ctx {
@@ -21,6 +21,9 @@ pub struct Ctx {
     pub calls: Arc<Mutex<Value>>,
     /// Epoch milliseconds; tests replace it to control "now".
     pub clock: Arc<dyn Fn() -> i64 + Send + Sync>,
+    /// The daemon's ACP host. Empty in every other process (the CLI, the TUI, hooks), where `hub()` fails; only
+    /// the daemon hosts Claude sessions. Weak so a hub and its context do not keep each other alive.
+    pub acp: Arc<Mutex<Weak<crate::acp::Hub>>>,
 }
 
 impl Ctx {
@@ -35,6 +38,7 @@ impl Ctx {
             calls: Arc::new(Mutex::new(json!({"last": null, "baseline": crate::palaver::coach_baseline(&coach_file)}))),
             coach_file,
             clock: Arc::new(crate::util::now_ms),
+            acp: Default::default(),
             exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "cockpit".into()),
         }
     }
@@ -51,11 +55,19 @@ impl Ctx {
             exe: "cockpit".into(),
             calls: Arc::new(Mutex::new(json!({"last": null, "baseline": null}))),
             clock: Arc::new(crate::util::now_ms),
+            acp: Default::default(),
         }
     }
 
     pub fn now(&self) -> i64 {
         (self.clock)()
+    }
+
+    /// The ACP host of the daemon this context belongs to.
+    pub fn hub(&self) -> Result<Arc<crate::acp::Hub>> {
+        crate::acp::lock(&self.acp)
+            .upgrade()
+            .ok_or_else(|| anyhow::anyhow!("Claude sessions are hosted by the cockpit daemon; this process has none"))
     }
 
     pub fn db(&self) -> Result<Connection> {

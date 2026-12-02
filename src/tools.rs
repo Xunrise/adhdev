@@ -1,5 +1,6 @@
 //! The tool registry: every cockpit capability as a named tool with a description and params.
 //! One table serves HTTP (`/api/tools`), the CLI (`cockpit tool NAME '{json}'`) and, later, MCP.
+use crate::acp;
 use crate::ctx::Ctx;
 use crate::panes::{self, Sel};
 use crate::projects::{self, Service};
@@ -165,6 +166,30 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "fight.join",
+        desc: "Put a ticket into a fight (a new one unless `fight` names an open one) and into doing; it starts a Claude session seeded with the ticket unless agent is false. Needs the daemon",
+        params: &[("key", "ticket key"), ("fight", "optional: id of an open fight to join"), ("agent", "optional: false for a solo boss without a Claude session (default true)")],
+        run: |c, a| {
+            let agent = match a.get("agent") {
+                None | Some(Value::Null) => true,
+                Some(v) => v.as_bool().ok_or_else(|| anyhow!("agent must be true or false"))?,
+            };
+            acp::fights::join(c, &str_arg(&a, "key")?, opt_int(&a, "fight")?, agent)
+        },
+    },
+    Tool {
+        name: "fight.flee",
+        desc: "Leave the fight: stops the ticket's Claude session and moves the ticket to canceled, todo or backlog",
+        params: &[("key", "ticket key"), ("status", "canceled | todo | backlog")],
+        run: |c, a| acp::fights::flee(c, &str_arg(&a, "key")?, &str_arg(&a, "status")?),
+    },
+    Tool {
+        name: "fight.defeat",
+        desc: "Defeat the boss: closes the ticket (earns item XP), removes it from its fight and stops its Claude session",
+        params: &[("key", "ticket key"), ("summary", "optional: what was done")],
+        run: |c, a| acp::fights::defeat(c, &str_arg(&a, "key")?, &opt_str(&a, "summary").unwrap_or_else(|| "defeated in focus mode".into())),
+    },
+    Tool {
         name: "project.set_account",
         desc: "File a project under an account (client) for the dashboard; an empty account clears it",
         params: &[("project", "cockpit project"), ("account", "account name, created when new; empty clears")],
@@ -272,7 +297,13 @@ pub const TOOLS: &[Tool] = &[
         name: "ticket.start",
         desc: "Start a Claude session for a ticket in its own window of the cockpit's tmux; restarts Claude when it exited in that window, does nothing when it is running",
         params: &[("key", "ticket key")],
-        run: |c, a| panes::start_ticket(&c.db()?, &c.tmux, &str_arg(&a, "key")?),
+        run: |c, a| {
+            let (conn, key) = (c.db()?, str_arg(&a, "key")?);
+            if crate::acp::is_live(&conn, &key) {
+                bail!(crate::util::Conflict(format!("{key} already has a Claude session in the dashboard (ACP); stop it first")));
+            }
+            panes::start_ticket(&conn, &c.tmux, &key)
+        },
     },
     Tool {
         name: "ticket.link_meeting",
@@ -649,6 +680,9 @@ mod tests {
             "item.undo",
             "item.mirror",
             "project.set_account",
+            "fight.join",
+            "fight.flee",
+            "fight.defeat",
             "focus.start",
             "focus.adjust",
             "focus.stop",

@@ -22,6 +22,8 @@ use tokio_stream::wrappers::BroadcastStream;
 
 pub struct AppState {
     pub ctx: Ctx,
+    /// Claude sessions over ACP, also reachable from tools through `ctx.hub()`.
+    pub acp: Arc<crate::acp::Hub>,
     tx: broadcast::Sender<String>,
     last: Mutex<String>,
     started_ms: i64,
@@ -30,7 +32,14 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(ctx: Ctx) -> Arc<Self> {
+        let spawn = crate::acp::real_spawn(ctx.clone());
+        Self::with_spawn(ctx, spawn)
+    }
+
+    /// With another way to start agents (tests hand out in-process fakes).
+    pub fn with_spawn(ctx: Ctx, spawn: crate::acp::Spawn) -> Arc<Self> {
         Arc::new(AppState {
+            acp: crate::acp::Hub::new(ctx.clone(), spawn),
             ctx,
             tx: broadcast::channel(16).0,
             last: Mutex::new(String::new()),
@@ -41,11 +50,13 @@ impl AppState {
 
     /// Publishes the summary to SSE listeners when it changed since the last tick. Hooks write the database
     /// from other processes, so the stream polls a digest instead of being pushed to.
-    /// Completes a focus block whose time is up, so a round ends even when no app is open.
+    /// Completes a focus block whose time is up, so a round ends even when no app is open, and stops the Claude
+    /// sessions of tickets closed elsewhere.
     pub fn expire(&self) {
         if let Err(e) = self.ctx.db().and_then(|c| crate::focus::tick(&c, self.ctx.now())) {
             eprintln!("focus tick: {e:#}");
         }
+        self.acp.reap();
     }
 
     pub fn tick(&self) {
@@ -120,6 +131,13 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/focus/history", get(focus_history_route))
         .route("/api/rounds", get(rounds_route))
         .route("/api/ingest", post(ingest_route))
+        .route("/api/fights", get(fights_route))
+        .route("/api/acp/:key", get(acp_get))
+        .route("/api/acp/:key/start", post(acp_start))
+        .route("/api/acp/:key/prompt", post(acp_prompt))
+        .route("/api/acp/:key/permission", post(acp_permission))
+        .route("/api/acp/:key/cancel", post(acp_cancel))
+        .route("/api/acp/:key/stop", post(acp_stop))
         .route("/api/pane/:sid", get(pane_screen))
         .route("/api/pane/:sid/send", post(pane_send))
         .layer(middleware::from_fn(guard))
@@ -131,6 +149,7 @@ async fn health(State(s): State<Arc<AppState>>) -> Json<Value> {
         "pid": std::process::id(), "port": s.port.load(std::sync::atomic::Ordering::Relaxed), "db": s.ctx.db_path,
         "started": iso_from_ms(s.started_ms), "uptime_s": (now_ms() - s.started_ms) / 1000, "version": env!("CARGO_PKG_VERSION"),
         "build": crate::util::build_id(),
+        "acp": s.ctx.db().map(|c| crate::acp::agent_status(&c)).unwrap_or_else(|_| json!({"bin": null, "usable": false})),
     }))
 }
 
@@ -199,6 +218,64 @@ async fn ingest_route(State(s): State<Arc<AppState>>, Json(body): Json<Value>) -
     })
     .await
     .map(Json)
+}
+
+/// Fights with their bosses and the session card of each (see `acp::fights::list`).
+async fn fights_route(State(s): State<Arc<AppState>>) -> ApiResult {
+    Ok(Json(blocking(move || crate::acp::fights::list(&s.ctx, &s.acp)).await?))
+}
+
+fn body_json(body: &Bytes) -> Result<Value, ApiError> {
+    if body.is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_slice(body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("bad JSON: {e}")))
+}
+
+fn required(v: &Value, field: &str) -> Result<String, ApiError> {
+    match v[field].as_str() {
+        Some(t) if !t.trim().is_empty() => Ok(t.to_string()),
+        _ => Err(ApiError(StatusCode::BAD_REQUEST, format!("{field} required"))),
+    }
+}
+
+/// One Claude session's view; `{"state": "none"}` when there is none. Poll it.
+async fn acp_get(State(s): State<Arc<AppState>>, Path(key): Path<String>) -> ApiResult {
+    Ok(Json(blocking(move || s.acp.view(&key)).await?))
+}
+
+/// `{prompt?, minutes?}`: starts (or resumes) the session. A fresh ticket session works on its ticket at once;
+/// `minutes` is the round length the quest giver (`quest:<project>`) plans for. 409 when a tmux session has the ticket.
+async fn acp_start(State(s): State<Arc<AppState>>, Path(key): Path<String>, body: Bytes) -> ApiResult {
+    let v = body_json(&body)?;
+    let args = crate::acp::StartArgs {
+        prompt: v["prompt"].as_str().filter(|p| !p.trim().is_empty()).map(String::from),
+        minutes: v["minutes"].as_f64(),
+        resume_only: false,
+    };
+    Ok(Json(s.acp.start(&key, args).await?))
+}
+
+/// `{text}`: a user turn; 409 while one runs. Brings a session back after a daemon restart.
+async fn acp_prompt(State(s): State<Arc<AppState>>, Path(key): Path<String>, body: Bytes) -> ApiResult {
+    let text = required(&body_json(&body)?, "text")?;
+    Ok(Json(s.acp.prompt(&key, &text).await?))
+}
+
+/// `{optionId}`: answers the pending permission request with one of its options.
+async fn acp_permission(State(s): State<Arc<AppState>>, Path(key): Path<String>, body: Bytes) -> ApiResult {
+    let option = required(&body_json(&body)?, "optionId")?;
+    Ok(Json(s.acp.permission(&key, &option).await?))
+}
+
+async fn acp_cancel(State(s): State<Arc<AppState>>, Path(key): Path<String>) -> ApiResult {
+    Ok(Json(s.acp.cancel(&key).await?))
+}
+
+/// Kills the agent; the session stays resumable.
+async fn acp_stop(State(s): State<Arc<AppState>>, Path(key): Path<String>) -> ApiResult {
+    s.acp.stop(&key);
+    Ok(Json(blocking(move || s.acp.view(&key)).await?))
 }
 
 async fn state_route(State(s): State<Arc<AppState>>) -> ApiResult {
@@ -282,6 +359,7 @@ async fn pane_send(State(s): State<Arc<AppState>>, Path(sid): Path<String>, Json
 pub async fn serve(state: Arc<AppState>, listener: tokio::net::TcpListener) -> anyhow::Result<()> {
     // Create and migrate the database once, before the tick and the first request open it concurrently.
     state.ctx.db()?;
+    state.acp.recover()?;
     let st = state.clone();
     tokio::spawn(async move {
         let mut t = tokio::time::interval(std::time::Duration::from_secs(1));
@@ -315,7 +393,7 @@ pub async fn serve(state: Arc<AppState>, listener: tokio::net::TcpListener) -> a
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::db::tempdir::Dir;
     use crate::tmux::Tmux;
@@ -331,7 +409,7 @@ mod tests {
         (d, state, r)
     }
 
-    fn req(method: &str, uri: &str, host: Option<&str>, tk: bool, body: &str) -> Request<Body> {
+    pub(crate) fn req(method: &str, uri: &str, host: Option<&str>, tk: bool, body: &str) -> Request<Body> {
         let mut b = Request::builder().method(method).uri(uri);
         if let Some(h) = host {
             b = b.header("host", h);
@@ -342,7 +420,7 @@ mod tests {
         b.header("content-type", "application/json").body(Body::from(body.to_string())).unwrap()
     }
 
-    async fn send(r: &Router, rq: Request<Body>) -> (StatusCode, Value) {
+    pub(crate) async fn send(r: &Router, rq: Request<Body>) -> (StatusCode, Value) {
         let res = r.clone().oneshot(rq).await.unwrap();
         let status = res.status();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();

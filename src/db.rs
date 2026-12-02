@@ -46,6 +46,12 @@ const MIGRATIONS: &[&str] = &[
        started TEXT NOT NULL, ended TEXT, outcome TEXT CHECK(outcome IN ('completed','abandoned')), xp INTEGER, breakdown TEXT);
      CREATE TABLE round_signals(round INTEGER NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, boss TEXT, value TEXT);
      CREATE INDEX round_signals_round ON round_signals(round);",
+    // v6: fights (groups of bosses), their bosses (a ticket is in at most one fight) and the ACP session behind a Claude boss
+    "CREATE TABLE fights(id INTEGER PRIMARY KEY, created TEXT NOT NULL, ended TEXT);
+     CREATE TABLE bosses(fight INTEGER NOT NULL, ticket TEXT NOT NULL, agent INTEGER NOT NULL DEFAULT 1, joined TEXT NOT NULL,
+       PRIMARY KEY(fight, ticket));
+     CREATE UNIQUE INDEX bosses_ticket ON bosses(ticket);
+     CREATE TABLE acp_sessions(key TEXT PRIMARY KEY, session_id TEXT, cwd TEXT NOT NULL, kind TEXT NOT NULL, started TEXT NOT NULL, ended TEXT);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -152,6 +158,10 @@ mod tests {
         assert!(c
             .execute("INSERT INTO focus(kind, planned_min, started, outcome) VALUES('focus',1,'x','won')", [])
             .is_err());
+        assert!(
+            c.prepare("SELECT agent FROM bosses").is_ok() && c.prepare("SELECT session_id FROM acp_sessions").is_ok()
+        );
+        assert!(c.prepare("SELECT ended FROM fights").is_ok());
         assert!(c.prepare("SELECT account FROM projects").is_ok() && c.prepare("SELECT ticket FROM items").is_ok());
     }
 }
