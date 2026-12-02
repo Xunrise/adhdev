@@ -80,6 +80,16 @@ public actor API {
         try decode(SessionView.self, from: try await send("GET", Self.acpPath(key, nil), body: nil), decoder: Board.decoder)
     }
 
+    /// One page of a ticket's stored turns, newest first; `before` is a turn id. An older daemon without the route
+    /// yields an empty page.
+    public func thread(_ key: String, before: Int? = nil, limit: Int = 20) async throws -> ThreadPage {
+        var path = Self.acpPath(key, "thread") + "?limit=\(limit)"
+        if let before { path += "&before=\(before)" }
+        do {
+            return try decode(ThreadPage.self, from: try await send("GET", path, body: nil), decoder: Board.decoder)
+        } catch APIError.server(404, _) { return ThreadPage(turns: [], more: false) }
+    }
+
     /// `POST /api/acp/:key/<action>` (start, prompt, permission, cancel, stop); answers with the new view.
     public func acp(_ key: String, _ action: String, _ args: some Encodable = [String: String]()) async throws -> SessionView {
         let data = try await send("POST", Self.acpPath(key, action), body: try JSONEncoder().encode(args))

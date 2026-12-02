@@ -115,6 +115,32 @@ public enum Tuning {
         public static let logSizeDefault = 10.0
         /// Longer replies skip the per-letter pop in the input.
         public static let poppingLetters = 160
+        /// A code block longer than this folds behind "show N more lines".
+        public static let codeFoldLines = 7
+    }
+
+    /// The fight stage: where bosses stand and how far they sway. Points.
+    public enum Stage {
+        /// A stage this wide or narrower (reading mode) stacks its bosses in a strip.
+        public static let stripMaxWidth = 220.0
+        /// One boss at scale 1, HUD and bubble anchor included.
+        public static let footprintWidth = 130.0
+        public static let footprintHeight = 140.0
+        /// Kept clear at the stage edges.
+        public static let margin = 8.0
+        /// Nominal sway before it is clamped to the room a boss has.
+        public static let swayX = 18.0
+        public static let swayY = 10.0
+        public static let swayPeriod = 6.0
+        /// The cozy window, as a fraction of the stage, its minimum size, top offset and the gap below it.
+        public static let windowWidthFraction = 0.4
+        public static let windowHeightFraction = 0.24
+        public static let windowMinWidth = 140.0
+        public static let windowMinHeight = 70.0
+        public static let windowTop = 16.0
+        public static let windowGap = 12.0
+        /// The Neon ship's strip along the bottom, kept clear of bosses in row mode.
+        public static let shipReserve = 56.0
     }
 
     /// Rounds: the reading credit, prep activity, the combo meter and the reward preview. Scoring itself is the

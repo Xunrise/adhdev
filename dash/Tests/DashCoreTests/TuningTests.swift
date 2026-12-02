@@ -46,6 +46,15 @@ struct TuningTests {
         #expect([T.miniCrabFPS, T.starfieldFPS, T.pickRadius, T.toastSeconds] == [5, 15, 90, 5])
         #expect([T.logSizeMin, T.logSizeMax, T.logSizeDefault] == [8, 18, 10] && T.poppingLetters == 160)
         #expect(Tuning.Poll.fights == 1)
+        #expect(T.codeFoldLines == 7)
+    }
+
+    @Test func stage() {
+        typealias T = Tuning.Stage
+        #expect([T.stripMaxWidth, T.footprintWidth, T.footprintHeight, T.margin] == [220, 130, 140, 8])
+        #expect([T.swayX, T.swayY, T.swayPeriod] == [18, 10, 6])
+        #expect([T.windowWidthFraction, T.windowHeightFraction, T.windowMinWidth, T.windowMinHeight] == [0.4, 0.24, 140, 70])
+        #expect([T.windowTop, T.windowGap, T.shipReserve] == [16, 12, 56])
     }
 
     @Test func round() {
