@@ -14,13 +14,12 @@ struct ListScreen: View {
                 Text("NOTHING HERE").font(.system(size: 12, weight: .heavy, design: .monospaced)).opacity(0.35)
                     .frame(maxWidth: .infinity).padding(.top, 80)
             }
-            LazyVStack(alignment: .leading, spacing: 22) {
+            // headers and rows are siblings of one lazy stack, so only the rows on screen are built
+            LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(sections) { s in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("\(s.title) · \(s.entries.count)").font(.system(size: 11, weight: .heavy, design: .monospaced))
-                            .foregroundColor(color(s)).padding(.leading, 4)
-                        ForEach(s.entries) { ItemRow(entry: $0, showWhere: showWhere) }
-                    }
+                    Text("\(s.title) · \(s.entries.count)").font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .foregroundColor(color(s)).padding(.leading, 4).padding(.top, 16)
+                    ForEach(s.entries) { ItemRow(entry: $0, showWhere: showWhere) }
                 }
             }
             .padding(20)

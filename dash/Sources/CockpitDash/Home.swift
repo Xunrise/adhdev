@@ -117,10 +117,10 @@ private struct GridCell: View {
     var body: some View {
         if cell.future {
             Color.clear.frame(width: 13, height: 13)
-        } else if cell.xp > 0 {
-            JuicyButton(color: .cyan, lift: 1.6, radius: 3, action: open) { square }
         } else {
-            square.onTapGesture { Sound.click(); Haptics.tap(); open() }
+            // a year of cells: a plain tap target, not a JuicyButton with its overlay layers per cell
+            square.scaleEffect(hover && cell.xp > 0 ? 1.4 : 1).animation(.spring(response: 0.25, dampingFraction: 0.6), value: hover)
+                .onTapGesture { Sound.click(); Haptics.tap(); open() }
         }
     }
 
