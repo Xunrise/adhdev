@@ -97,6 +97,8 @@ struct TicketPanel: View {
             }
         }
 
+        ClaudePanel(key: key)
+
         Panel("DESCRIPTION") {
             TextEditor(text: $bodyDraft)
                 .font(.system(size: 13)).scrollContentBackground(.hidden).frame(minHeight: 110)

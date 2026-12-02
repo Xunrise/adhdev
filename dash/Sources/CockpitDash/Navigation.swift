@@ -10,6 +10,8 @@ enum Screen: Hashable {
     case client(String)
     /// The task view of a board ref (`cockpit:KEY` or `source:ext_id`).
     case task(String)
+    /// A fight, by id.
+    case battle(Int)
 }
 
 /// Current screen plus back/forward history. Every screen change, from a click or a swipe, hands off with the

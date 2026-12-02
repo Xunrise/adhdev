@@ -34,8 +34,8 @@ final class BoardStore {
     private var accountColors: [String: Color] = [:]
     /// The latest completion, offered for undo for `Tuning.Feedback.undoToast` seconds.
     var undoOffer: UndoOffer?
-    /// The round combo that pitches the completion chord; the fight store (later) raises it, 1 otherwise.
-    var combo = 1
+    /// The round's tier step (1...4) that pitches the completion chord; 1 outside a round.
+    private(set) var combo = 1
 
     let api: API
     private var lastLevel: Int?
@@ -82,6 +82,8 @@ final class BoardStore {
         }
         if f != focus { focus = f }
         if l.round != round { round = l.round }
+        let step = Combo.step(tier: l.round?.tier)
+        if step != combo { combo = step }
         let offer = FocusTimer.breakOffer(f, dismissed: dismissedBreak, now: Date())
         if offer != breakOffer { breakOffer = offer }
         return moved
@@ -107,9 +109,14 @@ final class BoardStore {
 
     func color(account: String) -> Color { accountColors[account] ?? Neon.fallback }
 
+    /// Shows a failure in the top bar (until the next own call or poll success clears it).
+    func report(_ message: String) { error = message; errorIsPoll = false }
+
     /// A tool call whose failure shows in the top bar instead of throwing.
     func call<T: Decodable & Sendable>(_ name: String, _ args: some Encodable & Sendable = [String: String](), as: T.Type = T.self) async -> T? {
         do { return try await api.tool(name, args, as: T.self) } catch {
+            // A view that went away cancels its own load; that is not a failure.
+            if Task.isCancelled { return nil }
             self.error = "\(name): \(error.localizedDescription)"; errorIsPoll = false
             return nil
         }

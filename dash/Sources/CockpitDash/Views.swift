@@ -6,6 +6,23 @@ struct Dash: View {
     @Environment(BoardStore.self) private var store
 
     var body: some View {
+        Group {
+            // The battle fills the window; everything else lives under the top bar and beside the sidebar.
+            if case .battle(let id) = nav.screen {
+                BattleScreen(fightID: id)
+                    .transition(.asymmetric(insertion: .scale(scale: 1.08).combined(with: .opacity), removal: .opacity))
+            } else {
+                shell
+            }
+        }
+        .background(Neon.bg)
+        .foregroundColor(.white)
+        .overlay(LevelUpBanner())
+        .overlay(alignment: .bottom) { UndoToast().padding(20) }
+        .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
+    }
+
+    private var shell: some View {
         VStack(spacing: 0) {
             TopBar().padding(.horizontal, 20).padding(.vertical, 14)
             Divider().overlay(.white.opacity(0.1))
@@ -21,11 +38,7 @@ struct Dash: View {
                         removal: .scale(scale: 1.015).combined(with: .opacity)))
             }
         }
-        .background(Neon.bg)
-        .foregroundColor(.white)
-        .overlay(LevelUpBanner())
-        .overlay(alignment: .bottom) { UndoToast().padding(20) }
-        .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
+        .transition(.opacity)
     }
 
     @ViewBuilder private var content: some View {
@@ -37,6 +50,7 @@ struct Dash: View {
         case .now: ListScreen(sections: store.nowSections, showWhere: true)
         case .client(let name): ListScreen(sections: store.clientSections[name] ?? [], showWhere: false)
         case .task(let ref): TaskScreen(ref: ref)
+        case .battle: EmptyView()  // shown by `body`
         }
     }
 }
@@ -92,7 +106,7 @@ struct TopBar: View {
         let s = store.board?.stats
         HStack(spacing: 24) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("LV \(s?.level ?? 1)").font(.system(size: 26, weight: .black, design: .monospaced))
+                Text("LV \(s?.level ?? 1)").font(.system(size: 26, weight: .black, design: .monospaced)).fixedSize()
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: s?.level)
                 VStack(alignment: .leading, spacing: 4) {
                     let barWidth = 180.0
@@ -112,6 +126,7 @@ struct TopBar: View {
             stat("◉", "\(s?.focusToday ?? 0) focus")
             if let e = store.error { Text(e).font(.caption).foregroundColor(Neon.red).lineLimit(1) }
             Spacer()
+            FightCards()
             FocusDock()
         }
     }
