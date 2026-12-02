@@ -32,6 +32,11 @@ public struct Wording: Sendable {
     public let interrupt: String
     public let replyHint: @Sendable (String) -> String
     public let objectivesHint: String
+    /// The Reader: tab names, the teaser's call to read on, the "asks you" box, the answer pin, the typed-letters count
+    /// and the permission strip's lead ("KEY" + this).
+    public let readerThread, readerTicket, readerAll, readAll, asksYou, answering: String
+    public let ammo: @Sendable (Int) -> String
+    public let wantsTo: String
 
     // MARK: Claude panel
     public let noSessionHint, soloBossHint, enterFight, newFight: String
@@ -112,6 +117,8 @@ public extension Wording {
         defeat: "Defeat", fleeFrom: "Flee from", interrupt: "⛔ Interrupt",
         replyHint: { "reply to \($0) · ⏎ to fire" },
         objectivesHint: "use \"- [ ] …\" lines for objectives (they become the boss's HP)",
+        readerThread: "Thread", readerTicket: "Ticket", readerAll: "All", readAll: "⎵ read all", asksYou: "Asks you",
+        answering: "answering", ammo: { "\($0) rounds" }, wantsTo: "wants to:",
         noSessionHint: "No session yet. A fight starts Claude on this ticket.",
         soloBossHint: "Solo boss: no Claude on it.",
         enterFight: "⚔ Enter fight", newFight: "⚔ New fight",
@@ -163,6 +170,8 @@ public extension Wording {
         defeat: "Tuck in", fleeFrom: "Let it nap ·", interrupt: "🤫 Hush",
         replyHint: { "reply to \($0) · ⏎ to send" },
         objectivesHint: "use \"- [ ] …\" lines for the little things (they fill the cat's tea)",
+        readerThread: "Chat", readerTicket: "Story", readerAll: "Everyone", readAll: "⎵ read all", asksYou: "Asks you",
+        answering: "answering", ammo: { _ in "" }, wantsTo: "would like to:",
         noSessionHint: "No session yet. A visit wakes Claude up on this ticket.",
         soloBossHint: "Solo cat: no Claude on it.",
         enterFight: "🍵 Join the visit", newFight: "🍵 New visit",

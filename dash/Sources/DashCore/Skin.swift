@@ -20,6 +20,8 @@ public struct Motion: Equatable, Sendable {
     public var sparks: Int
     /// A boss that needs you replays its sound this often.
     public var needsRepeat: TimeInterval
+    /// The screen edge flashes when a boss starts needing you (as it does on an error).
+    public var needsFlash = true
 
     public static let neon = Motion(
         revealRate: Tuning.Battle.revealRate, flight: Tuning.Battle.flight, letterGap: Tuning.Battle.letterGap,

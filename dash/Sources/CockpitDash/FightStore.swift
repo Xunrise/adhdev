@@ -44,6 +44,7 @@ final class FightStore {
     @ObservationIgnored private var watchers: [String: Int] = [:]
     /// Set by the battle: events of the watched sessions (attacks, warnings, tool calls).
     @ObservationIgnored var onEvents: ((String, [BossEvent]) -> Void)?
+    @ObservationIgnored private var threads: [String: ThreadModel] = [:]
 
     private let board: BoardStore
     private var api: API { board.api }
@@ -94,6 +95,33 @@ final class FightStore {
     func enterBattle(_ id: Int) { battleFight = id }
     func leaveBattle() { battleFight = nil }
 
+    // MARK: thread
+
+    /// The Reader's model of `key`'s conversation; created on first ask, filled by `loadThread`.
+    func thread(_ key: String) -> ThreadModel {
+        if let t = threads[key] { return t }
+        let t = ThreadModel(key: key)
+        t.setLive(sessions[key]?.view)
+        threads[key] = t
+        return t
+    }
+
+    /// (Re)loads the newest page. Called on a new target, after an attack and when a session ends: no polling.
+    func loadThread(_ key: String) async {
+        let t = thread(key)
+        guard t.begin() else { return }
+        defer { t.end() }
+        if let page = try? await api.thread(key, limit: Tuning.Reader.pageSize) { t.merge(page, older: false) }
+    }
+
+    /// The page before the oldest loaded turn.
+    func loadOlder(_ key: String) async {
+        let t = thread(key)
+        guard t.more, let before = t.turns.first?.id, t.begin() else { return }
+        defer { t.end() }
+        if let page = try? await api.thread(key, before: before, limit: Tuning.Reader.pageSize) { t.merge(page, older: true) }
+    }
+
     // MARK: polling
 
     private func apply(_ list: [Fight]) {
@@ -110,11 +138,17 @@ final class FightStore {
 
     private func apply(_ v: SessionView) {
         guard let m = sessions[v.key] else { return }
+        var reload = false
         if let old = m.view, old != v {
             let events = BossEvents.between(old, v)
             if !events.isEmpty { onEvents?(v.key, events) }
+            reload = events.contains { if case .attack = $0 { true } else { false } } || (old.state != .ended && v.state == .ended)
         }
         if m.view != v { m.view = v }
+        if let t = threads[v.key] {
+            t.setLive(v)
+            if reload { Task { await loadThread(v.key) } }
+        }
     }
 
     // MARK: battle target

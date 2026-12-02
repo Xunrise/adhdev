@@ -117,6 +117,21 @@ public enum Tuning {
         public static let poppingLetters = 160
         /// A code block longer than this folds behind "show N more lines".
         public static let codeFoldLines = 7
+        /// A boss's HUD (bars, status line) fades in over this long while the mouse is on it.
+        public static let hudFade = 0.15
+    }
+
+    /// The fight screen's columns and the Reader. Points.
+    public enum Reader {
+        public static let sideWidth = 260.0
+        public static let width = 440.0
+        /// Reading mode: the history list and the widest the article gets.
+        public static let historyWidth = 250.0
+        public static let articleMax = 680.0
+        /// Turns per page of the thread.
+        public static let pageSize = 20
+        /// Lines of the teaser on the stage.
+        public static let teaserLines = 3
     }
 
     /// The fight stage: where bosses stand and how far they sway. Points.
