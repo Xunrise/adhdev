@@ -141,7 +141,7 @@ public struct ThreadMessage: Equatable, Identifiable, Sendable {
     }
 }
 
-public enum Thread {
+public enum Conversation {
     /// Claude's side of a turn: the reply split at its tool calls, tags stripped, runs of tools folded.
     public static func message(from turn: Turn) -> ThreadMessage {
         var blocks = blocks(reply: turn.reply, tools: turn.tools)
@@ -261,7 +261,7 @@ public enum ThreadHistory {
         return out
     }
 
-    private static func message(_ t: Turn) -> ThreadMessage { Thread.message(from: t) }
+    private static func message(_ t: Turn) -> ThreadMessage { Conversation.message(from: t) }
 }
 
 // MARK: - Answering and quoting

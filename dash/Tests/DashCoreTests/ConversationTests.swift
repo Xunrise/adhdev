@@ -27,7 +27,7 @@ private func view(_ state: String, message: String, tools: [ToolCall] = [], user
     return v
 }
 
-struct ThreadTests {
+struct ConversationTests {
     @Test func tagsAreStrippedAndStatusDropped() {
         let p = ReplyTags.split("[[status]] reading files\n[[say]] Hello there\nsecond line\n[[ask]]\nwhich branch?\n[[warn]] careful")
         #expect(p == [
@@ -46,19 +46,19 @@ struct ThreadTests {
 
     @Test func streamedSayChunksBecomeOneMessage() {
         // The stored reply is the raw concatenation of chunks, so tags can sit mid-stream.
-        let m = Thread.message(from: turn(1, reply: "[[say]] he" + "llo\n[[say]] world\n[[status]] last"))
+        let m = Conversation.message(from: turn(1, reply: "[[say]] he" + "llo\n[[say]] world\n[[status]] last"))
         #expect(m.blocks == [.text("hello"), .text("world")])
         #expect(m.text == "hello\n\nworld")
     }
 
     @Test func toolsSplitTheReplyAndFold() {
         let reply = "before\n\nafter"
-        let m = Thread.message(from: turn(1, reply: reply, tools: [tool("A", at: 6, id: "1"), tool("B", at: 6, id: "2"), tool("C", at: 6, id: "3")]))
+        let m = Conversation.message(from: turn(1, reply: reply, tools: [tool("A", at: 6, id: "1"), tool("B", at: 6, id: "2"), tool("C", at: 6, id: "3")]))
         #expect(m.blocks == [.text("before"), .tools(3, ["A", "B", "C"]), .text("after")])
     }
 
     @Test func toolRunsSeparatedByTextStaySeparate() {
-        let m = Thread.message(from: turn(1, reply: "ab", tools: [tool("A", at: 0, id: "1"), tool("B", at: 1, id: "2"), tool("C", at: 2, id: "3")]))
+        let m = Conversation.message(from: turn(1, reply: "ab", tools: [tool("A", at: 0, id: "1"), tool("B", at: 1, id: "2"), tool("C", at: 2, id: "3")]))
         #expect(m.blocks == [.tools(1, ["A"]), .text("a"), .tools(1, ["B"]), .text("b"), .tools(1, ["C"])])
     }
 
@@ -66,60 +66,60 @@ struct ThreadTests {
         let reply = "Grüße 🎉 ok done"
         let at = "Grüße 🎉 ".utf8.count  // 6 characters + emoji: far fewer characters than bytes
         #expect(at > "Grüße 🎉 ".count)
-        let m = Thread.message(from: turn(1, reply: reply, tools: [tool("T", at: at)]))
+        let m = Conversation.message(from: turn(1, reply: reply, tools: [tool("T", at: at)]))
         #expect(m.blocks == [.text("Grüße 🎉"), .tools(1, ["T"]), .text("ok done")])
     }
 
     @Test func aMidCharacterOffsetSnapsBack() {
-        let m = Thread.message(from: turn(1, reply: "a🎉b", tools: [tool("T", at: 3)]))  // inside the emoji
+        let m = Conversation.message(from: turn(1, reply: "a🎉b", tools: [tool("T", at: 3)]))  // inside the emoji
         #expect(m.blocks == [.text("a"), .tools(1, ["T"]), .text("🎉b")])
         // Missing and out-of-range offsets go to the end.
-        let n = Thread.message(from: turn(2, reply: "hi", tools: [tool("T", at: nil), tool("U", at: 99)]))
+        let n = Conversation.message(from: turn(2, reply: "hi", tools: [tool("T", at: nil), tool("U", at: 99)]))
         #expect(n.blocks == [.text("hi"), .tools(2, ["T", "U"])])
     }
 
     @Test func aTagKindSurvivesAToolCall() {
-        let m = Thread.message(from: turn(1, reply: "[[ask]] first\nsecond", tools: [tool("T", at: 13)]))
+        let m = Conversation.message(from: turn(1, reply: "[[ask]] first\nsecond", tools: [tool("T", at: 13)]))
         #expect(m.blocks == [.ask("first"), .tools(1, ["T"]), .ask("second")])
     }
 
     @Test func aTurnErrorIsAppended() {
-        let m = Thread.message(from: turn(1, reply: "", error: "boom"))
+        let m = Conversation.message(from: turn(1, reply: "", error: "boom"))
         #expect(m.blocks == [.note(kind: "error", text: "boom")])
     }
 
     @Test func theSeedFoldsIntoABriefing() {
-        let all = Thread.assemble(stored: [turn(1, kind: "seed", prompt: "Ticket K-1: t\n\nbody", reply: "ok"), turn(2, prompt: "do it", reply: "done")], live: nil)
+        let all = Conversation.assemble(stored: [turn(1, kind: "seed", prompt: "Ticket K-1: t\n\nbody", reply: "ok"), turn(2, prompt: "do it", reply: "done")], live: nil)
         #expect(all.map(\.role) == [.briefing, .claude, .you, .claude])
         #expect(all[0].text == "Ticket K-1: t\n\nbody")
         // A user-supplied first prompt is not a briefing.
-        #expect(Thread.assemble(stored: [turn(1, kind: "user", prompt: "hi", reply: "yo")], live: nil).first?.role == .you)
+        #expect(Conversation.assemble(stored: [turn(1, kind: "user", prompt: "hi", reply: "yo")], live: nil).first?.role == .you)
     }
 
     @Test func storedTurnsComeOldestFirstWhateverTheirOrder() {
-        let all = Thread.assemble(stored: [turn(3, reply: "c"), turn(1, reply: "a"), turn(2, reply: "b")], live: nil)
+        let all = Conversation.assemble(stored: [turn(3, reply: "c"), turn(1, reply: "a"), turn(2, reply: "b")], live: nil)
         #expect(all.filter { $0.role == .claude }.map(\.text) == ["a", "b", "c"])
     }
 
     @Test func theLiveTurnIsAppendedOnlyWhileWorkingOrNeeding() {
         let stored = [turn(1, reply: "done")]
         for (state, shown) in [("working", true), ("needs", true), ("turn", false), ("ended", false), ("starting", false), ("none", false)] {
-            let all = Thread.assemble(stored: stored, live: view(state, message: "[[say]] typing", user: "next"))
+            let all = Conversation.assemble(stored: stored, live: view(state, message: "[[say]] typing", user: "next"))
             #expect(all.contains { $0.live } == shown, "\(state)")
         }
-        let all = Thread.assemble(stored: stored, live: view("working", message: "typing", user: "next"))
+        let all = Conversation.assemble(stored: stored, live: view("working", message: "typing", user: "next"))
         #expect(all.suffix(2).map(\.role) == [.you, .claude] && all.last?.text == "typing" && all.last?.live == true)
         // Nothing streamed yet and no prompt in the log: nothing to add.
-        #expect(Thread.assemble(stored: stored, live: view("working", message: "")).count == 2)
+        #expect(Conversation.assemble(stored: stored, live: view("working", message: "")).count == 2)
     }
 
     @Test func liveToolsUseTheirOffsets() {
-        let all = Thread.assemble(stored: [], live: view("working", message: "ab", tools: [tool("T", at: 1)]))
+        let all = Conversation.assemble(stored: [], live: view("working", message: "ab", tools: [tool("T", at: 1)]))
         #expect(all.last?.blocks == [.text("a"), .tools(1, ["T"]), .text("b")])
     }
 
     @Test func questionsMergeAsksAndSentences() {
-        let m = Thread.message(from: turn(1, reply: "Done. Should I push?\n[[ask]] Should I push?\n[[ask]] Which branch?"))
+        let m = Conversation.message(from: turn(1, reply: "Done. Should I push?\n[[ask]] Should I push?\n[[ask]] Which branch?"))
         #expect(m.questions == ["Should I push?", "Which branch?"])
     }
 
@@ -151,7 +151,7 @@ struct ThreadTests {
         let seed = try #require(page.turns.last)
         #expect(seed.isSeed && seed.round == nil && seed.stopReason == "end_turn" && seed.error == nil)
         #expect(seed.tools.first?.offset == 20 && seed.tools.first?.title == "Read it")
-        let m = Thread.message(from: seed)
+        let m = Conversation.message(from: seed)
         #expect(m.blocks == [.text("first\n\n    indented"), .tools(1, ["Read it"]), .text("then more")])
     }
 }
