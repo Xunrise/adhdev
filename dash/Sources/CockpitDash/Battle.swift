@@ -17,6 +17,9 @@ final class Battle {
         /// Bars ease towards their values.
         var hp = 1.0
         var mana = 1.0
+        /// 0...1: the HUD's bars and status line fade in while the mouse is on this boss.
+        var hud = 0.0
+        var look = BossLook.of(.none)
     }
     struct Shot { let ch: Character; let start: CGPoint; let fired: Date; let delay: Double; let side: CGFloat; let target: String }
     struct Spark { let p: CGPoint; let v: CGVector; let born: Date; let color: Color }
@@ -27,14 +30,30 @@ final class Battle {
     private(set) var hits = 0
     private(set) var shakes = 0
     private(set) var shakePower = 0.0
-    /// Last attack per boss: the dialogue types from it, the "!" bubble lives 4 s from it.
+    /// Last attack per boss: the orb and the "!" bubble live from it.
     private(set) var attacks: [String: Date] = [:]
+    /// Batches of effects still alive. The full-screen overlay for letters, sparks and pops is mounted only while
+    /// this is above zero.
+    private(set) var fxCount = 0
 
     @ObservationIgnored var anim: [String: Anim] = [:]
     @ObservationIgnored var shots: [Shot] = []
     @ObservationIgnored var sparks: [Spark] = []
     @ObservationIgnored var pops: [Pop] = []
     @ObservationIgnored var size = CGSize(width: 800, height: 600)
+    /// Where the stage and the input sit in the "fight" coordinate space; letters, sparks and pops live in it.
+    @ObservationIgnored var stageOrigin = CGPoint.zero
+    @ObservationIgnored var inputFrame = CGRect.zero
+    /// The pointer on the stage (stage coordinates), nil when it is elsewhere.
+    @ObservationIgnored var hover: CGPoint?
+    @ObservationIgnored var slots: [StageLayout.Slot] = []
+    @ObservationIgnored var order: [String] = []
+    /// When the player last typed; the Cozy cat turns its ear to you for a second after.
+    @ObservationIgnored var lastTyped = Date.distantPast
+    #if DEBUG
+    /// Snapshots: the boss shown as hovered.
+    @ObservationIgnored var forceHover: String?
+    #endif
     @ObservationIgnored var lastFrame = Date()
     /// The current skin, set by the screen and by every frame; colours of new sparks and pops come from it.
     @ObservationIgnored var skin = Skin.neon
@@ -45,7 +64,8 @@ final class Battle {
     func handle(_ key: String, _ events: [BossEvent], isTarget: Bool, look: BossLook, spoken: Int) {
         for e in events {
             switch e {
-            case .attack:
+            case .attack(let needsYou):
+                if needsYou, skin.motion.needsFlash { hits += 1 }
                 attacks[key] = Date()
                 Sound.attack()
                 if isTarget { Sound.blips(spoken, rate: Prefs.double(Prefs.Key.typeRate), after: B.orbFlight) }
@@ -63,6 +83,7 @@ final class Battle {
                 Sound.hover(0.3)
             case .tool(let title):
                 pops.append(Pop(text: "⚙ " + title, born: Date(), target: key, color: skin.ink.primary))
+                fx(1.5)
                 if let p = anim[key]?.pos { burst(p, skin.crab(look), 6, speed: 120) }
                 Sound.hover(0.6)
             }
@@ -88,7 +109,24 @@ final class Battle {
 
     // MARK: scene
 
-    func burst(_ p: CGPoint, _ color: Color, _ n: Int, speed: CGFloat = 220) {
+    /// Keeps the effects overlay mounted for `life` seconds.
+    func fx(_ life: Double) {
+        fxCount += 1
+        Task {
+            try? await Task.sleep(for: .seconds(life))
+            fxCount -= 1
+        }
+    }
+
+    /// Sparks from `p`, in stage coordinates unless `fight` says it is already in the fight's.
+    func burst(_ p: CGPoint, _ color: Color, _ n: Int, speed: CGFloat = 220, fight: Bool = false) {
+        guard Prefs.bool(Prefs.Key.sparks) else { return }
+        fx(1)
+        addSparks(fight ? p : CGPoint(x: p.x + stageOrigin.x, y: p.y + stageOrigin.y), color, n, speed: speed)
+    }
+
+    /// The same, without touching observed state: safe while the overlay is drawing.
+    func addSparks(_ p: CGPoint, _ color: Color, _ n: Int, speed: CGFloat = 220) {
         guard Prefs.bool(Prefs.Key.sparks) else { return }
         let now = Date()
         for i in 0..<n {
@@ -100,14 +138,16 @@ final class Battle {
 
     static let charW: CGFloat = 14, lineH: CGFloat = 28
 
-    /// Canvas position of every character of `text` as laid out in the input field (last line at the bottom).
+    /// Position (fight coordinates) of every character of `text` as laid out in the input field (last line at the
+    /// bottom, the field's own 8 pt padding below it).
     func layout(_ text: String) -> [(Character, CGPoint)] {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        let bottom = size.height - 42
+        let f = inputFrame == .zero ? CGRect(x: 0, y: size.height - 60, width: size.width, height: 44) : inputFrame
+        let bottom = f.maxY - 8 - Self.lineH / 2
         var out: [(Character, CGPoint)] = []
         for (li, line) in lines.enumerated() {
             let y = bottom - CGFloat(lines.count - 1 - li) * Self.lineH
-            let x0 = size.width / 2 - CGFloat(line.count) * Self.charW / 2
+            let x0 = f.midX - CGFloat(line.count) * Self.charW / 2
             for (i, c) in line.enumerated() { out.append((c, CGPoint(x: x0 + CGFloat(i) * Self.charW + Self.charW / 2, y: y))) }
         }
         return out
@@ -122,6 +162,7 @@ final class Battle {
         }
         Sound.volley(laid.count, gap: skin.motion.letterGap, flight: skin.motion.flight)
         let total = Double(laid.count) * skin.motion.letterGap + skin.motion.flight
+        fx(total + 2)
         Task {
             try? await Task.sleep(for: .seconds(total))
             pops.append(Pop(text: skin.cased(skin.wording.sent), born: Date(), target: target, color: skin.ink.primary))
@@ -129,8 +170,8 @@ final class Battle {
         }
     }
 
-    func pick(at p: CGPoint, among keys: [String]) -> String? {
-        keys.compactMap { k in anim[k].map { (k, hypot($0.pos.x - p.x, $0.pos.y - p.y)) } }
-            .filter { $0.1 < B.pickRadius }.min { $0.1 < $1.1 }?.0
+    /// The boss under a point of the stage.
+    func pick(at p: CGPoint, now: Date = Date()) -> String? {
+        StageLayout.pick(p, slots: slots, at: now.timeIntervalSinceReferenceDate).flatMap { order.indices.contains($0) ? order[$0] : nil }
     }
 }

@@ -16,55 +16,78 @@ struct BattleBoss {
 }
 
 extension Battle {
-    /// Everything that moves, in one Canvas. The starfield and the SwiftUI overlays are separate layers.
-    func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ now: Date, skin: Skin, bosses: [BattleBoss], target: String?, typedLines: Int) {
+    /// The stage: bosses, their HUDs, the reticle, the orb, bubbles, the defeat burst and the Neon ship. Letters,
+    /// sparks and pops are drawn by `drawFX` on the full-screen overlay.
+    func draw(_ ctx: inout GraphicsContext, _ size: CGSize, _ now: Date, skin: Skin, bosses: [BattleBoss], target: String?) {
         self.size = size
         self.skin = skin
         let dt = min(0.1, now.timeIntervalSince(lastFrame))
         lastFrame = now
         let t = now.timeIntervalSinceReferenceDate
         let w = size.width, h = size.height
+        slots = StageLayout.slots(size: size, count: bosses.count, avoidWindow: skin.id != .neon)
+        order = bosses.map(\.key)
+        let hovered = hover.flatMap { StageLayout.pick($0, slots: slots, at: t) }.flatMap { bosses.indices.contains($0) ? bosses[$0].key : nil }
+        #if DEBUG
+        let forced = forceHover
+        #else
+        let forced: String? = nil
+        #endif
 
         for (i, boss) in bosses.enumerated() {
             let k = boss.key
+            let slot = slots[i], s = slot.scale
             var a = anim[k] ?? Anim()
-            let lane = w / CGFloat(bosses.count)
-            var c = CGPoint(x: lane * (CGFloat(i) + 0.5) + sin(t * 0.55 + Double(i) * 2.1) * lane * 0.25, y: h * 0.26 + sin(t * 1.2 + Double(i)) * 10)
-            if boss.look.shakes { c.x += sin(t * 45) * 3 }
+            var c = StageLayout.center(of: slot, at: t)
+            if boss.look.shakes { c.x += sin(t * 45) * 3 * s }
             a.pos = c
+            a.look = boss.look
             let ease = min(1, dt * 8)
             a.hp += (boss.hp - a.hp) * ease
             a.mana += ((boss.manaFree ?? 0) - a.mana) * ease
+            let wantHUD = k == hovered || k == forced
+            a.hud = min(1, max(0, a.hud + (wantHUD ? 1 : -1) * dt / B.hudFade))
             anim[k] = a
 
             let col = skin.crab(boss.look)
             let dead = a.victoryAt.map { now.timeIntervalSince($0) } ?? -1
             if dead < 0.6 {
+                var l = ctx
+                l.translateBy(x: c.x, y: c.y)
+                l.scaleBy(x: s, y: s)
                 let flash = now.timeIntervalSince(a.hitAt) < 0.1
-                let p = CrabArt.paths(center: c, px: 8, step: Int(t * (boss.look.scurries ? 10 : 3)) % 2 == 0, blink: t.truncatingRemainder(dividingBy: 4) < 0.12)
-                ctx.opacity = dead < 0 ? 1 : 1 - dead / 0.6
-                ctx.drawLayer { l in l.addFilter(.blur(radius: 18)); l.fill(p.body, with: .color((flash ? skin.ink.ink : col).opacity(0.9))) }
-                ctx.fill(p.body, with: .color(flash ? skin.ink.ink : col))
-                ctx.fill(p.eyes, with: .color(skin.ink.eye))
-                ctx.opacity = 1
-                hud(&ctx, boss, a, c, on: k == target)
+                let p = CrabArt.paths(center: CGPoint(x: 0, y: Self.crabY), px: 7, step: Int(t * (boss.look.scurries ? 10 : 3)) % 2 == 0, blink: t.truncatingRemainder(dividingBy: 4) < 0.12)
+                l.opacity = dead < 0 ? 1 : 1 - dead / 0.6
+                l.drawLayer { g in g.addFilter(.blur(radius: 18)); g.fill(p.body, with: .color((flash ? skin.ink.ink : col).opacity(0.9))) }
+                l.fill(p.body, with: .color(flash ? skin.ink.ink : col))
+                l.fill(p.eyes, with: .color(skin.ink.eye))
+                l.opacity = 1
+                if k == target, dead < 0 { reticle(&l, t) }
+                hud(&l, boss, a, on: k == target)
             }
-            if k == target, dead < 0 { reticle(&ctx, c, t) }
-            if let at = attacks[k] { attackOrb(&ctx, at: now.timeIntervalSince(at), from: c, to: k == target ? CGPoint(x: w / 2, y: h * 0.52) : CGPoint(x: c.x, y: c.y + 120), color: col) }
-            if k != target, let at = attacks[k], now.timeIntervalSince(at) < 4 { bubble(&ctx, Dialogue.bubble(boss.face), at: CGPoint(x: c.x, y: c.y + 120), color: col) }
+            let below = CGPoint(x: c.x, y: c.y + 85 * s)
+            if let at = attacks[k] { attackOrb(&ctx, at: now.timeIntervalSince(at), from: c, to: below, color: col) }
+            if k != target, let at = attacks[k], now.timeIntervalSince(at) < 4 { bubble(&ctx, Dialogue.bubble(boss.face), at: CGPoint(x: c.x, y: c.y + 80 * s), color: col) }
             if dead >= 0 { defeated(&ctx, c, dead, col) }
         }
 
-        // the player's ship sits above the (possibly multi-line) input
-        let ship = CGPoint(x: w / 2, y: h - 128 - CGFloat(max(1, typedLines) - 1) * Self.lineH + sin(t * 3) * 4)
+        // the player's ship rides the bottom of the stage; letters launch from the input past it
+        let ship = CGPoint(x: w / 2, y: h - 24 + sin(t * 3) * 3)
         var tri = Path()
         tri.move(to: CGPoint(x: ship.x, y: ship.y - 14)); tri.addLine(to: CGPoint(x: ship.x - 11, y: ship.y + 9)); tri.addLine(to: CGPoint(x: ship.x + 11, y: ship.y + 9)); tri.closeSubpath()
         ctx.drawLayer { l in l.addFilter(.blur(radius: 8)); l.fill(tri, with: .color(skin.ink.primary)) }
         ctx.fill(tri, with: .color(skin.ink.primary))
+    }
 
-        projectiles(&ctx, now, bosses)
+    /// Letters in flight, sparks and pops, in fight coordinates, on top of every column.
+    func drawFX(_ ctx: inout GraphicsContext, _ size: CGSize, _ now: Date, skin: Skin) {
+        self.skin = skin
+        projectiles(&ctx, now)
         effects(&ctx, now)
     }
+
+    /// Where the crab's centre sits in its footprint: the name row above it, the bars below.
+    static let crabY: CGFloat = 0
 
     // MARK: pieces
 
@@ -80,37 +103,45 @@ extension Battle {
         ctx.fill(Path(roundedRect: fill, cornerRadius: rect.height / 2), with: .linearGradient(Gradient(colors: colors), startPoint: fill.origin, endPoint: CGPoint(x: fill.maxX, y: fill.minY)))
     }
 
-    /// Name, state, HP, mana and the working status, riding above the boss.
-    private func hud(_ ctx: inout GraphicsContext, _ boss: BattleBoss, _ a: Anim, _ c: CGPoint, on: Bool) {
+    /// Name and state always; the bars and the status line fade in with `a.hud`. Drawn in the boss's own scaled
+    /// space: its footprint is `Tuning.Stage.footprintWidth` by `footprintHeight` around the origin.
+    private func hud(_ ctx: inout GraphicsContext, _ boss: BattleBoss, _ a: Anim, on: Bool) {
         ctx.opacity = on ? 1 : 0.6
-        defer { ctx.opacity = 1 }
-        let x = c.x, y = c.y - 122, bw = 160.0
+        let y = -66.0, bw = 110.0
         let pill = skin.tone(boss.look.pill)
         let name = ctx.resolve(text(boss.key, 11, .black, skin.ink.ink, role: .code))
         let label = ctx.resolve(text(skin.cased(skin.wording.state(boss.face.state)), 9, .heavy, pill.text))
         let (ns, ls) = (name.measure(in: CGSize(width: 300, height: 30)), label.measure(in: CGSize(width: 300, height: 30)))
         let total = ns.width + 6 + ls.width + 10
-        ctx.draw(name, at: CGPoint(x: x - total / 2, y: y + 8), anchor: .leading)
-        let pillRect = CGRect(x: x - total / 2 + ns.width + 6, y: y + 8 - ls.height / 2 - 1, width: ls.width + 10, height: ls.height + 2)
+        ctx.draw(name, at: CGPoint(x: -total / 2, y: y), anchor: .leading)
+        let pillRect = CGRect(x: -total / 2 + ns.width + 6, y: y - ls.height / 2 - 1, width: ls.width + 10, height: ls.height + 2)
         ctx.fill(Path(roundedRect: pillRect, cornerRadius: pillRect.height / 2), with: .color(pill.fill))
         ctx.draw(label, at: CGPoint(x: pillRect.midX, y: pillRect.midY))
 
-        bar(&ctx, CGRect(x: x - bw / 2, y: y + 20, width: bw, height: 7), fraction: a.hp, colors: [skin.ink.danger, skin.ink.hp], glow: skin.ink.danger)
-        let o = boss.objectives
-        ctx.draw(text(o.total == 0 ? skin.wording.hpNone : skin.wording.hpProgress(o.done, o.total), 8, .bold, skin.ink.hp.opacity(0.9)), at: CGPoint(x: x, y: y + 33))
-        let mc = skin.mana(boss.manaLevel)
-        bar(&ctx, CGRect(x: x - bw / 2, y: y + 42, width: bw, height: 5), fraction: a.mana, colors: [mc.opacity(0.7), mc], glow: mc)
-        ctx.draw(text(skin.wording.manaBar(BossBars.manaLabel(boss.face.context)), 8, .bold, mc.opacity(0.9)), at: CGPoint(x: x, y: y + 55))
-        if boss.face.state == .working, let s = boss.face.status {
-            ctx.draw(text("⟳ " + String(s.prefix(40)), 10, .semibold, skin.ink.primary), at: CGPoint(x: x, y: y + 69))
+        guard a.hud > 0.01 else { ctx.opacity = 1; return }
+        ctx.opacity = a.hud * 0.85
+        let back = CGRect(x: -bw / 2 - 8, y: 34, width: bw + 16, height: 40)
+        ctx.fill(Path(roundedRect: back, cornerRadius: skin.r(6)), with: .color(skin.ink.shade))
+        ctx.opacity = a.hud * 0.85
+        ctx.fill(Path(roundedRect: CGRect(x: -bw / 2 - 8, y: y + 8, width: bw + 16, height: 12), cornerRadius: skin.r(4)), with: .color(skin.ink.shade))
+        ctx.opacity = a.hud
+        if boss.face.state == .working, let st = boss.face.status {
+            ctx.draw(text("⟳ " + String(st.prefix(26)), 9, .semibold, skin.ink.primary), at: CGPoint(x: 0, y: y + 14))
         } else {
-            ctx.opacity *= 0.5
-            ctx.draw(Text(String(boss.title.prefix(40))).font(skin.font(.body, 9)).foregroundColor(skin.ink.ink), at: CGPoint(x: x, y: y + 69))
+            ctx.draw(Text(String(boss.title.prefix(26))).font(skin.font(.body, 9)).foregroundColor(skin.ink.ink.opacity(0.7)), at: CGPoint(x: 0, y: y + 14))
         }
+        bar(&ctx, CGRect(x: -bw / 2, y: 40, width: bw, height: 6), fraction: a.hp, colors: [skin.ink.danger, skin.ink.hp], glow: skin.ink.danger)
+        let o = boss.objectives
+        ctx.draw(text(o.total == 0 ? skin.wording.hpNone : skin.wording.hpProgress(o.done, o.total), 8, .bold, skin.ink.hp.opacity(0.9)), at: CGPoint(x: 0, y: 51))
+        let mc = skin.mana(boss.manaLevel)
+        bar(&ctx, CGRect(x: -bw / 2, y: 57, width: bw, height: 4), fraction: a.mana, colors: [mc.opacity(0.7), mc], glow: mc)
+        ctx.draw(text(skin.wording.manaBar(BossBars.manaLabel(boss.face.context)), 8, .bold, mc.opacity(0.9)), at: CGPoint(x: 0, y: 67))
+        ctx.opacity = 1
     }
 
-    private func reticle(_ ctx: inout GraphicsContext, _ c: CGPoint, _ t: Double) {
-        let r: CGFloat = 78 + sin(t * 4) * 4
+    private func reticle(_ ctx: inout GraphicsContext, _ t: Double) {
+        let c = CGPoint(x: 0, y: Self.crabY)
+        let r: CGFloat = 55 + sin(t * 4) * 3
         let spin = Angle.radians(t * 0.8)
         for i in 0..<4 {
             let a = spin + .degrees(Double(i) * 90)
@@ -132,10 +163,12 @@ extension Battle {
     private func bubble(_ ctx: inout GraphicsContext, _ s: String, at p: CGPoint, color: Color) {
         let resolved = ctx.resolve(text(String(s.trimmingCharacters(in: .whitespacesAndNewlines).prefix(42)), 10, .semibold, skin.ink.ink))
         let m = resolved.measure(in: CGSize(width: 400, height: 30))
-        let r = CGRect(x: p.x - m.width / 2 - 8, y: p.y - m.height / 2 - 5, width: m.width + 16, height: m.height + 10)
+        let half = m.width / 2 + 8, edge = Tuning.Stage.margin
+        let x = min(max(p.x, half + edge), max(half + edge, size.width - half - edge))
+        let r = CGRect(x: x - m.width / 2 - 8, y: p.y - m.height / 2 - 5, width: m.width + 16, height: m.height + 10)
         ctx.fill(Path(roundedRect: r, cornerRadius: skin.r(4)), with: .color(skin.ink.shade.opacity(0.85)))
         ctx.stroke(Path(roundedRect: r, cornerRadius: skin.r(4)), with: .color(color), lineWidth: 2)
-        ctx.draw(resolved, at: p)
+        ctx.draw(resolved, at: CGPoint(x: x, y: p.y))
     }
 
     private func defeated(_ ctx: inout GraphicsContext, _ c: CGPoint, _ dead: Double, _ col: Color) {
@@ -144,14 +177,15 @@ extension Battle {
             let r = kk * 600
             ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(col.opacity(max(0, 1 - kk / 1.2))), lineWidth: 6)
         }
-        ctx.draw(Text(skin.cased(skin.wording.defeated)).font(skin.font(.numeral, 40, .black)).foregroundColor(skin.ink.ink.opacity(min(1, dead * 2) * max(0, 2.2 - dead))), at: CGPoint(x: c.x, y: c.y + 20))
+        ctx.draw(Text(skin.cased(skin.wording.defeated)).font(skin.font(.numeral, min(40, max(16, (size.width - 16) / 6.5)), .black)).foregroundColor(skin.ink.ink.opacity(min(1, dead * 2) * max(0, 2.2 - dead))), at: CGPoint(x: c.x, y: c.y + 20))
     }
 
     /// Homing letters: each flies from its place in the input to the target on an arc, with a short trail.
-    private func projectiles(_ ctx: inout GraphicsContext, _ now: Date, _ bosses: [BattleBoss]) {
+    private func projectiles(_ ctx: inout GraphicsContext, _ now: Date) {
         var keep: [Shot] = []
         for s in shots {
-            guard let goal = anim[s.target]?.pos else { continue }
+            guard let pos = anim[s.target]?.pos else { continue }
+            let goal = CGPoint(x: pos.x + stageOrigin.x, y: pos.y + stageOrigin.y)
             let k = (now.timeIntervalSince(s.fired) - s.delay) / B.flight
             if k < 0 {
                 keep.append(s)
@@ -160,7 +194,7 @@ extension Battle {
             }
             if k >= 1 {
                 anim[s.target]?.hitAt = now
-                if let look = bosses.first(where: { $0.key == s.target })?.look { burst(goal, skin.crab(look), 7) }
+                if let look = anim[s.target]?.look { addSparks(goal, skin.crab(look), 7) }
                 continue
             }
             keep.append(s)
@@ -191,7 +225,8 @@ extension Battle {
         }
         pops.removeAll { now.timeIntervalSince($0.born) > 1.4 }
         for pop in pops {
-            guard let c = anim[pop.target]?.pos else { continue }
+            guard let pos = anim[pop.target]?.pos else { continue }
+            let c = CGPoint(x: pos.x + stageOrigin.x, y: pos.y + stageOrigin.y)
             let a = now.timeIntervalSince(pop.born)
             let tool = pop.text.hasPrefix("⚙")
             ctx.draw(Text(pop.text).font(skin.font(.numeral, tool ? 12 : 22 + 8 * (1 - a), .black)).foregroundColor(pop.color.opacity(max(0, 1 - a / 1.4))),
