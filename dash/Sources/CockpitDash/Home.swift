@@ -69,10 +69,10 @@ struct LevelTile: View {
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.level)
             }.frame(width: 72, height: 72)
             VStack(alignment: .leading, spacing: 4) {
-                Text(skin.wording.level).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.6))
-                Text(skin.wording.xpAmount(stats.xp)).font(skin.font(.label, 16, .bold))
+                Text(skin.wording.level).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.6)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(skin.wording.xpAmount(stats.xp)).font(skin.font(.label, 16, .bold)).lineLimit(1).minimumScaleFactor(0.6)
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.xp)
-                Text("\(max(0, stats.xpNext - stats.xpInto)) to next").font(skin.font(.label, 10)).opacity(skin.dim(0.5))
+                Text("\(max(0, stats.xpNext - stats.xpInto)) to next").font(skin.font(.label, 10)).opacity(skin.dim(0.5)).lineLimit(1).minimumScaleFactor(0.7)
             }
         }
         .padding(16)

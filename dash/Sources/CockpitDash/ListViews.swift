@@ -18,7 +18,7 @@ struct ListScreen: View {
             // headers and rows are siblings of one lazy stack, so only the rows on screen are built
             LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(sections) { s in
-                    Text("\(s.title) · \(s.entries.count)").font(skin.font(.label, 11, .heavy))
+                    Text("\(skin.id == .cozy ? s.plain : s.title) · \(s.entries.count)").font(skin.font(.label, 11, .heavy))
                         .foregroundColor(color(s)).padding(.leading, 4).padding(.top, 16)
                     ForEach(s.entries) { ItemRow(entry: $0, showWhere: showWhere) }
                 }

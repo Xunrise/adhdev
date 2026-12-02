@@ -70,7 +70,7 @@ struct MessageView: View {
         case .note(let kind, let t):
             let c = kind == "error" ? skin.ink.danger : skin.ink.warn
             HStack(alignment: .top, spacing: 6) {
-                Text(kind.uppercased()).font(skin.font(.label, 9, .heavy))
+                Text(skin.cased(kind)).font(skin.font(.label, 9, .heavy))
                 Text(t).font(skin.font(.body, 12))
             }
             .foregroundColor(c)
