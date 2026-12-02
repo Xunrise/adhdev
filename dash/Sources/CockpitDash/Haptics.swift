@@ -12,6 +12,8 @@ enum Haptics {
     static func align() { perform(.alignment) }
     static func level() { perform(.levelChange) }
     static func thud() {
+        // Cozy never thuds: the press releases with a soft alignment click.
+        if Prefs.skin() == .cozy { return align() }
         perform(.levelChange)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(60))
