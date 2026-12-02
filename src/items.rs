@@ -5,7 +5,7 @@ use crate::{projects, tickets, xp};
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::NaiveDate;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub const STATUSES: [&str; 4] = ["todo", "doing", "waiting", "done"];
 
@@ -60,11 +60,16 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
         Some(d) if ms_from_iso(&d).is_none() => bail!("done_at must be an ISO timestamp"),
         d => d,
     };
-    let done_at = (status == "done").then(|| done_at.unwrap_or_else(|| iso_from_ms(now_ms)));
     let account = opt(it, "account")?;
     let before: Option<String> = conn
         .query_row("SELECT status FROM items WHERE source=? AND ext_id=?", params![source, ext], |r| r.get(0))
         .optional()?;
+    // a local change the source has not seen yet wins: keep the local status (and its done_at) until it is acked
+    let status = match before.clone() {
+        Some(b) if has_pending(conn, source, &ext)? => b,
+        _ => status,
+    };
+    let done_at = (status == "done").then(|| done_at.unwrap_or_else(|| iso_from_ms(now_ms)));
     conn.execute(
         "INSERT INTO items(source,ext_id,account,project,title,status,due,url,updated,done_at) VALUES(?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(source,ext_id) DO UPDATE SET account=excluded.account, project=excluded.project, title=excluded.title,
@@ -88,6 +93,100 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
         }
     }
     Ok(())
+}
+
+// Outbox: local changes to external items that the Cowork job writes back to the source. Rows are written in the
+// transaction of the change itself. `done` and `undo` of one item collapse: an opposite pending row is deleted
+// instead of adding a new one (net effect on the source is nil), a repeat of the pending op is dropped.
+
+fn has_pending(conn: &Connection, source: &str, ext: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE source=? AND ext_id=? AND acked IS NULL)",
+        [source, ext],
+        |r| r.get(0),
+    )?)
+}
+
+fn push(conn: &Connection, at: &str, source: &str, ext: &str, op: &str, payload: Value) -> Result<()> {
+    if op != "mirror" {
+        let last: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT id, op FROM outbox WHERE source=? AND ext_id=? AND acked IS NULL AND op IN ('done','undo')
+                 ORDER BY id DESC LIMIT 1",
+                [source, ext],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match last {
+            Some((_, o)) if o == op => return Ok(()),
+            Some((id, _)) => {
+                conn.execute("DELETE FROM outbox WHERE id=?", [id])?;
+                return Ok(());
+            }
+            None => {}
+        }
+    }
+    conn.execute(
+        "INSERT INTO outbox(source,ext_id,op,payload,at) VALUES(?,?,?,?,?)",
+        params![source, ext, op, payload.to_string(), at],
+    )?;
+    Ok(())
+}
+
+/// `undo` carries the status the item had before the last `done` we recorded (`todo` when unknown).
+fn push_undo(conn: &Connection, at: &str, source: &str, ext: &str) -> Result<()> {
+    let prev: Option<String> = conn
+        .query_row(
+            "SELECT payload FROM outbox WHERE source=? AND ext_id=? AND op='done' ORDER BY id DESC LIMIT 1",
+            [source, ext],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let status = prev
+        .and_then(|p| serde_json::from_str::<Value>(&p).ok())
+        .and_then(|v| v["previous"].as_str().map(String::from))
+        .filter(|s| s != "done")
+        .unwrap_or_else(|| "todo".into());
+    push(conn, at, source, ext, "undo", json!({"status": status}))
+}
+
+/// Called by `tickets::close` (`done`) and `tickets::reopen` (`undo`): every external item mirrored by the ticket
+/// follows it, so closing from the TUI, the CLI or a Claude session reaches the source too.
+pub fn outbox_ticket(conn: &Connection, key: &str, op: &str) -> Result<()> {
+    let linked = crate::db::rows(conn, "SELECT source, ext_id, status FROM items WHERE ticket=?", [key])?;
+    let at = crate::util::now_iso();
+    for it in linked {
+        let (s, e) = (it["source"].as_str().unwrap_or_default(), it["ext_id"].as_str().unwrap_or_default());
+        match op {
+            "done" => push(conn, &at, s, e, op, json!({"previous": it["status"]}))?,
+            _ => push_undo(conn, &at, s, e)?,
+        }
+    }
+    Ok(())
+}
+
+/// Unacked rows, oldest first, optionally of one source. `payload` is parsed JSON.
+pub fn pending(conn: &Connection, source: Option<&str>) -> Result<Vec<Value>> {
+    let mut v = crate::db::rows(
+        conn,
+        "SELECT id, source, ext_id, op, payload, at FROM outbox WHERE acked IS NULL AND (?1 IS NULL OR source=?1) ORDER BY id",
+        [source],
+    )?;
+    for r in &mut v {
+        r["payload"] = serde_json::from_str(r["payload"].as_str().unwrap_or("{}")).unwrap_or(Value::Null);
+    }
+    Ok(v)
+}
+
+/// Marks rows acked and returns how many were pending. Idempotent: acked and unknown ids are ignored.
+pub fn ack(conn: &Connection, now_ms: i64, ids: &[i64]) -> Result<usize> {
+    let tx = conn.unchecked_transaction()?;
+    let mut n = 0;
+    for id in ids {
+        n += tx.execute("UPDATE outbox SET acked=? WHERE id=? AND acked IS NULL", params![iso_from_ms(now_ms), id])?;
+    }
+    tx.commit()?;
+    Ok(n)
 }
 
 struct Item {
@@ -145,6 +244,7 @@ pub fn mirror(conn: &Connection, r: &str, project: &str, repo: Option<&str>) -> 
     )?;
     tickets::add_link(&tx, &key, src, ext, &it.title, it.url.as_deref().unwrap_or(""), "mirrors this item")?;
     tx.execute("UPDATE items SET ticket=? WHERE source=? AND ext_id=?", params![key, src, ext])?;
+    push(&tx, &crate::util::now_iso(), src, ext, "mirror", json!({"ticket": key}))?;
     tx.commit()?;
     Ok(key)
 }
@@ -167,6 +267,7 @@ pub fn done(conn: &Connection, now_ms: i64, r: &str) -> Result<i64> {
                 "UPDATE items SET status='done', done_at=COALESCE(done_at,?1), updated=?1 WHERE source=? AND ext_id=?",
                 params![at, src, key],
             )?;
+            push(&tx, &at, src, key, "done", json!({"previous": it.status}))?;
             match linked(&tx, &it)? {
                 Some(t) if t.status != "done" => tickets::close(&tx, &t.key, None, "closed from dash")?,
                 Some(_) => {}
@@ -192,6 +293,9 @@ pub fn undo(conn: &Connection, r: &str) -> Result<i64> {
     } else {
         let it = item(&tx, r)?;
         tx.execute("UPDATE items SET status='todo', done_at=NULL WHERE source=? AND ext_id=?", [src, key])?;
+        if it.status == "done" {
+            push_undo(&tx, &crate::util::now_iso(), src, key)?;
+        }
         xp::revoke(&tx, r)?;
         if let Some(t) = linked(&tx, &it)? {
             tickets::reopen(&tx, &t.key)?;
@@ -352,5 +456,112 @@ mod tests {
         tickets::close(&c, &k, None, "").unwrap();
         one(&c, T0, json!({"ext_id":"n1","title":"t","status":"done"})).unwrap();
         assert_eq!(xp::total(&c).unwrap(), 10);
+    }
+
+    fn ops(c: &Connection) -> Vec<(String, String, Value)> {
+        pending(c, None)
+            .unwrap()
+            .into_iter()
+            .map(|r| (r["ext_id"].as_str().unwrap().into(), r["op"].as_str().unwrap().into(), r["payload"].clone()))
+            .collect()
+    }
+
+    #[test]
+    fn done_undo_and_mirror_write_outbox_rows_and_collapse() {
+        let (_d, c) = temp_db();
+        project(&c);
+        one(&c, T0, json!({"ext_id":"n1","title":"t","status":"waiting"})).unwrap();
+        done(&c, T0, "secretary:n1").unwrap();
+        assert_eq!(ops(&c), vec![("n1".into(), "done".into(), json!({"previous":"waiting"}))]);
+        done(&c, T0, "secretary:n1").unwrap();
+        assert_eq!(ops(&c).len(), 1, "no row for a no-op");
+        undo(&c, "secretary:n1").unwrap();
+        assert!(ops(&c).is_empty(), "done then undo before the ack cancel out");
+        done(&c, T0, "secretary:n1").unwrap();
+        let ids: Vec<i64> = pending(&c, None).unwrap().iter().map(|r| r["id"].as_i64().unwrap()).collect();
+        assert_eq!(ack(&c, T0, &ids).unwrap(), 1);
+        assert_eq!(ack(&c, T0, &ids).unwrap(), 0, "idempotent");
+        assert_eq!(ack(&c, T0, &[424242]).unwrap(), 0, "unknown ids are ignored");
+        assert!(ops(&c).is_empty());
+        undo(&c, "secretary:n1").unwrap();
+        assert_eq!(
+            ops(&c),
+            vec![("n1".into(), "undo".into(), json!({"status":"todo"}))],
+            "local undo restored todo before the second done"
+        );
+        let k = mirror(&c, "secretary:n1", "P", None).unwrap();
+        mirror(&c, "secretary:n1", "P", None).unwrap();
+        let o = ops(&c);
+        assert_eq!(o.len(), 2, "mirror once, in order after the undo");
+        assert_eq!((o[1].1.as_str(), &o[1].2), ("mirror", &json!({"ticket": k})));
+        assert!(pending(&c, Some("other")).unwrap().is_empty());
+        // undo carries the status before the done: waiting
+        one(&c, T0, json!({"ext_id":"n3","title":"t","status":"waiting"})).unwrap();
+        done(&c, T0, "secretary:n3").unwrap();
+        let ids: Vec<i64> = pending(&c, None)
+            .unwrap()
+            .iter()
+            .filter(|r| r["ext_id"] == "n3")
+            .map(|r| r["id"].as_i64().unwrap())
+            .collect();
+        ack(&c, T0, &ids).unwrap();
+        undo(&c, "secretary:n3").unwrap();
+        assert_eq!(ops(&c).last().unwrap().2, json!({"status":"waiting"}));
+        // a ticket or an undone item that was never done writes nothing
+        undo(&c, "secretary:n1").unwrap();
+        assert_eq!(ops(&c).len(), 3, "undo of an open item writes nothing");
+    }
+
+    #[test]
+    fn finishing_a_mirrored_ticket_writes_the_item_outbox_row() {
+        let (_d, c) = temp_db();
+        project(&c);
+        one(&c, T0, json!({"ext_id":"n1","title":"t"})).unwrap();
+        let k = mirror(&c, "secretary:n1", "P", None).unwrap();
+        let first = pending(&c, None).unwrap();
+        ack(&c, T0, &[first[0]["id"].as_i64().unwrap()]).unwrap();
+        tickets::close(&c, &k, None, "").unwrap();
+        assert_eq!(ops(&c), vec![("n1".into(), "done".into(), json!({"previous":"todo"}))]);
+        tickets::reopen(&c, &k).unwrap();
+        assert!(ops(&c).is_empty(), "close then reopen cancel out");
+        tickets::close(&c, &k, None, "").unwrap();
+        let ids: Vec<i64> = pending(&c, None).unwrap().iter().map(|r| r["id"].as_i64().unwrap()).collect();
+        ack(&c, T0, &ids).unwrap();
+        tickets::reopen(&c, &k).unwrap();
+        assert_eq!(ops(&c)[0].1, "undo");
+        // a plain ticket has no item: nothing is written
+        let t = tickets::create(&c, tickets::NewTicket { repo: "r".into(), title: "x".into(), ..Default::default() })
+            .unwrap();
+        let before = ops(&c).len();
+        tickets::close(&c, &t, None, "").unwrap();
+        assert_eq!(ops(&c).len(), before);
+        // item.done through the item path writes exactly one row
+        let (_d2, c2) = temp_db();
+        project(&c2);
+        one(&c2, T0, json!({"ext_id":"n2","title":"t"})).unwrap();
+        mirror(&c2, "secretary:n2", "P", None).unwrap();
+        done(&c2, T0, "secretary:n2").unwrap();
+        assert_eq!(ops(&c2).iter().filter(|o| o.1 == "done").count(), 1);
+    }
+
+    #[test]
+    fn ingest_keeps_the_status_while_a_row_is_pending() {
+        let (_d, c) = temp_db();
+        one(&c, T0, json!({"ext_id":"n1","title":"old","status":"todo"})).unwrap();
+        done(&c, T0, "secretary:n1").unwrap();
+        one(&c, T0 + 1000, json!({"ext_id":"n1","title":"new","status":"todo","due":"2026-12-09"})).unwrap();
+        let (title, due): (String, Option<String>) =
+            c.query_row("SELECT title, due FROM items", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!((status(&c, "n1").0.as_str(), title.as_str(), due.as_deref()), ("done", "new", Some("2026-12-09")));
+        assert_eq!(xp::total(&c).unwrap(), 10);
+        let ids: Vec<i64> = pending(&c, None).unwrap().iter().map(|r| r["id"].as_i64().unwrap()).collect();
+        ack(&c, T0, &ids).unwrap();
+        one(&c, T0 + 2000, json!({"ext_id":"n1","title":"new","status":"waiting"})).unwrap();
+        assert_eq!(status(&c, "n1").0, "waiting", "overwritten after the ack");
+        // a pending row of another item does not protect this one
+        one(&c, T0, json!({"ext_id":"n2","title":"t"})).unwrap();
+        done(&c, T0, "secretary:n2").unwrap();
+        one(&c, T0, json!({"ext_id":"n1","title":"new","status":"todo"})).unwrap();
+        assert_eq!(status(&c, "n1").0, "todo");
     }
 }

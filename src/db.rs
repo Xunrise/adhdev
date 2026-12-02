@@ -52,6 +52,11 @@ const MIGRATIONS: &[&str] = &[
        PRIMARY KEY(fight, ticket));
      CREATE UNIQUE INDEX bosses_ticket ON bosses(ticket);
      CREATE TABLE acp_sessions(key TEXT PRIMARY KEY, session_id TEXT, cwd TEXT NOT NULL, kind TEXT NOT NULL, started TEXT NOT NULL, ended TEXT);",
+    // v7: local changes to external items that the Cowork job still has to write back to the source; `acked` is the ack time
+    "CREATE TABLE outbox(id INTEGER PRIMARY KEY, source TEXT NOT NULL, ext_id TEXT NOT NULL, op TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}',
+       at TEXT NOT NULL, acked TEXT);
+     CREATE INDEX outbox_item ON outbox(source, ext_id);
+     CREATE INDEX outbox_pending ON outbox(id) WHERE acked IS NULL;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -162,6 +167,7 @@ mod tests {
             c.prepare("SELECT agent FROM bosses").is_ok() && c.prepare("SELECT session_id FROM acp_sessions").is_ok()
         );
         assert!(c.prepare("SELECT ended FROM fights").is_ok());
+        assert!(c.prepare("SELECT payload, acked FROM outbox").is_ok());
         assert!(c.prepare("SELECT account FROM projects").is_ok() && c.prepare("SELECT ticket FROM items").is_ok());
     }
 }

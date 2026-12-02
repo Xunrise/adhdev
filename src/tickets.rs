@@ -253,7 +253,7 @@ pub fn close(conn: &Connection, key: &str, session: Option<&str>, summary: &str)
     }
     event(conn, key, session, "closed", &parts.join("\n\n"))?;
     crate::xp::award_item(conn, &now_iso(), &format!("cockpit:{key}"), &ticket.title)?;
-    Ok(())
+    crate::items::outbox_ticket(conn, key, "done")
 }
 
 /// Undoes a close: back to todo, and the item XP goes away. A ticket that is not done is left alone.
@@ -264,7 +264,7 @@ pub fn reopen(conn: &Connection, key: &str) -> Result<()> {
     conn.execute("UPDATE tickets SET status='todo', updated=? WHERE key=?", params![now_iso(), key])?;
     event(conn, key, None, "reopened", "undone from dash")?;
     crate::xp::revoke(conn, &format!("cockpit:{key}"))?;
-    Ok(())
+    crate::items::outbox_ticket(conn, key, "undo")
 }
 
 /// `todo` with no blocker or a done blocker, by rank.

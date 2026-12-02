@@ -131,6 +131,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/focus/history", get(focus_history_route))
         .route("/api/rounds", get(rounds_route))
         .route("/api/ingest", post(ingest_route))
+        .route("/api/outbox", get(outbox_route))
+        .route("/api/outbox/ack", post(outbox_ack_route))
         .route("/api/fights", get(fights_route))
         .route("/api/acp/:key", get(acp_get))
         .route("/api/acp/:key/start", post(acp_start))
@@ -215,6 +217,32 @@ async fn ingest_route(State(s): State<Arc<AppState>>, Json(body): Json<Value>) -
         let items = body["items"].as_array().ok_or_else(|| anyhow::anyhow!("items required"))?;
         let n = crate::items::ingest(&s.ctx.db()?, s.ctx.now(), source, items)?;
         Ok(json!({"ingested": n}))
+    })
+    .await
+    .map(Json)
+}
+
+#[derive(serde::Deserialize)]
+struct OutboxQuery {
+    source: Option<String>,
+}
+
+/// Pending write-backs, oldest first. `?source=` filters (see `items::pending`).
+async fn outbox_route(
+    State(s): State<Arc<AppState>>,
+    axum::extract::Query(q): axum::extract::Query<OutboxQuery>,
+) -> ApiResult {
+    Ok(Json(blocking(move || crate::items::pending(&s.ctx.db()?, q.source.as_deref()).map(Value::Array)).await?))
+}
+
+/// `{"ids": [n, ...]}`: marks rows acked; unknown and already acked ids are ignored. Returns `{"acked": n}`.
+async fn outbox_ack_route(State(s): State<Arc<AppState>>, Json(body): Json<Value>) -> ApiResult {
+    blocking(move || {
+        let ids = body["ids"]
+            .as_array()
+            .and_then(|a| a.iter().map(Value::as_i64).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| anyhow::anyhow!("ids must be an array of integers"))?;
+        Ok(json!({"acked": crate::items::ack(&s.ctx.db()?, s.ctx.now(), &ids)?}))
     })
     .await
     .map(Json)
@@ -521,6 +549,46 @@ pub(crate) mod tests {
         let (_, board) = send(&r, req("GET", "/api/board", h, false, "")).await;
         assert_eq!(board["stats"]["xp"], 10);
         drop(s);
+    }
+
+    #[tokio::test]
+    async fn outbox_routes_list_ack_and_guard_status() {
+        let (_d, s, r) = app("http-outbox");
+        let h = Some("localhost:1");
+        let ing = |st: &str| {
+            format!(r#"{{"source":"secretary","items":[{{"ext_id":"n1","title":"mail","status":"{st}"}}]}}"#)
+        };
+        send(&r, req("POST", "/api/ingest", h, true, &ing("todo"))).await;
+        let (st, _) = send(&r, req("POST", "/api/tools/item.done", h, true, r#"{"ref":"secretary:n1"}"#)).await;
+        assert_eq!(st, StatusCode::OK);
+        let (st, b) = send(&r, req("GET", "/api/outbox?source=secretary", h, false, "")).await;
+        assert_eq!((st, b.as_array().unwrap().len(), b[0]["op"].as_str()), (StatusCode::OK, 1, Some("done")));
+        assert_eq!(b[0]["payload"]["previous"], "todo");
+        let (_, b2) = send(&r, req("GET", "/api/outbox?source=other", h, false, "")).await;
+        assert_eq!(b2, json!([]));
+        let (st, _) = send(&r, req("GET", "/api/outbox", Some("evil.example.com"), false, "")).await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "host guard");
+        let id = b[0]["id"].as_i64().unwrap();
+        let body = format!(r#"{{"ids":[{id},9999]}}"#);
+        let (st, _) = send(&r, req("POST", "/api/outbox/ack", h, false, &body)).await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "ack needs x-tk");
+        // pending: a stale ingest keeps the local status
+        send(&r, req("POST", "/api/ingest", h, true, &ing("todo"))).await;
+        let st: String = s.ctx.db().unwrap().query_row("SELECT status FROM items", [], |x| x.get(0)).unwrap();
+        assert_eq!(st, "done");
+        let (st, b) = send(&r, req("POST", "/api/outbox/ack", h, true, &body)).await;
+        assert_eq!((st, b["acked"].as_i64()), (StatusCode::OK, Some(1)), "unknown id ignored");
+        let (_, b) = send(&r, req("POST", "/api/outbox/ack", h, true, &body)).await;
+        assert_eq!(b["acked"], 0, "idempotent");
+        for bad in [r#"{}"#, r#"{"ids":"1"}"#, r#"{"ids":[1,"x"]}"#] {
+            let (st, _) = send(&r, req("POST", "/api/outbox/ack", h, true, bad)).await;
+            assert_eq!(st, StatusCode::BAD_REQUEST, "{bad}");
+        }
+        send(&r, req("POST", "/api/ingest", h, true, &ing("todo"))).await;
+        let st: String = s.ctx.db().unwrap().query_row("SELECT status FROM items", [], |x| x.get(0)).unwrap();
+        assert_eq!(st, "todo", "overwritten after the ack");
+        let (_, b) = send(&r, req("GET", "/api/outbox", h, false, "")).await;
+        assert_eq!(b, json!([]));
     }
 
     #[tokio::test]
