@@ -38,7 +38,39 @@ public struct Project: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct Item: Codable, Equatable, Identifiable, Sendable {
-    public enum Status: String, Codable, Sendable { case todo, doing, backlog, waiting, done }
+    /// Unknown daemon statuses decode as `.other` so a new status never breaks the whole board.
+    public enum Status: Equatable, Hashable, Codable, Sendable {
+        case todo, doing, backlog, waiting, done
+        case other(String)
+
+        public init(_ raw: String) {
+            switch raw {
+            case "todo": self = .todo
+            case "doing": self = .doing
+            case "backlog": self = .backlog
+            case "waiting": self = .waiting
+            case "done": self = .done
+            default: self = .other(raw)
+            }
+        }
+
+        public var raw: String {
+            switch self {
+            case .todo: "todo"
+            case .doing: "doing"
+            case .backlog: "backlog"
+            case .waiting: "waiting"
+            case .done: "done"
+            case .other(let s): s
+            }
+        }
+
+        public init(from decoder: Decoder) throws { self.init(try decoder.singleValueContainer().decode(String.self)) }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            try c.encode(raw)
+        }
+    }
     /// `cockpit:KEY` or `source:ext_id`.
     public let ref: String
     public let source: String
@@ -86,3 +118,48 @@ public struct LogEntry: Codable, Equatable, Sendable {
     public let xp: Int
     public let title: String
 }
+
+/// `ticket.get` / `ticket.comment` / `ticket.close`. Statuses stay strings so a new daemon value never breaks the view.
+public struct TicketDetail: Codable, Equatable, Sendable {
+    public let key: String
+    public let repo: String
+    public let title: String
+    public let body: String
+    public let status: String
+    public let priority: Int
+    public let project: String?
+    public let cluster: String?
+    public let blockedBy: String?
+    public let links: [TicketLink]
+    public let events: [TicketEvent]
+
+    /// Ticket statuses the status chips offer.
+    public static let statuses = ["backlog", "todo", "doing", "done", "canceled"]
+    public var isClosed: Bool { status == "done" || status == "canceled" }
+}
+
+public struct TicketLink: Codable, Equatable, Hashable, Sendable {
+    public let kind: String?
+    public let ref: String?
+    public let title: String?
+    public let path: String?
+    public let why: String?
+}
+
+public struct TicketEvent: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public let id: Int
+    public let kind: String
+    public let text: String
+    public let at: String
+    public let session: String?
+}
+
+/// One row of `project.list`.
+public struct ProjectInfo: Codable, Equatable, Hashable, Sendable {
+    public let name: String
+}
+
+/// `ticket.add` answer (only the key matters).
+public struct CreatedTicket: Codable, Equatable, Sendable { public let key: String }
+/// `item.mirror` answer.
+public struct Mirrored: Codable, Equatable, Sendable { public let ticket: String }
