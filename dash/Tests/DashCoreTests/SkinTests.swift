@@ -10,9 +10,33 @@ struct SkinTests {
         #expect(Contrast.ratio("nope", "#ffffff") == 0)
     }
 
-    @Test func cozyInkIsReadableOnTheBackgroundAndPrimaryOnPaper() {
-        #expect(Contrast.ratio(CozyHex.ink, CozyHex.bg) >= 4.5)
-        #expect(Contrast.ratio(CozyHex.primary, CozyHex.shade) >= 4.5)
+    /// Oat, paper and the stage floor: every surface text can sit on.
+    private static let surfaces = [("oat", CozyHex.bg), ("paper", CozyHex.shade), ("stage", CozyHex.stage)]
+
+    @Test func everyCozyTextTokenReaches4_5OnEverySurface() {
+        #expect(CozyHex.textTokens.count == 15)
+        for (name, hex) in CozyHex.textTokens {
+            for (surface, bg) in Self.surfaces {
+                let r = Contrast.ratio(hex, bg)
+                #expect(r >= 4.5, Comment(rawValue: "\(name) \(hex) on \(surface): \(r)"))
+            }
+        }
+    }
+
+    /// A pill's text sits on its own colour at 15%, laid over oat, paper or the stage floor.
+    @Test func everyCozyPillTextReadsOnItsOwnTintedFill() {
+        for (name, text, token) in CozyHex.pills {
+            for (surface, bg) in Self.surfaces {
+                let r = Contrast.ratio(text, Contrast.blend(token, over: bg, alpha: 0.15))
+                #expect(r >= 4.5, Comment(rawValue: "\(name) pill on \(surface): \(r)"))
+                #expect(Contrast.ratio(text, bg) >= 4.5)
+            }
+        }
+    }
+
+    @Test func blendMixesLikeTheEye() {
+        #expect(Contrast.blend("#000000", over: "#ffffff", alpha: 0.5) == "#808080")
+        #expect(Contrast.blend("#123456", over: "#ffffff", alpha: 1) == "#123456")
     }
 
     @Test func neonMotionIsTheTunedBehaviour() {

@@ -30,28 +30,57 @@ public struct Motion: Equatable, Sendable {
 }
 
 /// The Cozy palette as `#rrggbb`, so contrast is testable without SwiftUI. `Skin.cozy` turns these into colours.
+/// Every text token reaches 4.5:1 on oat (`bg`), paper (`shade`) and the stage floor; the pastel fills are for shapes.
 public enum CozyHex {
     public static let bg = "#F6EFE4"
     public static let stage = "#EFE5D6"
     public static let ink = "#4A3B32"
     public static let shade = "#FBF7F0"
+    /// Blanket rules.
+    public static let rule = "#E3D6C3"
     /// Text-safe; `primaryFill` is for fills.
-    public static let primary = "#A65A3F"
+    public static let primary = "#985239"
     public static let primaryFill = "#C9785B"
     public static let good = "#4F6E4A"
-    public static let xp = "#7B6A9E"
-    public static let hp = "#B5636E"
-    public static let danger = "#A94F5A"
-    public static let warn = "#8A6A1C"
-    public static let boss = "#B0643F"
-    public static let heat = "#B0643F"
-    public static let gold = "#8A6A1C"
-    public static let rest = "#5E7F5A"
-    public static let muted = "#7A6D63"
-    public static let ash = "#9A8C80"
+    public static let xp = "#6D5E8C"
+    public static let hp = "#96525B"
+    public static let danger = "#A04B55"
+    public static let warn = "#7E6119"
+    public static let boss = "#955435"
+    public static let heat = "#955435"
+    public static let gold = "#7E6119"
+    public static let rest = "#506D4D"
+    public static let muted = "#6F635A"
+    public static let ash = "#6E645C"
     public static let eye = "#2E241F"
-    public static let mana = "#5B7FA8"
-    public static let fallback = "#8E7DB3"
+    public static let mana = "#4A6889"
+    public static let fallback = "#6B5E88"
+    /// Night elements: the window, and the pastel coats and room (fills only, never text).
+    public static let dusk = "#3B3046"
+    public static let lamp = "#F2C879"
+    public static let rug = "#DDBFA3"
+    public static let blanket = "#B9A5D6"
+    public static let furWorking = "#A9C3A0"
+    public static let furTurn = "#EBD28E"
+    public static let furNeeds = "#E3A1A9"
+    public static let furStarting = "#C5B8E0"
+    public static let furEnded = "#CFC6BC"
+
+    /// State-pill text: the token darkened so it also reads on its own 15% tint. (text, fill token).
+    public static let primaryPill = "#884933"
+    public static let warnPill = "#705616"
+    public static let dangerPill = "#8E424B"
+    public static let mutedPill = "#635950"
+    public static let pills: [(String, String, String)] = [
+        ("primary", primaryPill, primary), ("warn", warnPill, warn), ("danger", dangerPill, danger), ("muted", mutedPill, muted),
+    ]
+
+    /// Every colour that can carry text.
+    public static let textTokens: [(String, String)] = [
+        ("ink", ink), ("primary", primary), ("good", good), ("xp", xp), ("hp", hp), ("danger", danger), ("warn", warn),
+        ("boss", boss), ("heat", heat), ("gold", gold), ("rest", rest), ("muted", muted), ("ash", ash), ("mana", mana),
+        ("fallback", fallback),
+    ]
 }
 
 /// WCAG 2.x contrast.
@@ -71,5 +100,15 @@ public enum Contrast {
     public static func ratio(_ a: String, _ b: String) -> Double {
         guard let x = luminance(a), let y = luminance(b) else { return 0 }
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    /// `top` laid over `base` at `alpha`: a translucent fill as the eye sees it.
+    public static func blend(_ top: String, over base: String, alpha: Double) -> String {
+        func rgb(_ h: String) -> [Double] {
+            let v = UInt32(h.dropFirst(), radix: 16) ?? 0
+            return [Double(v >> 16 & 255), Double(v >> 8 & 255), Double(v & 255)]
+        }
+        let c = zip(rgb(top), rgb(base)).map { Int(($0 * alpha + $1 * (1 - alpha)).rounded()) }
+        return String(format: "#%02X%02X%02X", c[0], c[1], c[2])
     }
 }
