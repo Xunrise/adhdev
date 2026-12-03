@@ -162,7 +162,7 @@ struct SelectionBar: View {
 
     var body: some View {
         let keys = model.selection.sorted()
-        HStack(spacing: 10) {
+        SelectionBarShell {
             Text("\(keys.count) selected").font(skin.font(.label, 12, .heavy))
             Menu("Status") {
                 ForEach(TicketDetail.statuses, id: \.self) { s in Button(skin.cased(s.capitalized)) { model.set(keys, status: s) } }
@@ -183,7 +183,5 @@ struct SelectionBar: View {
             Spacer()
             NavButton(label: "Clear", cased: false) { model.selection = [] }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.primary.opacity(0.1)))
     }
 }

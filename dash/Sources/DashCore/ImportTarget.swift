@@ -55,13 +55,14 @@ public enum QuickDue {
         ]
     }
 
-    public static func parse(_ s: String) -> Date? {
+    /// `calendar` is UTC for the shortcuts; a date picker passes the local one so its day is the day the user sees.
+    public static func parse(_ s: String, calendar: Calendar? = nil) -> Date? {
         let p = s.prefix(10).split(separator: "-").compactMap { Int($0) }
-        return p.count == 3 ? calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
+        return p.count == 3 ? (calendar ?? Self.calendar).date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
     }
 
-    public static func format(_ d: Date) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: d)
+    public static func format(_ d: Date, calendar: Calendar? = nil) -> String {
+        let c = (calendar ?? Self.calendar).dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 

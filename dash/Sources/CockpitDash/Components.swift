@@ -110,13 +110,26 @@ struct Tile: View {
     }
 }
 
-/// Searchable list of cockpit projects (`project.list`); selects the first when nothing is chosen.
+/// The bar above a list while rows are selected: the container the Tickets and the project screens fill with actions.
+struct SelectionBarShell<C: View>: View {
+    @Environment(\.skin) private var skin
+    @ViewBuilder let content: C
+    var body: some View {
+        HStack(spacing: 10) { content }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.primary.opacity(0.1)))
+    }
+}
+
+/// Searchable list of cockpit projects (`project.list`); selects the first when nothing is chosen (unless `pickFirst` is off).
 struct ProjectPicker: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Binding var project: String
     /// Offers "+ Create project" for a typed name that does not exist yet.
     var allowNew = false
+    /// False when the caller has its own default and an empty choice must stay empty.
+    var pickFirst = true
     @State private var all: [String] = []
     @State private var q = ""
     private var newName: String { q.trimmingCharacters(in: .whitespaces) }
@@ -145,7 +158,7 @@ struct ProjectPicker: View {
             }
             .frame(height: 170)
         }
-        .task { all = await store.projects(); if project.isEmpty, !allowNew { project = all.first ?? "" } }
+        .task { all = await store.projects(); if project.isEmpty, !allowNew, pickFirst { project = all.first ?? "" } }
     }
 }
 

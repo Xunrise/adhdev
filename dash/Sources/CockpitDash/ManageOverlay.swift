@@ -42,6 +42,8 @@ struct ManageOverlay<Extra: View>: View {
     @State private var risen = false
     @State private var glow = 0.0
     @State private var saving = false
+    @State private var columnsHeight = 400.0
+    private static var maxHeight: Double { 560 }
 
     var body: some View {
         let m = skin.motion
@@ -98,13 +100,14 @@ struct ManageOverlay<Extra: View>: View {
         VStack(spacing: 0) {
             header
             Divider().overlay(skin.ink.ink.opacity(0.1))
-            // Only as tall as the columns; scrolls when they do not fit.
-            ViewThatFits(in: .vertical) {
-                columnsRow
-                ScrollView { columnsRow }
+            // Only as tall as the columns, up to `maxHeight`; scrolls beyond that.
+            ScrollView {
+                columnsRow.background(GeometryReader { Color.clear.preference(key: ColumnsHeight.self, value: $0.size.height) })
             }
+            .onPreferenceChange(ColumnsHeight.self) { columnsHeight = $0 }
+            .frame(height: min(columnsHeight, Self.maxHeight))
         }
-        .frame(maxWidth: Tuning.Manage.width, maxHeight: 620)
+        .frame(maxWidth: Tuning.Manage.width)
         .background(RoundedRectangle(cornerRadius: skin.r(16)).fill(skin.ink.bg))
         .overlay(RoundedRectangle(cornerRadius: skin.r(16)).stroke(skin.ink.primary.opacity(0.15 + 0.85 * glow), lineWidth: 1 + glow)
             .glow(skin.ink.primary.opacity(glow), Tuning.Manage.glowRadius * glow))
@@ -208,6 +211,11 @@ struct ManageOverlay<Extra: View>: View {
         RoundedRectangle(cornerRadius: skin.r(8)).fill(changed ? skin.ink.warn.opacity(0.1) : skin.ink.ink.opacity(0.05))
             .overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(changed ? skin.ink.warn : skin.ink.ink.opacity(0.1)))
     }
+}
+
+private struct ColumnsHeight: PreferenceKey {
+    static let defaultValue = 0.0
+    static func reduce(value: inout Double, nextValue: () -> Double) { value = max(value, nextValue()) }
 }
 
 private extension View {

@@ -75,6 +75,7 @@ public struct SettingKey: Hashable, Sendable {
 public struct ManagePayload: Equatable, Sendable {
     public var account: [String: JSONValue] = [:]
     public var project: [String: JSONValue] = [:]
+    public init(account: [String: JSONValue] = [:], project: [String: JSONValue] = [:]) { self.account = account; self.project = project }
 }
 
 /// The Manage overlay's edits. Values are text; blank means unset (null). `count` is the number of fields whose draft

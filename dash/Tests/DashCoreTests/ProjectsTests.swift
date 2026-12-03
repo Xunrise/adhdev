@@ -26,4 +26,31 @@ struct ProjectsTests {
         #expect(ProjectTable.filter(rows, query: "invo").map(\.name) == ["Billing"])
         #expect(ProjectTable.filter(rows, query: "").count == 2 && ProjectTable.filter(rows, query: "zzz").isEmpty)
     }
+
+    @Test func tabsSplitOpenWaitingAndDoneAndSortByDue() {
+        func done(_ ref: String, at: String) -> Item { Item(ref: ref, source: "s", title: ref, status: .done, due: nil, url: nil, doneAt: at, ticket: nil, priority: nil, overdue: false, dueThisWeek: false) }
+        let p = Project(name: "P", items: [item("late", .todo, due: "2026-12-09"), item("none", .todo), item("soon", .doing, due: "2026-12-04"),
+                                           item("w", .waiting, due: "2026-12-01"), done("d1", at: "2026-12-01T10:00:00Z"), done("d2", at: "2026-12-02T10:00:00Z")])
+        #expect(ProjectTable.items(p, tab: .open).map(\.ref) == ["soon", "late", "none"])
+        #expect(ProjectTable.items(p, tab: .waiting).map(\.ref) == ["w"])
+        #expect(ProjectTable.items(p, tab: .archive).map(\.ref) == ["d2", "d1"])
+        #expect(ProjectTab.allCases.map { ProjectTable.count(p, tab: $0) } == [3, 1, 2])
+        #expect(ProjectTable.filter(ProjectTable.items(p, tab: .open), query: "soo").map(\.ref) == ["soon"])
+    }
+
+    @Test func importableAreOpenExternalUnmirrored() {
+        func ext(_ ref: String, ticket: String? = nil, status: Item.Status = .todo) -> Item {
+            Item(ref: ref, source: "secretary", title: ref, status: status, due: nil, url: nil, doneAt: nil, ticket: ticket, priority: nil, overdue: false, dueThisWeek: false)
+        }
+        let p = Project(name: "P", items: [ext("secretary:a"), ext("secretary:b", ticket: "T-1"), ext("cockpit:T-2", ticket: "T-2"), ext("secretary:c", status: .done), ext("secretary:w", status: .waiting)])
+        #expect(ProjectTable.importable(p).map(\.ref) == ["secretary:a"])
+    }
+
+    @Test func localOnlyBlocksOnlyUnmirroredExternalItems() {
+        func it(_ ref: String, ticket: String?) -> Item { Item(ref: ref, source: "s", title: "", status: .todo, due: nil, url: nil, doneAt: nil, ticket: ticket, priority: nil, overdue: false, dueThisWeek: false) }
+        #expect(!ProjectTable.canEditDue(it("secretary:a", ticket: nil), mode: "local_only"))
+        #expect(ProjectTable.canEditDue(it("secretary:a", ticket: "T-1"), mode: "local_only"))
+        #expect(ProjectTable.canEditDue(it("cockpit:T-1", ticket: "T-1"), mode: "local_only"))
+        #expect(ProjectTable.canEditDue(it("secretary:a", ticket: nil), mode: "override"))
+    }
 }

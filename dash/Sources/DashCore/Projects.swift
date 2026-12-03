@@ -36,3 +36,46 @@ public enum ProjectTable {
         return rows.filter { Fuzzy.score(query, fields: [$0.name, $0.description]) != nil }
     }
 }
+
+public enum ProjectTab: String, CaseIterable, Sendable {
+    case open = "Open", waiting = "Waiting", archive = "Archive"
+}
+
+public extension ProjectTable {
+    static func items(_ p: Project, tab: ProjectTab) -> [Item] {
+        switch tab {
+        case .open: byDue(p.items.filter { !$0.isDone && $0.status != .waiting })
+        case .waiting: byDue(p.items.filter { !$0.isDone && $0.status == .waiting })
+        case .archive: p.items.filter(\.isDone).sorted { ($0.doneAt ?? "") > ($1.doneAt ?? "") }
+        }
+    }
+
+    static func count(_ p: Project, tab: ProjectTab) -> Int { items(p, tab: tab).count }
+
+    /// The items that fuzzy-match `query` (title, ticket key, source); an empty query keeps all.
+    static func filter(_ items: [Item], query: String) -> [Item] {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return items }
+        return items.filter { Fuzzy.score(query, fields: [$0.title, $0.ticket ?? "", $0.source]) != nil }
+    }
+
+    /// Open external items that are not a local ticket yet.
+    static func importable(_ p: Project) -> [Item] { items(p, tab: .open).filter { isExternal($0) && $0.ticket == nil } }
+
+    static func isExternal(_ i: Item) -> Bool { !i.ref.hasPrefix("cockpit:") }
+
+    /// Whether the due date can change under the effective mode. In `local_only` only tickets are editable: a cockpit
+    /// ticket, or an external item that is mirrored. (The daemon enforces this too.)
+    static func canEditDue(_ i: Item, mode: String) -> Bool { mode != "local_only" || !isExternal(i) || i.ticket != nil }
+
+    /// Earlier due first, no due last; ties keep the daemon's order.
+    private static func byDue(_ items: [Item]) -> [Item] {
+        items.enumerated().sorted { a, b in
+            switch (a.element.due, b.element.due) {
+            case (let x?, let y?): x != y ? x < y : a.offset < b.offset
+            case (_?, nil): true
+            case (nil, _?): false
+            default: a.offset < b.offset
+            }
+        }.map(\.element)
+    }
+}
