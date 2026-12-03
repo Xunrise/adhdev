@@ -77,6 +77,36 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(r.value(forHTTPHeaderField: "Host") == "localhost:4748")
     }
 
+    private func body(_ r: URLRequest) -> [String: Any] {
+        var data = r.httpBody ?? Data()
+        if data.isEmpty, let s = r.httpBodyStream {
+            s.open(); defer { s.close() }
+            var buf = [UInt8](repeating: 0, count: 4096)
+            while s.hasBytesAvailable { let n = s.read(&buf, maxLength: buf.count); if n <= 0 { break }; data.append(buf, count: n) }
+        }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    }
+
+    @Test func ticketUpdateEncodesKeys() async throws {
+        struct U: Encodable { let keys: [String]; let status: String }
+        struct E: Decodable, Sendable {}
+        let api = api { _ in (200, Data("[]".utf8)) }
+        let _: E? = try? await api.tool("ticket.update", U(keys: ["A-1", "A-2"], status: "todo"))
+        let r = try #require(StubProtocol.requests.first)
+        #expect(r.url?.path == "/api/tools/ticket.update")
+        let b = body(r)
+        #expect(b["keys"] as? [String] == ["A-1", "A-2"] && b["status"] as? String == "todo")
+    }
+
+    @Test func projectRenameSendsProjectAndTo() async throws {
+        struct E: Decodable, Sendable {}
+        let api = api { _ in (200, Data("{}".utf8)) }
+        let _: E = try await api.tool("project.rename", ["project": "old", "to": "new"])
+        let r = try #require(StubProtocol.requests.first)
+        #expect(r.url?.path == "/api/tools/project.rename")
+        #expect(body(r) as? [String: String] == ["project": "old", "to": "new"])
+    }
+
     @Test func surfacesTheDaemonsErrorMessage() async {
         let api = api { _ in (409, Data(#"{"error":"ticket R-1 has a live session"}"#.utf8)) }
         await #expect(throws: APIError.server(status: 409, message: "ticket R-1 has a live session")) { try await api.board() }

@@ -163,3 +163,22 @@ public struct ProjectInfo: Codable, Equatable, Hashable, Sendable {
 public struct CreatedTicket: Codable, Equatable, Sendable { public let key: String }
 /// `item.mirror` answer.
 public struct Mirrored: Codable, Equatable, Sendable { public let ticket: String }
+
+/// One row of `ticket.list`, as the Tickets screen shows it.
+public struct TicketRow: Decodable, Sendable, Identifiable, Hashable {
+    public let key: String
+    public let title: String
+    public let status: String
+    public let priority: Int
+    public let project: String?
+    public let cluster: String?
+    public let rank: Double
+    public let updated: String
+    public var id: String { key }
+
+    public init(key: String, title: String = "", status: String, priority: Int = 3, project: String? = nil,
+                cluster: String? = nil, rank: Double = 0, updated: String = "") {
+        self.key = key; self.title = title; self.status = status; self.priority = priority
+        self.project = project; self.cluster = cluster; self.rank = rank; self.updated = updated
+    }
+}
