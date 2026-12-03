@@ -56,6 +56,7 @@ enum Keys {
             case "f": nav.go(.focus)
             case "n": nav.go(.now)
             case "p": nav.go(.prep)
+            case "t": nav.go(.tickets)
             case "y": nav.go(.history)
             case "d": nav.go(.day(today()))
             case "s": nav.go(.settings)
@@ -99,7 +100,7 @@ enum Keys {
 
     /// The sidebar's order: `1`…`9` and `J`/`K` walk it.
     private static func sidebar(_ clients: [String]) -> [Screen] {
-        [.home, .focus, .now] + clients.map(Screen.client) + [.settings]
+        [.home, .focus, .now, .tickets] + clients.map(Screen.client) + [.settings]
     }
 
     private static func cycle(_ by: Int, nav: Navigator, clients: [String]) {
@@ -120,7 +121,7 @@ struct KeysOverlay: View {
     private static let rows: [(String, String)] = [
         ("j  k", "down, up"), ("gg  G", "first, last"), ("⌃d  ⌃u", "10 rows down, up"), ("⏎", "open"),
         ("H  L   ⌃o  ⌃i", "back, forward"), ("J  K", "next, previous sidebar entry"), ("1 … 9", "sidebar entry"),
-        ("gh gf gn gp gy gd gs", "home, focus, now, prep, history, today, settings"),
+        ("gh gf gn gt gp gy gd gs", "home, focus, now, tickets, prep, history, today, settings"),
         ("o", "new task"), ("⌘K", "jump to anything"), ("⌘M", "mute, unmute"), ("?  esc", "this card"),
     ]
 

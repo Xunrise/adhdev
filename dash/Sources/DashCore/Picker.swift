@@ -24,7 +24,7 @@ public struct PickerItem: Equatable, Identifiable, Sendable {
 /// What the quick picker searches: screens, running fights, open tasks (Now order first), clients and active days.
 public enum Picker {
     public static let screens: [(name: String, title: String)] = [
-        ("home", "Home"), ("focus", "Focus"), ("now", "Now"), ("prep", "Prep the round"),
+        ("home", "Home"), ("focus", "Focus"), ("now", "Now"), ("tickets", "Tickets"), ("prep", "Prep the round"),
         ("history", "History"), ("today", "Today"), ("settings", "Settings"),
     ]
 

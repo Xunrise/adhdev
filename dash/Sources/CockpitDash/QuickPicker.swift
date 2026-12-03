@@ -100,6 +100,7 @@ struct QuickPicker: View {
             switch name {
             case "focus": nav.go(.focus)
             case "now": nav.go(.now)
+            case "tickets": nav.go(.tickets)
             case "prep": nav.go(.prep)
             case "history": nav.go(.history)
             case "settings": nav.go(.settings)
