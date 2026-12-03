@@ -35,7 +35,7 @@ Derived from the SwiftUI prototype on branch `proto/dashboard` (`dash/`, plus da
 
 - NOW: Overdue, Due this week, Waiting on others. Per client: one section per project, open first, done (last 7 days) dimmed at the bottom.
 - Rejected: a node-graph ("neuron map") as the main view. Lists and dashboards are the way.
-- Each open row has a **slide-to-complete** control (see Juice). Clicking the title opens the task view.
+- Each open row has a **one-click check** (see Juice), so several rows can be ticked off in a row. Clicking the title opens the task view.
 - Completing shows an undo toast for 8 s (⌘Z); done rows have an undo on hover. Undo reverses the XP.
 
 ### Day and History
@@ -45,7 +45,7 @@ Derived from the SwiftUI prototype on branch `proto/dashboard` (`dash/`, plus da
 
 ### Task view
 
-- For cockpit tickets it covers the TUI's per-ticket features: editable title and description, status chips (backlog/todo/doing/done/canceled), priority chips, blocker, repo, linked context, the full event log as an activity feed, comments, close with an optional summary (via the slider), reopen, start focus on it.
+- For cockpit tickets it covers the TUI's per-ticket features: editable title and description, status chips (backlog/todo/doing/done/canceled), priority chips, blocker, repo, linked context, the full event log as an activity feed, comments, close with an optional summary (via hold-release), reopen, start focus on it.
 - A Claude panel shows the ticket's session over ACP: state, latest reply, recent tool calls, permission requests as buttons, a reply box, interrupt, and the way into a fight (new fight / join a running fight / enter its fight).
 - For external items: status, due (red when overdue), open in source (Notion), mirror ("work on this") with a project picker, and once mirrored, the ticket's Claude panel.
 - Rejected: the tmux terminal mirror and typing into tmux panes. Claude sessions are driven over ACP.
@@ -68,7 +68,7 @@ Derived from the SwiftUI prototype on branch `proto/dashboard` (`dash/`, plus da
 
 - A **fight** groups bosses; a boss is a ticket. A boss is either a **Claude boss** (has an ACP session) or a **solo boss** (no session, for work like writing a mail).
 - Every ticket in **doing** belongs to a fight; a doing ticket that is in none gets a solo fight of its own. Fights continue in the background and are shown as cards in the top bar (one mini crab per boss, HP and mana bars; red and glowing when a boss needs you). Several fights can run at once. Bosses from different projects/clients can be in the same fight.
-- Joining a fight puts the ticket in doing. **Flee** asks where the ticket goes (canceled / todo / backlog) and stops its session. **Defeat** (the heavy slider) closes the ticket, stops the session, and removes the boss.
+- Joining a fight puts the ticket in doing. **Flee** asks where the ticket goes (canceled / todo / backlog) and stops its session. **Defeat** (hold-release) closes the ticket, stops the session, and removes the boss.
 - Battle screen:
   - Bosses are the orange Claude Code crab as pixel art, each in its own lane. Look follows the session: working → legs scurry; needs you → red and shaking; your turn → calm orange; ended / solo → grey. Hits flash it white.
   - **HP** = the quest: unchecked `- [ ]` objectives in the ticket body (full until defeat when there are none). **Mana** (blue, amber < 30%, red < 15%) = free context window ("146k of 200k free"). Rejected: using context as the HP bar.
@@ -114,13 +114,17 @@ Derived from the SwiftUI prototype on branch `proto/dashboard` (`dash/`, plus da
 
 ## Juice (applies everywhere)
 
+- **Juice never delays an action.** The action runs on input; the juice plays on the result.
 - Hover predicts, click anticipates, finish relieves:
-  - hover: lift, glow in the element's colour, brightness, pointing cursor, soft tick;
+  - hover: lift, glow in the element's colour, brightness, pointing cursor, soft tick and a light trackpad tick;
   - press: squish, low thunk, trackpad tap;
-  - navigating clicks charge while held, then release with a pop, white flash, shockwave ring, sparks and a release chime; the view switch happens during that burst (≈ 0.1 s after release; longer felt like lag);
-  - non-navigating clicks: ripple from the cursor and a blip.
-- Chart bars: hover → glowing outline in the client colour; click → the bar glow-fills (≈ 0.2 s), then relief and navigation. Rejected: the circular pulse on bars.
-- **Slide to complete**: heavy start (≈ 45 px of static friction before it breaks loose with a clunk), lighter afterwards (lock needs ≈ 0.8× the track), the knob lags the cursor on a spring, 8 detents with clicks + haptics, a grinding tone rising with progress, a slam + chord on lock (pitch climbs with the round's combo), a falling "nope" when released early. This weighting was tuned over several iterations; keep it.
+  - sidebar entries act on mouse-down, like native macOS sidebars; the selection highlight springs to the new entry, then a short pop, sparks and a chime;
+  - other buttons charge while held and act the moment they are released, then pop, white flash, shockwave ring, sparks and a release chime (≈ 0.35 s);
+  - non-navigating clicks released off the element: ripple from the cursor and a blip.
+- Chart bars: hover → glowing outline in the client colour; press → the bar fills in 8 haptic steps (≈ 0.4 s); release on the bar opens the list, elsewhere drains the fill. Rejected: the circular pulse on bars.
+- **One-click check** (list rows): hover shows a faint check; pressing completes at once, the check strokes in, pops, sparks and a level-change haptic play afterwards. A refusal un-checks it; the undo toast covers a wrong click.
+- **Hold-release** (defeat a boss, close from the task view): pressing grabs; holding charges it over ≈ 0.8 s in steps that come faster as it fills (130 ms down to 40 ms), each a trackpad tick and a rising tick over a rising grind, while it squeezes and trembles harder. Full arms it: a breakaway clunk, a level-change haptic, "Release!", and it keeps trembling. Releasing while armed slams, thuds, bursts and shakes, and acts at once; releasing earlier drains it with a falling "nope".
+- Rejected: the heavy slide-to-complete (static friction, resistance, the delay after the lock), the 160 ms wait between click and action, a swipe or a light slider in place of the check.
 - Sound is synthesised in-app (no assets). Haptics on most clicks and drags (Force Touch: generic, alignment, level change).
 - Level-up shows a full-screen banner; numbers roll; the XP bar springs.
 

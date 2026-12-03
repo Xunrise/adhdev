@@ -115,7 +115,7 @@ The migration test is extended. It opens a v2 DB with a closed ticket, migrates 
   - `API` (client, `rev` skip, HTTP status checked, typed errors);
   - `Models` (Codable);
   - `Tuning` (every tuned constant);
-  - `SliderPhysics` (raw drag → effective → target, detent index, commit);
+  - `HoldCharge` (step length by progress, advance, armed, nope, grind);
   - `Formatting` (dates, `mm:ss`);
   - `ChartAggregates` (hourly and 14-day series from the activity log).
 - Executable target `CockpitDash`: views, `Juice`, `Sound`, `Haptics`.
@@ -133,24 +133,22 @@ The migration test is extended. It opens a v2 DB with a closed ticket, migrates 
 
 ### Tuned values pinned in `Tuning` (from the prototype, unchanged)
 
-- **Slider:**
-  - width 196, knob 34, travel 158;
-  - stick 45 px, with friction factor 0.06 below it;
-  - resistance `travel·(1−e^(−eff/(0.35·travel)))`;
-  - knob spring response 0.42, damping 0.92;
-  - commit at p ≥ 0.9 on release;
-  - 8 detents;
+- **Check:** size 24 in a 196-wide slot; pop 1.3, hover 1.08; stroke 0.16 s; sparks at 30 pt over 0.45 s.
+- **Hold:**
+  - 160 × 34;
+  - arms after ≈ 0.8 s, steps shortening from 0.13 s to 0.04 s;
+  - tremble 3 pt at full (every 0.03 s while armed), squeeze 0.06, release pop 1.12;
   - grind gain 0.35+0.65p and frequency 38+70p Hz;
-  - "nope" plays when released at p > 0.08, return spring (0.5, 0.72);
-  - lock spring (0.26, 0.5), with `onComplete` 0.12 s after the lock.
+  - "nope" plays when released at p > 0.08; drain spring (0.4, 0.7).
 - **Juice:**
   - hover spring (0.22, 0.5) with lift 1.03;
   - press spring (0.16, 0.45) to scale 0.95;
-  - release charge 0.07 s, with the action at 0.16 s after the click;
+  - the action runs on release (sidebar: on press), then a 0.35 s afterglow;
+  - sidebar selection spring (0.22, 0.75);
   - drag under 6 px counts as a click;
   - ripple 0.55 s; 14 sparks;
   - screen spring (0.38, 0.8);
-  - bar glow-fill 0.2 s, then navigation 0.09 s later.
+  - bar fill 0.4 s in 8 steps while pressed; on release the fill completes over 0.07 s, then navigation 0.09 s later.
 - **Feedback timings:**
   - undo toast 8 s; level-up banner 2.2 s;
   - swipe at |Δx| > 140 and > 2|Δy|;
@@ -226,7 +224,7 @@ The migration test is extended. It opens a v2 DB with a closed ticket, migrates 
 - `acp/fights.rs`: a doing ticket gets a solo fight; join moves a boss between fights; flee sets the chosen status; defeat closes the ticket and awards bounty signals; fights survive a Hub rebuild from the DB.
 - `quest.accept` / `adventure.accept`: a keyed quest grooms the existing ticket; an adventure creates the parent and a chain with `blocked_by`, and is all-or-nothing on failure.
 - Tool registry and HTTP: new tools are listed; 404/409 mapping; guard on new routes.
-- `DashCoreTests`: `SliderPhysics` (no commit before 45 px of raw drag, commit around 170 px raw, detent indices); `Tuning` snapshot; API decoding against JSON fixtures captured from the daemon tests; `rev` skip; chart aggregates against fixed logs.
+- `DashCoreTests`: `HoldCharge` (steps shorten as it fills, arms after about the hold duration, nope threshold); `Tuning` snapshot; API decoding against JSON fixtures captured from the daemon tests; `rev` skip; chart aggregates against fixed logs.
 - Gate per PR: `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`, and for app PRs `swift build` plus `swift test` in `dash/`.
 
 ## Performance
