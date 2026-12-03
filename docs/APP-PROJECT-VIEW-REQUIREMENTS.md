@@ -1,12 +1,12 @@
-# Cockpit Dash: account and project views
+# ADHDev: account and project views
 
-These requirements come from three sources: the Claude Design canvas "Cockpit Project View" (https://claude.ai/artifact/Ld67b7RDpSs2bwEwx9YYxn), the SwiftUI prototype on branch `proto/project-view`, and the confirmation given in conversation on 2026-12-03. The prototype is evidence of behaviour, not a starting point for the code. This document extends `DASHBOARD-REQUIREMENTS.md`, and where the two conflict, this one wins for the account (client) screen and the new project screen.
+These requirements come from three sources: the Claude Design canvas "ADHDev Project View" (https://claude.ai/artifact/Ld67b7RDpSs2bwEwx9YYxn), the SwiftUI prototype on branch `proto/project-view`, and the confirmation given in conversation on 2026-12-03. The prototype is evidence of behaviour, not a starting point for the code. This document extends `APP-REQUIREMENTS.md`, and where the two conflict, this one wins for the account (client) screen and the new project screen.
 
 ## Terms
 
 - **Account:** a client in the sidebar, such as SQUER or eClever. Its name comes from the Notion ingest.
 - **Board project:** a project inside an account, as the board delivers it. Its name is the Notion project name, for example "SQUER - The Factory".
-- **Local project:** a cockpit ticket project, usually named after a repo, for example `the-factory`. Board projects and local projects are different namespaces.
+- **Local project:** a ADHDev ticket project, usually named after a repo, for example `the-factory`. Board projects and local projects are different namespaces.
 
 ## Account view
 
@@ -76,7 +76,7 @@ The same component serves the account and the project, opened from ⚙ Manage or
 - A due change, single or bulk, updates the item's due date. Bulk changes compute their dates on the client and send them in one call.
 - The due-date edits setting decides what happens next. It is set per project and inherits from the account.
   - **Write back to Notion:** queue a `due` outbox operation for the ingest job.
-  - **Local override:** cockpit keeps its own date and later ingests do not overwrite it.
+  - **Local override:** ADHDev keeps its own date and later ingests do not overwrite it.
   - **Local tasks only:** due dates can be changed only on local tickets, and secretary items stay read-only.
 
   The prototype always used write-back. The other two modes must actually work.

@@ -1,19 +1,19 @@
-# Cockpit Dash: requirements
+# ADHDev: requirements
 
-Derived from the SwiftUI prototype on branch `proto/dashboard` (`dash/`, plus daemon changes in `src/acp.rs`, `src/board.rs`, `src/http.rs`, `src/tools.rs`, `src/db.rs`), as confirmed in conversation on 2026-12-02. The prototype is evidence, not a starting point; see `DASHBOARD-HANDOVER.md` for how it was built and what it cut.
+Derived from the SwiftUI prototype on branch `proto/dashboard` (`app/`, plus daemon changes in `src/acp.rs`, `src/board.rs`, `src/http.rs`, `src/tools.rs`, `src/db.rs`), as confirmed in conversation on 2026-12-02. The prototype is evidence, not a starting point; see `APP-HANDOVER.md` for how it was built and what it cut.
 
 ## Purpose
 
 - One native place to see all work, focus on it, and get it done with Claude, built for someone with ADHD who loses time to context switching between apps.
 - It must feel like a game: juicy feedback on every interaction, XP, levels, streaks, combos, boss fights. The fun is the point, not decoration.
-- Single user, local only, macOS. A native SwiftUI app (macOS 14+) talking to the existing cockpit daemon over its localhost HTTP API. The daemon is the source of truth; the app holds no state of its own beyond per-view preferences.
+- Single user, local only, macOS. A native SwiftUI app (macOS 14+) talking to the existing adhd daemon over its localhost HTTP API. The daemon is the source of truth; the app holds no state of its own beyond per-view preferences.
 
 ## Data model
 
-- Work is organised as **account (client) → project → item**. Accounts are customers (PSA, Allianz, eClever, SQUER, …); "Internal" holds cockpit tickets whose project has no account.
-- Items come from **ingest streams**. Cockpit tickets are read live from the tickets table. External streams (first: the Notion "Secretary" commitments the user's Cowork job maintains) are upserted through one generic endpoint, keyed by `(source, ext_id)`, keeping the first `done_at`.
+- Work is organised as **account (client) → project → item**. Accounts are customers (PSA, Allianz, eClever, SQUER, …); "Internal" holds ADHDev tickets whose project has no account.
+- Items come from **ingest streams**. ADHDev tickets are read live from the tickets table. External streams (first: the Notion "Secretary" commitments the user's Cowork job maintains) are upserted through one generic endpoint, keyed by `(source, ext_id)`, keeping the first `done_at`.
 - Secretary mapping: Status Done → done; Waiting or Direction "Owed to me" → waiting; else todo. Account = the related Notion project's Client, project = its Name.
-- An external item can be **mirrored** as a local ticket (pick the cockpit project/repo); item and ticket are linked both ways. While mirrored, the item shows the ticket's status (doing/done), the duplicate ticket row is hidden from lists, and finishing the ticket finishes the item. Mirroring is idempotent.
+- An external item can be **mirrored** as a local ticket (pick ADHDev project/repo); item and ticket are linked both ways. While mirrored, the item shows the ticket's status (doing/done), the duplicate ticket row is hidden from lists, and finishing the ticket finishes the item. Mirroring is idempotent.
 - Closing an item in the dashboard does not write back to Notion yet (open question).
 
 ## Navigation and screens
@@ -45,14 +45,14 @@ Derived from the SwiftUI prototype on branch `proto/dashboard` (`dash/`, plus da
 
 ### Task view
 
-- For cockpit tickets it covers the TUI's per-ticket features: editable title and description, status chips (backlog/todo/doing/done/canceled), priority chips, blocker, repo, linked context, the full event log as an activity feed, comments, close with an optional summary (via hold-release), reopen, start focus on it.
+- For ADHDev tickets it covers the TUI's per-ticket features: editable title and description, status chips (backlog/todo/doing/done/canceled), priority chips, blocker, repo, linked context, the full event log as an activity feed, comments, close with an optional summary (via hold-release), reopen, start focus on it.
 - A Claude panel shows the ticket's session over ACP: state, latest reply, recent tool calls, permission requests as buttons, a reply box, interrupt, and the way into a fight (new fight / join a running fight / enter its fight).
 - For external items: status, due (red when overdue), open in source (Notion), mirror ("work on this") with a project picker, and once mirrored, the ticket's Claude panel.
 - Rejected: the tmux terminal mirror and typing into tmux panes. Claude sessions are driven over ACP.
 
 ### New task
 
-- A sheet with title, description (hint: `- [ ]` lines become objectives) and a searchable project picker. Creates a cockpit ticket and opens it.
+- A sheet with title, description (hint: `- [ ]` lines become objectives) and a searchable project picker. Creates a ADHDev ticket and opens it.
 
 ## Claude sessions (ACP)
 
@@ -87,7 +87,7 @@ Derived from the SwiftUI prototype on branch `proto/dashboard` (`dash/`, plus da
 - Pomodoro widget (top bar popover and FOCUS page): glowing ring with a spark on its head, focus or break mode, presets 15/25/50 and ±5 before starting, −5/+5/Done/Abandon while running, the last ten seconds tick with pulse and haptics. Length and kind are stored per block.
 - After a focus block completes, a break is offered: 5 minutes, 15 after every 4th block. Breaks earn no XP.
 - **The loop: prep → round → summary → break (which is the prep for the next round).**
-- **Prep screen**: pick bosses for the next round (any open task, grouped and searchable; Secretary items are mirrored on pick), invent goals on the spot (they become cockpit tickets in a chosen project), set Claude/solo per boss, pick the round length, see a live reward preview. Undefeated bosses of the last round are pre-filled. Starting the round puts the lineup into one fight and starts a focus block.
+- **Prep screen**: pick bosses for the next round (any open task, grouped and searchable; Secretary items are mirrored on pick), invent goals on the spot (they become ADHDev tickets in a chosen project), set Claude/solo per boss, pick the round length, see a live reward preview. Undefeated bosses of the last round are pre-filled. Starting the round puts the lineup into one fight and starts a focus block.
 - **Quest giver**: a planning Claude agent in the prep screen (ACP session key `QUEST`, run in the chosen project's repo or home). It grooms work into round-sized units:
   - A **quest** is about one round (≈ 25 min) with 2–5 checkable subtasks. Accepting creates a ticket whose subtasks are its objectives; a quest prefixed with an existing key (`WIS-1: …`) grooms that ticket (subtasks appended) instead.
   - Work bigger than a round is an **adventure**: a chain of quests in order. Accepting creates a parent ticket (or grooms the keyed one) plus one ticket per quest, each blocked by the previous, appends the chain to the parent, and adds the first quest to the lineup.

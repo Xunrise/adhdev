@@ -1,6 +1,6 @@
-# Cockpit Dash: implementation plan
+# ADHDev: implementation plan
 
-Implements `DASHBOARD-REQUIREMENTS.md` (branch `proto/dashboard`, commit `b8de1e0`; copied into `docs/` by PR 2). The prototype (`dash/`, `src/acp.rs`, `src/board.rs` and the `http.rs`/`tools.rs`/`db.rs` diffs) is evidence only. The build starts clean from `main`. The proto worktree and branch stay until the last PR merges.
+Implements `APP-REQUIREMENTS.md` (branch `proto/dashboard`, commit `b8de1e0`; copied into `docs/` by PR 2). The prototype (`app/`, `src/acp.rs`, `src/board.rs` and the `http.rs`/`tools.rs`/`db.rs` diffs) is evidence only. The build starts clean from `main`. The proto worktree and branch stay until the last PR merges.
 
 ## Decisions (2026-12-02)
 
@@ -11,10 +11,10 @@ Implements `DASHBOARD-REQUIREMENTS.md` (branch `proto/dashboard`, commit `b8de1e
 5. **The daemon computes XP and combo.** It records the combo signals it can see (replies, waits, tool calls, defeats). The app posts only the reading credit, because only the app knows about frontmost, visibility and user input. Round XP is computed when the round finishes, so the result no longer depends on app memory. All XP goes into one ledger.
 6. **No plugin framework for future minigames.** Each scoring rule is a plain function in `score.rs` that writes to the ledger with its own `kind`. A minigame adds a function and a kind.
 7. **Local time.** Day boundaries, "today", overdue and streaks use the Mac's local timezone, computed in the daemon. This needs `chrono` (`clock` feature), the only new runtime dependency. Hand-rolled tz/DST handling is not worth it.
-8. **Distribution.** `dash/` stays in this repo. `scripts/dash-app.sh` builds a release binary, wraps it in `Cockpit Dash.app`, ad-hoc signs it (`codesign -s -`) and installs it to `~/Applications`. No notarization (single user, local build). `cockpit install` resolves `claude-agent-acp` through the user's login shell and stores the absolute path in the `acp_bin` setting, so launchd's PATH no longer matters. `/api/health` and `cockpit daemon status` report whether the agent binary is usable.
+8. **Distribution.** `app/` stays in this repo. `scripts/app-install.sh` builds a release binary, wraps it in `ADHDev.app`, ad-hoc signs it (`codesign -s -`) and installs it to `~/Applications`. No notarization (single user, local build). `adhd install` resolves `claude-agent-acp` through the user's login shell and stores the absolute path in the `acp_bin` setting, so launchd's PATH no longer matters. `/api/health` and `adhd daemon status` report whether the agent binary is usable.
 9. **Mutations go through the tool registry.** Board, fight, focus and round operations are tools, so the CLI, the TUI and Claude sessions get them for free and the app calls `/api/tools/<name>`. Only reads and the stateful ACP channel are bespoke routes.
 10. **Polling stays; SSE comes later.** The app polls as the prototype did. Each response carries a `rev`, and the app skips decoding when the `rev` is unchanged. The existing `/api/stream` SSE can carry fights later if the 1 s cadence feels laggy.
-11. **Removed:** the MenuBarExtra (not in the requirements), `DASH_START`, `DASH_SNAP` (with its `.req` files and the `WINDOW` print), `DASH_FOCUS_MIN`, `DASH_PORT` and `COCKPIT_ACP_BIN`. Port override for running against a DB copy uses the native `-port 4748` launch argument (`UserDefaults`). The agent binary comes from the `acp_bin` setting.
+11. **Removed:** the MenuBarExtra (not in the requirements), `DASH_START`, `DASH_SNAP` (with its `.req` files and the `WINDOW` print), `DASH_FOCUS_MIN`, `DASH_PORT` and `ADHD_ACP_BIN`. Port override for running against a DB copy uses the native `-port 4748` launch argument (`UserDefaults`). The agent binary comes from the `acp_bin` setting.
 
 ## Test baseline on `main` (88ad130)
 
@@ -27,8 +27,8 @@ The same thing affects production. The launchd plist sets no `LANG`, so the daem
 ## Architecture
 
 ```
-Cockpit Dash.app (SwiftUI)  ──HTTP 127.0.0.1:4747──▶  cockpit daemon (axum)
-  DashCore (pure, tested)                              board.rs   read model, XP ledger, stats
+ADHDev.app (SwiftUI)  ──HTTP 127.0.0.1:4747──▶  adhd daemon (axum)
+  ADHDevCore (pure, tested)                              board.rs   read model, XP ledger, stats
   views                                                score.rs   pure scoring + combo fold
                                                        focus.rs   pomodoro blocks, rounds
                                                        acp/       agent host, fights
@@ -57,10 +57,10 @@ claude-agent-acp ◀──stdio JSON-RPC── acp/
 
 ### Seams
 
-- **Agent transport.** `Hub::new(spawn: Spawn)` where `type Spawn = Arc<dyn Fn(&Path /*cwd*/) -> Result<Transport> + Send + Sync>` and `Transport { read, write, child: Option<Child> }`. Production spawns `acp_bin` with piped stdio and logs stderr to `daemon.log`, prefixed with the key. Tests pass a closure that returns a duplex pair driven by `acp::fake`. This one seam replaces `COCKPIT_ACP_BIN`.
+- **Agent transport.** `Hub::new(spawn: Spawn)` where `type Spawn = Arc<dyn Fn(&Path /*cwd*/) -> Result<Transport> + Send + Sync>` and `Transport { read, write, child: Option<Child> }`. Production spawns `acp_bin` with piped stdio and logs stderr to `daemon.log`, prefixed with the key. Tests pass a closure that returns a duplex pair driven by `acp::fake`. This one seam replaces `ADHD_ACP_BIN`.
 - **Clock.** `score.rs` takes `now` as an argument. `focus.rs` and `board.rs` take `now` from `Ctx`: `ctx.now()` is `util::now_ms` by default and can be overridden in `Ctx::for_test`.
 - **Transcript lookup.** It is used only for the context fallback when the agent does not send `usage_update`. It goes through `ctx.claude_dir` (already `$HOME`-relative in `Ctx`), so tests point it at a temp dir. `json()` no longer does file IO under the view mutex. The fallback is read once at turn end.
-- **Hooks from ACP agents.** The agent's Claude process may fire the global cockpit hooks and register a tmux-style session. ACP children get `COCKPIT_ACP=1` in their environment, and `sessions::handle` ignores events carrying it. This is verified against the real agent in PR 4.
+- **Hooks from ACP agents.** The agent's Claude process may fire the global ADHDev hooks and register a tmux-style session. ACP children get `ADHD_ACP=1` in their environment, and `sessions::handle` ignores events carrying it. This is verified against the real agent in PR 4.
 - **Mutual exclusion.** `acp::Hub::start` checks `sessions` for a live hook session on the ticket. `ticket.start` (tmux) checks `Hub::is_live(key)`. Either side returns `Conflict`.
 
 ### Error handling
@@ -107,19 +107,19 @@ The migration test is extended. It opens a v2 DB with a closed ticket, migrates 
 - **Quest offers** are parsed in `acp/view.rs` from the `quest`/`adventure` segments. The prototype's rules: a keyed first line `^[A-Z]{2,5}-\d+:`, objectives from `- ` lines, `why` from the first non-dash line, and an adventure collecting the quests that follow until a `say`/`ask` segment. Offers appear in the view as structured data, so the app does no parsing.
 - **Unchanged from the prototype:** the system prompts and the reply-tag set. `> **Warning:**` lines become `warn` segments.
 
-## App (`dash/`)
+## App (`app/`)
 
 ### Package
 
-- Library target `DashCore`, with no SwiftUI views:
+- Library target `ADHDevCore`, with no SwiftUI views:
   - `API` (client, `rev` skip, HTTP status checked, typed errors);
   - `Models` (Codable);
   - `Tuning` (every tuned constant);
   - `HoldCharge` (step length by progress, advance, armed, nope, grind);
   - `Formatting` (dates, `mm:ss`);
   - `ChartAggregates` (hourly and 14-day series from the activity log).
-- Executable target `CockpitDash`: views, `Juice`, `Sound`, `Haptics`.
-- Test target `DashCoreTests` (Swift Testing; Xcode is installed).
+- Executable target `ADHDev`: views, `Juice`, `Sound`, `Haptics`.
+- Test target `ADHDevCoreTests` (Swift Testing; Xcode is installed).
 
 ### State
 
@@ -224,8 +224,8 @@ The migration test is extended. It opens a v2 DB with a closed ticket, migrates 
 - `acp/fights.rs`: a doing ticket gets a solo fight; join moves a boss between fights; flee sets the chosen status; defeat closes the ticket and awards bounty signals; fights survive a Hub rebuild from the DB.
 - `quest.accept` / `adventure.accept`: a keyed quest grooms the existing ticket; an adventure creates the parent and a chain with `blocked_by`, and is all-or-nothing on failure.
 - Tool registry and HTTP: new tools are listed; 404/409 mapping; guard on new routes.
-- `DashCoreTests`: `HoldCharge` (steps shorten as it fills, arms after about the hold duration, nope threshold); `Tuning` snapshot; API decoding against JSON fixtures captured from the daemon tests; `rev` skip; chart aggregates against fixed logs.
-- Gate per PR: `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`, and for app PRs `swift build` plus `swift test` in `dash/`.
+- `ADHDevCoreTests`: `HoldCharge` (steps shorten as it fills, arms after about the hold duration, nope threshold); `Tuning` snapshot; API decoding against JSON fixtures captured from the daemon tests; `rev` skip; chart aggregates against fixed logs.
+- Gate per PR: `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`, and for app PRs `swift build` plus `swift test` in `app/`.
 
 ## Performance
 
@@ -247,19 +247,19 @@ Daemon first, so every app PR has a tested API to call.
 2. **feat(board): accounts, external items, XP ledger and stats.**
    - Add `chrono`, migrations v3–v4, `items.rs`, `xp.rs`, `board.rs` and the `score.rs` item/level/streak functions.
    - Tools `item.*`, `ticket.comment`, `ticket.close`; `GET /api/board`; `/api/ingest`.
-   - Copy in `DASHBOARD-REQUIREMENTS.md` and this plan.
+   - Copy in `APP-REQUIREMENTS.md` and this plan.
 3. **feat(focus): pomodoro blocks and rounds scored in the daemon.** Migration v5, `focus.rs`, the combo fold and the round/prep XP in `score.rs`, `focus.*` and `round.*` tools, and expiry in the tick.
 4. **feat(acp): host Claude sessions over ACP, with fights.**
    - Migration v6, `acp/*` with the fake agent, fights, lazy resume and mutual exclusion.
-   - `COCKPIT_ACP=1` in the hook guard; `acp_bin` setting and install resolution; health check.
+   - `ADHD_ACP=1` in the hook guard; `acp_bin` setting and install resolution; health check.
    - Daemon-side combo signals from ACP events; tokio `process` and `io-util` features made explicit.
    - Ends with a manual smoke test against the real agent on a DB copy (port 4748).
 5. **feat(quest): quest giver and transactional quest/adventure acceptance.**
-6. **feat(items): Notion write-back outbox.** Migration v7, `/api/outbox`, `/api/outbox/ack`, and the ingest-protection rule. Also the contract written up in `docs/DASHBOARD-INGEST.md`. The Cowork job's prompt lives outside this repo; the user updates it from that doc.
+6. **feat(items): Notion write-back outbox.** Migration v7, `/api/outbox`, `/api/outbox/ack`, and the ingest-protection rule. Also the contract written up in `docs/APP-INGEST.md`. The Cowork job's prompt lives outside this repo; the user updates it from that doc.
 7. **feat(dash): app foundation.**
-   - Package split, `DashCore` (API, models, tuning, slider physics) with tests.
+   - Package split, `ADHDevCore` (API, models, tuning, slider physics) with tests.
    - Stores; Juice, Sound and Haptics; navigation, sidebar and top bar.
-   - `scripts/dash-app.sh`.
+   - `scripts/app-install.sh`.
 8. **feat(dash): lists, task view and new task.** NOW and per-client lists, slide-to-complete, undo, ticket and external task views, mirror, and the new-task sheet.
 9. **feat(dash): HOME, Day and History.**
 10. **feat(dash): pomodoro and FOCUS stats.**

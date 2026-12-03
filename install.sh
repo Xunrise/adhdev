@@ -1,13 +1,13 @@
 #!/bin/bash
-# Installs or updates cockpit: builds the binary, runs `cockpit install` and, when Swift is available,
-# builds Cockpit Dash. Works from a checkout (./install.sh) or piped:
-#   curl -fsSL https://raw.githubusercontent.com/Xunrise/ticket-cockpit/main/install.sh | bash
+# Installs or updates ADHDev: builds the `adhd` binary, runs `adhd install` and, when Swift is available,
+# builds the ADHDev app. Works from a checkout (./install.sh) or piped:
+#   curl -fsSL https://raw.githubusercontent.com/Xunrise/adhdev/main/install.sh | bash
 set -euo pipefail
 
-repo="${COCKPIT_REPO:-https://github.com/Xunrise/ticket-cockpit}"
+repo="${ADHD_REPO:-https://github.com/Xunrise/adhdev}"
 die() { echo "error: $*" >&2; exit 1; }
 
-[ "$(uname)" = Darwin ] || die "cockpit runs on macOS only"
+[ "$(uname)" = Darwin ] || die "ADHDev runs on macOS only"
 command -v git >/dev/null || die "git is missing (xcode-select --install)"
 command -v cargo >/dev/null || die "cargo is missing (https://rustup.rs)"
 command -v tmux >/dev/null || die "tmux is missing (brew install tmux)"
@@ -23,13 +23,13 @@ else
 fi
 
 cargo install --path "$src/backend" --locked --force
-"${CARGO_HOME:-$HOME/.cargo}/bin/cockpit" install
+"${CARGO_HOME:-$HOME/.cargo}/bin/adhd" install
 
 if command -v swift >/dev/null; then
-  "$src/scripts/dash-app.sh"
+  "$src/scripts/app-install.sh"
 else
-  echo "swift not found, skipping Cockpit Dash (xcode-select --install, then re-run)"
+  echo "swift not found, skipping the ADHDev app (xcode-select --install, then re-run)"
 fi
 
 echo
-echo "done. First time? Run: cockpit onboard"
+echo "done. First time? Run: adhd onboard"

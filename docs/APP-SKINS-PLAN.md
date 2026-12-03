@@ -1,11 +1,11 @@
-# Cockpit Dash skins: implementation plan
+# ADHDev skins: implementation plan
 
-Implements `DASHBOARD-SKINS-REQUIREMENTS.md`. The prototype on `proto/cozy-skin` is evidence only. It confirmed three things: the Reader's thread, markdown and question rules work; cats drawn in code work; and a cozy filter in `Sound.add` works. None of its code is carried over, including its global `Ink` statics, its sed-replaced literals and its harness.
+Implements `APP-SKINS-REQUIREMENTS.md`. The prototype on `proto/cozy-skin` is evidence only. It confirmed three things: the Reader's thread, markdown and question rules work; cats drawn in code work; and a cozy filter in `Sound.add` works. None of its code is carried over, including its global `Ink` statics, its sed-replaced literals and its harness.
 
 ## Decisions
 
 1. **The skin switch is live.**
-   - The skin is a field on the existing `Prefs` (DashCore, added by the settings screen in PR #4) and is chosen in the Settings screen as well as by the top-bar toggle. The app root passes it down as `.environment(\.skin, Skin.of(id))`.
+   - The skin is a field on the existing `Prefs` (ADHDevCore, added by the settings screen in PR #4) and is chosen in the Settings screen as well as by the top-bar toggle. The app root passes it down as `.environment(\.skin, Skin.of(id))`.
    - Canvases receive the skin as a parameter on every frame.
    - `Sound.skin` is set in `.onChange(of: id, initial: true)`.
    - Cost: animations that are already running finish with the old skin's motion values.
@@ -22,7 +22,7 @@ Implements `DASHBOARD-SKINS-REQUIREMENTS.md`. The prototype on `proto/cozy-skin`
    - They are not scored; the ×1.25 rule is unchanged.
 7. **Neon timings stay as pinned in `Tuning`:** reveal at 55 chars/s, letter gap 35 ms.
 8. **One boss-art seam, written as a `switch`.** `BossArt.draw(&ctx, skin:, …)` and `MiniBoss` (renamed from `MiniCrab`) pick `CrabArt` or `CatArt`.
-9. **Markdown: a small block parser in DashCore**, so it can be tested and folded.
+9. **Markdown: a small block parser in ADHDevCore**, so it can be tested and folded.
    - It handles headings, paragraphs, bullets, numbered lists, fenced code (diffs detected by `+`, `-` and `@@`), quotes and tool runs.
    - Inline styling uses `AttributedString(markdown:, .inlineOnlyPreservingWhitespace)`.
 10. **Letters, sparks and pops leave the stage Canvas.**
@@ -31,13 +31,13 @@ Implements `DASHBOARD-SKINS-REQUIREMENTS.md`. The prototype on `proto/cozy-skin`
     - So letters start at the input and cross column boundaries without being clipped.
 11. **The Neon player ship stays.** It sits at the bottom of the stage, and letters launch from the input past it.
 12. **Visual checks use a DEBUG-only snapshot hook.**
-    - The env var `COCKPIT_SNAP=<png>` writes the window via `cacheDisplay`; `COCKPIT_SCREEN` jumps to a screen. Both exist in debug builds only.
+    - The env var `ADHD_SNAP=<png>` writes the window via `cacheDisplay`; `ADHD_SCREEN` jumps to a screen. Both exist in debug builds only.
     - `screencapture` lacks the screen-recording permission on this machine.
 
 ## Gates (every PR)
 
-- **Rust:** `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`. The tmux locale caveat from `DASHBOARD-PLAN.md` still applies.
-- **App:** `swift build` and `swift test` in `dash/`.
+- **Rust:** `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`. The tmux locale caveat from `APP-PLAN.md` still applies.
+- **App:** `swift build` and `swift test` in `app/`.
 - **No `xctrace`/Instruments** without asking first.
 - **Commits:** atomic, `type(scope): summary`.
 
@@ -84,19 +84,19 @@ CREATE INDEX acp_turns_key ON acp_turns(key, id);
   - a turn names the round it fell in;
   - an agent that exits mid-turn stores the partial reply and the error;
   - `focus` reaches the seed.
-- A captured response saved as `dash/Tests/DashCoreTests/Fixtures/thread-sample.json`.
+- A captured response saved as `app/Tests/ADHDevCoreTests/Fixtures/thread-sample.json`.
 
 ## PR 2: `refactor(dash): skin seam with Neon tokens`
 
 Goal: no colour, font, radius or glow literal is left in the views, and Neon stays unchanged. Cozy is not selectable yet.
 
-**`DashCore/Skin.swift`:**
+**`ADHDevCore/Skin.swift`:**
 - `SkinID { neon, cozy }`.
 - `Motion`: the per-skin juice numbers, with Neon built from `Tuning`.
 - `CozyHex`.
 - `Contrast.ratio` (WCAG).
 
-**`CockpitDash/Skin.swift`:**
+**`ADHDev/Skin.swift`:**
 - `struct Skin`:
   - `id`, `ink: Ink`, `motion`, `colorScheme`;
   - `font(role, size, weight)`;
@@ -133,7 +133,7 @@ Goal: no colour, font, radius or glow literal is left in the views, and Neon sta
 
 Two Neon greys change slightly, and this is accepted: `Color(white: 0.55)` in the combat log tone and `Color(white: 0.4)` in the empty mana bar both become `ash`.
 
-**DashCore enums become semantic.** This removes the ambiguity of colour names:
+**ADHDevCore enums become semantic.** This removes the ambiguity of colour names:
 - `BossLook.Pill` becomes `.working, .starting, .turn, .needs, .off`.
 - `CombatLog.Tone` and `ComboGauge.Tint` get matching semantic cases.
 - Tests are updated to match.
@@ -155,7 +155,7 @@ Two Neon greys change slightly, and this is accepted: `Color(white: 0.55)` in th
 7. `preferredColorScheme(.dark)` becomes `skin.colorScheme`.
 
 **Checks:**
-- `SkinLintTests` scans `Sources/CockpitDash` (except `Skin.swift`) and fails on any of:
+- `SkinLintTests` scans `Sources/ADHDev` (except `Skin.swift`) and fails on any of:
   - `Color(red:` or `Color(white:`;
   - `Color.white`, `Color.black` or `Color.cyan`;
   - bare `.cyan`, `.green`, `.purple`, `.pink`, `.orange`, `.yellow` or `.gray`;
@@ -167,7 +167,7 @@ Two Neon greys change slightly, and this is accepted: `Color(white: 0.55)` in th
 
 ## PR 3: `refactor(dash): wording table and skin-cased labels`
 
-**`DashCore/Wording.swift`:**
+**`ADHDevCore/Wording.swift`:**
 - One `let` per game phrase (about 60), with closures for parameterised phrases.
 - `static let neon` and `static let cozy` must each set every field, so a missing phrase fails to compile.
 - `state(SessionState)` replaces `BossLook.label`.
@@ -184,7 +184,7 @@ Two Neon greys change slightly, and this is accepted: `Color(white: 0.55)` in th
 - No Cozy string contains an ALL CAPS word, ticket keys aside.
 - Every state has a label in both skins.
 
-## PR 4: `feat(dash): thread, markdown and stage layout in DashCore`
+## PR 4: `feat(dash): thread, markdown and stage layout in ADHDevCore`
 
 Pure logic with tests.
 
@@ -357,7 +357,7 @@ Commits: palette/type/shapes, switcher, cat and room, motion and juice, sound an
 
 ## PR 7: `feat(dash): prep v2 and Quick Look`
 
-**DashCore `Prep.swift`:**
+**ADHDevCore `Prep.swift`:**
 - `PrepPick.groups(board:query:project:lateOnly:excluding:)`, moved out of the view body.
 - `flat` and `move` for the keyboard selection.
 - `PrepStart.state` gives whether Start is enabled and, if not, why.

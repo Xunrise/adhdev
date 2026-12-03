@@ -1,6 +1,6 @@
 # Dashboard ingest and write-back contract
 
-The cockpit daemon never talks to Notion. A scheduled job (the Cowork job) syncs in both directions through
+The adhd daemon never talks to Notion. A scheduled job (the Cowork job) syncs in both directions through
 two small HTTP endpoints on the daemon:
 
 1. **Ingest**: the job reads the Secretary commitments from Notion and POSTs them to `/api/ingest`.
@@ -11,7 +11,7 @@ Run the sequence **drain the outbox, then ingest** on every pass.
 
 ## Requests
 
-The daemon listens on `http://localhost:<port>` (the port from `cockpit daemon status`). Every request needs a
+The daemon listens on `http://localhost:<port>` (the port from `adhd daemon status`). Every request needs a
 `Host` header of `localhost` or `127.0.0.1` (with or without port). Every `POST` also needs the header `x-tk: 1`.
 Bodies are JSON. Errors are `{"error": "<message>"}` with status 400 (invalid input), 403 (guard) or 404.
 
@@ -28,7 +28,7 @@ Response: `{"ingested": <n>}`.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `source` | yes | A stable stream name; use `secretary`. `cockpit` is refused. |
+| `source` | yes | A stable stream name; use `secretary`. `adhd` is refused. |
 | `ext_id` | yes | The Notion page id. Together with `source` it is the identity of the item (upsert). |
 | `title` | yes | Display title. |
 | `status` | no | `todo` (default), `doing`, `waiting` or `done`. |
@@ -64,9 +64,9 @@ What to do for each `op` (apply in the order returned):
 
 | `op` | Cause | Payload | Write to Notion |
 |---|---|---|---|
-| `done` | The item (or its mirrored ticket) was finished in the cockpit. | `{"previous": "<status before>"}` | Set Status to Done on the page `ext_id`. |
+| `done` | The item (or its mirrored ticket) was finished in ADHDev. | `{"previous": "<status before>"}` | Set Status to Done on the page `ext_id`. |
 | `undo` | The finish was undone. | `{"status": "<status to restore>"}` | Set the page back to the open state matching `status` (`todo`, `doing` or `waiting`; `waiting` is the Waiting status). `status` is the status recorded before the last `done`, or `todo` when unknown. |
-| `due` | The due date was changed in the cockpit and the project's due-date mode is `write_back`. | `{"due": "2026-12-09" or null, "previous": "<due before>" or null}` | Set the Due property of the page `ext_id` to `due`; clear it when `due` is null. A newer `due` row of the same item replaces a pending one, so apply the rows as they come. |
+| `due` | The due date was changed in ADHDev and the project's due-date mode is `write_back`. | `{"due": "2026-12-09" or null, "previous": "<due before>" or null}` | Set the Due property of the page `ext_id` to `due`; clear it when `due` is null. A newer `due` row of the same item replaces a pending one, so apply the rows as they come. |
 | `mirror` | The item was mirrored as a local ticket. | `{"ticket": "KEY-12"}` | Optional and informational. Minimal handling: add the ticket key to a text property or as a comment on the page. It is safe to ack without writing anything. |
 
 Then ack what was applied. Rows the job could not apply stay pending; the next pass retries them.

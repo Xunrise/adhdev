@@ -1,6 +1,6 @@
 # Plan: account and project views, settings, due-date modes, import
 
-This plan implements `DASHBOARD-PROJECT-VIEW-REQUIREMENTS.md`. The prototype on `proto/project-view` is evidence only, and none of its code is carried over.
+This plan implements `APP-PROJECT-VIEW-REQUIREMENTS.md`. The prototype on `proto/project-view` is evidence only, and none of its code is carried over.
 
 ## Decisions
 
@@ -13,7 +13,7 @@ This plan implements `DASHBOARD-PROJECT-VIEW-REQUIREMENTS.md`. The prototype on 
 2. **A local due-date override never touches the field ingest writes.**
    - The override is stored in `items.due_local`.
    - The ingest upsert's `ON CONFLICT … SET` list never names `due_local`, so the override survives every ingest.
-   - Cockpit tickets get a real `tickets.due` column.
+   - ADHDev tickets get a real `tickets.due` column.
 3. **The effective due-date mode** is the project's `due_edits`, else the account's `due_edits`, else `write_back`.
    - The daemon resolves it with `projects::due_mode`, and enforces it there.
    - The dash resolves it with `Settings.effective`, for display only.
@@ -83,7 +83,7 @@ ALTER TABLE items ADD COLUMN due_local TEXT;  -- NULL = no override, '' = cleare
 
 | Ref | Mode | Effect |
 |---|---|---|
-| `cockpit:KEY` | any | Sets `tickets.due`. |
+| `adhd:KEY` | any | Sets `tickets.due`. |
 | External item | `write_back` | Sets `items.due` and queues a `due` outbox row with the new and previous date. |
 | External item | `override` | Sets `due_local`. |
 | Mirrored external item | `local_only` | Sets `due_local`. |
@@ -122,15 +122,15 @@ Each new tool is also added to the `tools_are_listed` test.
 
 - Tickets use `t.due`.
 - Settings are loaded once per board build, so the dash needs no extra calls.
-- Regenerate `dash/Tests/DashCoreTests/Fixtures/board-sample.json` from the new board output.
+- Regenerate `app/Tests/ADHDevCoreTests/Fixtures/board-sample.json` from the new board output.
 
-### Ingest contract (`docs/DASHBOARD-INGEST.md`)
+### Ingest contract (`docs/APP-INGEST.md`)
 
 - Add the `due` operation: set Due on the Notion page, and clear it when `due` is null.
 - Document the ingest guard for pending `due` rows.
 - Narrow the status-guard wording to `done` and `undo`.
 
-## DashCore (pure logic, unit-tested)
+## ADHDevCore (pure logic, unit-tested)
 
 - **`Models.swift`:**
   - `Account` gains `displayName`, `title` and `settings`.
@@ -148,7 +148,7 @@ Each new tool is also added to the `tools_are_listed` test.
   - `ImportTargetTests`: repo first, exact match, the `The-Factory` / `the-factory` case returns no suggestion without an exact match, and prefix removal.
   - `QuickDue` cases: the next-Monday boundary and a month end.
 
-## CockpitDash (UI)
+## ADHDev (UI)
 
 - **Motion:**
   - Add `Tuning.Manage`: spring, column stagger, open scale 0.94, close duration and glow.
@@ -178,11 +178,11 @@ Each new tool is also added to the `tools_are_listed` test.
   - A context menu with Open, Manage…, Rename, Colour (the palette, current colour ticked), New task and Copy name.
   - Double-click renames inline and commits `account.update {display_name}`. An empty name commits null.
   - `Account.title` replaces the raw account name in the Sidebar, QuickPicker, Home and the TaskViews back button.
-- **DebugHooks:** `COCKPIT_SCREEN=project:<account>/<project>` and `COCKPIT_MANAGE=1`.
+- **DebugHooks:** `ADHD_SCREEN=project:<account>/<project>` and `ADHD_MANAGE=1`.
 
 ## Commits
 
-Each commit must pass `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, and `swift build` and `swift test` in `dash/`.
+Each commit must pass `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`, and `swift build` and `swift test` in `app/`.
 
 1. `feat(db): account and board-project settings with update tools`
 2. `feat(board): display names, settings and per-project archive window`

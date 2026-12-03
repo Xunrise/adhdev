@@ -1,6 +1,6 @@
-# Cockpit Dash: skins and the fight screen redesign
+# ADHDev: skins and the fight screen redesign
 
-Derived from the Claude Design canvas "Cockpit Dash — Cozy" (pages v1–v3) and the SwiftUI prototype on branch `proto/cozy-skin`, as confirmed in conversation on 2026-12-02. The prototype is evidence, not a starting point. Extends `DASHBOARD-REQUIREMENTS.md`; where they conflict, this document wins for the fight and prep screens.
+Derived from the Claude Design canvas "ADHDev — Cozy" (pages v1–v3) and the SwiftUI prototype on branch `proto/cozy-skin`, as confirmed in conversation on 2026-12-02. The prototype is evidence, not a starting point. Extends `APP-REQUIREMENTS.md`; where they conflict, this document wins for the fight and prep screens.
 
 ## Purpose
 
