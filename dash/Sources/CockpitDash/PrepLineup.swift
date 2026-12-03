@@ -60,7 +60,7 @@ struct PrepLineupColumn: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("⋮⋮").font(skin.font(.label, 12, .heavy)).opacity(skin.dim(0.35))
-                MiniBoss(state: s.agent ? .turn : .ended).frame(width: 32, height: 22)
+                MiniBoss(key: s.key, state: s.agent ? .turn : .ended).frame(width: 32, height: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.title).font(skin.font(.body, 12, .semibold)).lineLimit(2)
                     HStack(spacing: 6) {

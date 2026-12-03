@@ -78,11 +78,10 @@ public enum CozyHex {
     public static let lamp = "#F2C879"
     public static let rug = "#DDBFA3"
     public static let blanket = "#B9A5D6"
-    public static let furWorking = "#A9C3A0"
-    public static let furTurn = "#EBD28E"
-    public static let furNeeds = "#E3A1A9"
-    public static let furStarting = "#C5B8E0"
-    public static let furEnded = "#CFC6BC"
+    /// Natural coats: ginger, cream, grey, fawn. A cat keeps its coat in every state; the pill and pose show the state.
+    public static let coats = ["#E8A57A", "#F3E3CC", "#B9B2B8", "#D9B48F"]
+    /// The cushion glow under a cat that wants you.
+    public static let wantsGlow = "#E3A1A9"
 
     /// State-pill text: the token darkened so it also reads on its own 15% tint. (text, fill token).
     public static let primaryPill = "#884933"
@@ -142,5 +141,31 @@ public enum Contrast {
         }
         let c = zip(rgb(top), rgb(base)).map { Int(($0 * alpha + $1 * (1 - alpha)).rounded()) }
         return String(format: "#%02X%02X%02X", c[0], c[1], c[2])
+    }
+}
+
+/// Which coat a cat wears: a stable pick from its ticket key, so the same ticket is always the same cat.
+public enum Coat {
+    /// FNV-1a over the key's UTF-8 bytes (Swift's `hashValue` changes per launch).
+    public static func index(for key: String, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for b in key.utf8 { h = (h ^ UInt64(b)) &* 0x0000_0100_0000_01b3 }
+        return Int(h % UInt64(count))
+    }
+
+    /// The coat of `key` among the cats shown together: each takes its preferred coat unless one already sorted
+    /// before it has it, then the next free one, so up to `count` cats never share a coat. Without others, the
+    /// preferred coat.
+    public static func index(for key: String, among keys: [String], count: Int) -> Int {
+        guard count > 0, keys.contains(key) else { return index(for: key, count: count) }
+        var used = Set<Int>()
+        for k in Set(keys).sorted() {
+            var i = index(for: k, count: count)
+            if used.count < count { while used.contains(i) { i = (i + 1) % count } }
+            if k == key { return i }
+            used.insert(i)
+        }
+        return index(for: key, count: count)
     }
 }
