@@ -60,8 +60,13 @@ public enum Tuning {
         public static let clickSlop = 6.0
         public static let screenResponse = 0.38
         public static let screenDamping = 0.8
-        /// Bar glow-fill, then navigation this much later.
-        public static let barFill = 0.2
+        /// Bar glow-fill while the press is held, in `barFillSteps` ticks (one haptic and sound each). Steps closer
+        /// than about 20 ms blur into one buzz on the trackpad.
+        public static let barFill = 0.4
+        public static let barFillSteps = 8
+        /// A press released off its bar drains the fill over this.
+        public static let barDrain = 0.15
+        /// On release, navigation runs this long after the burst starts.
         public static let barNavigationDelay = 0.09
     }
 
