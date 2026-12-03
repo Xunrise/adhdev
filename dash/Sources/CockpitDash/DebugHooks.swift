@@ -7,7 +7,8 @@ import SwiftUI
 /// - `COCKPIT_SCREEN=<home|day|day:YYYY-MM-DD|history|focus|now|prep|settings|client:<name>|task:<ref>|battle:<id>>`
 ///   opens that screen on launch;
 /// - `COCKPIT_SIZE=<w>x<h>` sizes the window's content and pins its origin;
-/// - `COCKPIT_SNAP=<png>` writes the key window's contents to that file every 2 s.
+/// - `COCKPIT_SNAP=<png>` writes the key window's contents to that file every 2 s;
+/// - `COCKPIT_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, a space waits 1.5 s.
 @MainActor
 enum DebugHooks {
     private static var timer: Timer?
@@ -20,6 +21,7 @@ enum DebugHooks {
             w.setContentSize(size)
             w.setFrameTopLeftPoint(NSPoint(x: 40, y: (NSScreen.main?.visibleFrame.maxY ?? 900) - 40))
         }
+        if let keys = env["COCKPIT_KEYS"] { feed(keys) }
         guard let path = env["COCKPIT_SNAP"], timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
             MainActor.assumeIsolated { snapshot(to: path) }
@@ -65,5 +67,32 @@ enum DebugHooks {
 
 private extension Array where Element == String {
     var pair: (String, String?) { (first ?? "", count > 1 ? self[1] : nil) }
+}
+extension DebugHooks {
+    static func feed(_ keys: String) {
+        Task { @MainActor in
+            var chars = Array(keys)[...]
+            while let c = chars.popFirst() {
+                try? await Task.sleep(for: .seconds(c == " " ? 1.5 : 0.4))
+                guard c != " ", let w = window() else { continue }
+                var flags: NSEvent.ModifierFlags = [], code: UInt16 = 0, s = String(c)
+                if "^@~".contains(c), let k = chars.popFirst() {
+                    s = String(k)
+                    switch c {
+                    case "^": flags = .control
+                    case "@": flags = .command
+                    default: (code, s) = k == "r" ? (36, "\r") : (53, "\u{1b}")
+                    }
+                }
+                if s.first?.isUppercase == true { flags.insert(.shift) }
+                for t in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: w.windowNumber,
+                                                context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                }
+            }
+        }
+    }
 }
 #endif

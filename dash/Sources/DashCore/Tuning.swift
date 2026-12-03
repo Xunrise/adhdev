@@ -75,6 +75,16 @@ public enum Tuning {
         public static let historyLimit = 30
     }
 
+    /// Keyboard navigation and the ⌘K picker.
+    public enum Keys {
+        /// Rows moved by ⌃d / ⌃u.
+        public static let page = 10
+        /// How long the mute toast stays.
+        public static let flashSeconds: TimeInterval = 1.2
+        /// Results the picker shows at most.
+        public static let pickerRows = 60
+    }
+
     /// The pomodoro widget.
     public enum Focus {
         public static let presets = [15, 25, 50]

@@ -21,6 +21,8 @@ struct Dash: View {
         .overlay(LevelUpBanner())
         .overlay(RoundSummaryOverlay())
         .overlay(alignment: .bottom) { UndoToast().padding(20) }
+        .overlay(KeysOverlay())
+        .overlay(QuickPicker())
         .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
     }
 

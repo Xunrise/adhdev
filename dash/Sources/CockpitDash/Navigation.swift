@@ -17,6 +17,18 @@ enum Screen: Hashable {
     case settings
 }
 
+struct ListCommand: Equatable {
+    enum Action: Equatable { case move(ListNav.Move), open }
+    let action: Action
+    let seq: Int
+}
+
+struct Flash: Equatable {
+    let symbol: String
+    let text: String
+    let id = UUID()
+}
+
 /// Current screen plus back/forward history. Every screen change, from a click or a swipe, hands off with the
 /// same spring.
 @MainActor @Observable
@@ -24,6 +36,17 @@ final class Navigator {
     private(set) var screen: Screen = .home
     /// The new-task sheet.
     var composing = false
+    /// The ⌘K quick picker.
+    var picking = false
+    /// The `?` key card.
+    var showKeys = false
+    /// A short confirmation toast (mute).
+    var flash: Flash?
+    /// The last list key (j/k, gg/G, ⌃d/⌃u, ⏎); the list on screen applies it. A new value per press, so a repeat
+    /// of the same key still changes it.
+    private(set) var listCommand = ListCommand(action: .open, seq: 0)
+
+    func list(_ action: ListCommand.Action) { listCommand = ListCommand(action: action, seq: listCommand.seq + 1) }
     private var back: [Screen] = []
     private var forward: [Screen] = []
 
