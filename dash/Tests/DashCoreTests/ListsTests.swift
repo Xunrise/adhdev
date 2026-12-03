@@ -37,35 +37,6 @@ struct ListsTests {
         #expect(s[0].entries.map(\.item.ref) == ["late-a", "late-b"])
     }
 
-    @Test func clientOrdersOpenThenWaitingThenDoneNewestFirst() {
-        let acc = account([
-            ("Empty", []),
-            ("Work", [
-                item("done-old", "done", doneAt: "2026-11-28T10:00:00Z"),
-                item("wait", "waiting"),
-                item("plain-nodue"),
-                item("plain-due", due: "2026-12-05"),
-                item("late", due: "2026-12-01", overdue: true),
-                item("done-new", "done", doneAt: "2026-12-02T10:00:00Z"),
-            ]),
-        ])
-        let s = Lists.client(acc)
-        #expect(s.map(\.title) == ["WORK"])
-        #expect(s[0].entries.map(\.item.ref) == ["late", "plain-due", "plain-nodue", "wait", "done-new", "done-old"])
-    }
-
-    @Test func clientFromTheSample() throws {
-        let b = try Board.decoder.decode(Board.self, from: fixture("board-sample"))
-        let psa = Lists.client(b.accounts[0])
-        #expect(psa.map(\.title) == ["BILLING", "OFFER"])
-        #expect(psa[1].entries.map(\.item.ref) == ["secretary:n1", "secretary:n2", "secretary:n3"])
-    }
-
-    @Test func ticketsKeepTheDaemonOrderOnTies() {
-        let acc = account([("P", [item("b"), item("a"), item("c")])])
-        #expect(Lists.client(acc)[0].entries.map(\.item.ref) == ["b", "a", "c"])
-    }
-
     private var stats: Stats { Stats(xp: 0, level: 1, xpInto: 0, xpNext: 100, streak: 0, bestStreak: 0, xpToday: 0, doneToday: 0, focusToday: 0) }
 }
 
@@ -111,7 +82,7 @@ struct ListFilterTests {
 
     @Test func filterKeepsMatchingEntriesAndDropsEmptySections() throws {
         let b = try board()
-        let all = Lists.client(try #require(b.accounts.first { $0.name == "PSA" }))
+        let all = Lists.now(b)
         #expect(Lists.filter(all, query: "") == all)
         let hit = Lists.filter(all, query: "workshop")
         #expect(hit.flatMap(\.entries).map(\.id) == ["secretary:n2"])

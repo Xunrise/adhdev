@@ -39,23 +39,6 @@ public enum Lists {
         ].filter { !$0.entries.isEmpty }
     }
 
-    /// One section per project: overdue, open, waiting, then the done items (newest first) at the bottom.
-    public static func client(_ account: Account) -> [ListSection] {
-        account.projects.compactMap { p in
-            let es = p.items.map { Entry(item: $0, account: account.name, project: p.name) }
-            guard !es.isEmpty else { return nil }
-            let sorted = stableSorted(es) { a, b in
-                let (ra, rb) = (rank(a.item), rank(b.item))
-                if ra != rb { return ra < rb }
-                if ra == 3 { return (a.item.doneAt ?? "") > (b.item.doneAt ?? "") }
-                return dueBefore(a.item, b.item)
-            }
-            return ListSection(title: p.name.uppercased(), plain: p.name, kind: .project, entries: sorted)
-        }
-    }
-
-    static func rank(_ i: Item) -> Int { i.isDone ? 3 : i.status == .waiting ? 2 : i.overdue ? 0 : 1 }
-
     /// Earlier due first, no due last; ties keep the daemon's order.
     private static func byDue(_ es: [Entry]) -> [Entry] { stableSorted(es) { dueBefore($0.item, $1.item) } }
 
