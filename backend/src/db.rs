@@ -83,6 +83,10 @@ const MIGRATIONS: &[&str] = &[
        PRIMARY KEY(account, name));
      ALTER TABLE tickets ADD COLUMN due TEXT;
      ALTER TABLE items ADD COLUMN due_local TEXT;",
+    // v10: the product was renamed cockpit -> ADHDev; stored pane refs and item refs switch their `cockpit:` prefix to `adhd:`
+    "UPDATE sessions SET tmux_pane = 'adhd:' || substr(tmux_pane, 9) WHERE tmux_pane LIKE 'cockpit:%';
+     UPDATE xp SET ref = 'adhd:' || substr(ref, 9) WHERE ref LIKE 'cockpit:%';
+     UPDATE focus SET ref = 'adhd:' || substr(ref, 9) WHERE ref LIKE 'cockpit:%';",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -158,6 +162,33 @@ mod tests {
         assert_eq!(mode, "wal");
         drop(c);
         open(&d.path().join("t.db")).unwrap(); // reopening is a no-op
+    }
+
+    #[test]
+    fn v10_rewrites_cockpit_ref_prefixes() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(9).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO sessions(id, tmux_pane) VALUES('s1','cockpit:%12'),('s2','%3'),('s3',NULL);
+             INSERT INTO xp(at,kind,ref,amount) VALUES('x','item','cockpit:A-1',10),('x','item','secretary:n1',10);
+             INSERT INTO focus(ref,planned_min,started) VALUES('cockpit:A-1',25,'x'),(NULL,25,'x');",
+        )
+        .unwrap();
+        drop(c);
+        let c = open(&path).unwrap();
+        let col = |sql: &str| -> Vec<Option<String>> {
+            c.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect()
+        };
+        assert_eq!(
+            col("SELECT tmux_pane FROM sessions ORDER BY id"),
+            [Some("adhd:%12".into()), Some("%3".into()), None]
+        );
+        assert_eq!(col("SELECT ref FROM xp ORDER BY id"), [Some("adhd:A-1".into()), Some("secretary:n1".into())]);
+        assert_eq!(col("SELECT ref FROM focus ORDER BY id"), [Some("adhd:A-1".into()), None]);
     }
 
     #[test]

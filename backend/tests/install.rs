@@ -22,6 +22,14 @@ impl Env {
         let none = bin.join("shell-none");
         std::fs::write(&none, "#!/bin/sh\nexit 0\n").unwrap();
         std::fs::set_permissions(&none, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        // a tmux that has windows on the old socket while `<root>/tmux-live` exists, and no server otherwise
+        let tmux = bin.join("tmux");
+        std::fs::write(
+            &tmux,
+            format!("#!/bin/sh\ntest -f {}/tmux-live && echo '1: claude* (1 panes)'\n", root.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&tmux, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let p = bin.join("launchctl");
         std::fs::write(&p, script).unwrap();
         std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
@@ -46,6 +54,7 @@ impl Env {
             .env("HOME", &self.home)
             .env("PATH", format!("{}:/usr/bin:/bin", self.bin.display()))
             .env_remove("ADHD_DB")
+            .env_remove("CARGO_HOME")
             .output()
             .unwrap();
         (
@@ -228,4 +237,95 @@ fn install_restarts_a_daemon_of_another_build() {
     // nothing running on the asked port: nothing to restart
     let (ok, out) = e.run(&["install"]);
     assert!(ok && out.contains("up to date") && kicks(&e) == 1, "{out}");
+}
+
+/// An install of the former name: data, config, launchd agent, hooks and a `cargo install`ed binary.
+fn seed_legacy(e: &Env) {
+    let h = &e.home;
+    let data = h.join("Library/Application Support/cockpit");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("cockpit.db"), "db").unwrap();
+    std::fs::write(data.join("cockpit.db-wal"), "wal").unwrap();
+    std::fs::create_dir_all(h.join(".config/cockpit")).unwrap();
+    std::fs::write(h.join(".config/cockpit/cockpit.tmux.conf"), "old conf").unwrap();
+    std::fs::create_dir_all(h.join("Library/LaunchAgents")).unwrap();
+    std::fs::write(h.join("Library/LaunchAgents/io.cockpit.daemon.plist"), "old plist").unwrap();
+    std::fs::create_dir_all(h.join(".cargo/bin")).unwrap();
+    std::fs::write(h.join(".cargo/bin/cockpit"), "old binary").unwrap();
+    let hook = |c: &str| format!("{{\"hooks\": [{{\"type\": \"command\", \"command\": \"{c}\", \"timeout\": 5}}]}}");
+    let events: Vec<String> = ["Stop", "SessionStart"]
+        .iter()
+        .map(|ev| format!("\"{ev}\": [{}, {}]", hook("keep.sh"), hook("/Users/x/.cargo/bin/cockpit hook")))
+        .collect();
+    std::fs::write(e.settings(), format!("{{\"hooks\": {{{}}}}}", events.join(","))).unwrap();
+}
+
+#[test]
+fn install_migrates_a_cockpit_install_and_a_second_run_changes_nothing() {
+    let e = Env::new("legacy");
+    seed_legacy(&e);
+    let exe = env!("CARGO_BIN_EXE_adhd");
+    let (ok, out) = e.run(&["install"]);
+    assert!(ok, "{out}");
+    let h = &e.home;
+    assert!(e.launchctl_log().contains("bootout gui/") && e.launchctl_log().contains("io.cockpit.daemon"));
+    assert!(!h.join("Library/LaunchAgents/io.cockpit.daemon.plist").exists());
+    assert!(h.join("Library/LaunchAgents/io.adhdev.daemon.plist").exists());
+    let data = h.join("Library/Application Support/adhdev");
+    assert!(!h.join("Library/Application Support/cockpit").exists());
+    assert_eq!(std::fs::read_to_string(data.join("adhdev.db")).unwrap(), "db");
+    assert_eq!(std::fs::read_to_string(data.join("adhdev.db-wal")).unwrap(), "wal");
+    assert!(!data.join("cockpit.db").exists());
+    assert!(!h.join(".config/cockpit").exists());
+    assert!(h.join(".config/adhdev/adhdev.tmux.conf").exists());
+    let s = std::fs::read_to_string(e.settings()).unwrap();
+    assert!(!s.contains("cockpit hook") && s.contains("keep.sh"), "{s}");
+    assert_eq!(s.matches(&format!("{exe} hook")).count(), 7);
+    let link = h.join(".cargo/bin/cockpit");
+    assert_eq!(std::fs::canonicalize(&link).unwrap(), std::fs::canonicalize(exe).unwrap());
+    assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
+
+    // second run: nothing left to migrate
+    let (before, log) = (s, e.launchctl_log());
+    let (ok, out) = e.run(&["install"]);
+    assert!(ok && !out.contains("legacy /") && !out.contains("legacy launchd"), "{out}");
+    assert_eq!(std::fs::read_to_string(e.settings()).unwrap(), before);
+    assert_eq!(e.launchctl_log().matches("bootout").count(), log.matches("bootout").count());
+    assert_eq!(std::fs::read_to_string(data.join("adhdev.db")).unwrap(), "db");
+}
+
+#[test]
+fn install_refuses_while_old_tmux_windows_are_open_unless_forced() {
+    let e = Env::new("legacy-tmux");
+    seed_legacy(&e);
+    std::fs::write(e.home.parent().unwrap().join("tmux-live"), "").unwrap();
+    let (ok, out) = e.run(&["install"]);
+    assert!(!ok && out.contains("--force") && out.contains("tmux -L cockpit"), "{out}");
+    assert!(e.home.join("Library/Application Support/cockpit/cockpit.db").exists(), "nothing was touched");
+    assert!(e.home.join("Library/LaunchAgents/io.cockpit.daemon.plist").exists());
+    assert!(!e.launchctl_log().contains("boot"));
+
+    let (ok, out) = e.run(&["install", "--force"]);
+    assert!(ok, "{out}");
+    assert!(e.home.join("Library/Application Support/adhdev/adhdev.db").exists());
+    assert!(!e.home.join("Library/Application Support/cockpit").exists());
+}
+
+#[test]
+fn install_dry_run_reports_the_migration_and_writes_nothing() {
+    let e = Env::new("legacy-dry");
+    seed_legacy(&e);
+    let settings = std::fs::read_to_string(e.settings()).unwrap();
+    let (ok, out) = e.run(&["install", "--dry-run"]);
+    assert!(ok, "{out}");
+    assert!(out.contains("(dry-run) legacy") && out.contains("io.cockpit.daemon") && out.contains("symlink"), "{out}");
+    let h = &e.home;
+    assert!(h.join("Library/Application Support/cockpit/cockpit.db").exists());
+    assert!(!h.join("Library/Application Support/adhdev").exists());
+    assert!(h.join(".config/cockpit/cockpit.tmux.conf").exists() && !h.join(".config/adhdev").exists());
+    assert!(h.join("Library/LaunchAgents/io.cockpit.daemon.plist").exists());
+    assert!(!h.join("Library/LaunchAgents/io.adhdev.daemon.plist").exists());
+    assert!(!h.join(".cargo/bin/cockpit").symlink_metadata().unwrap().file_type().is_symlink());
+    assert_eq!(std::fs::read_to_string(e.settings()).unwrap(), settings);
+    assert!(!e.launchctl_log().contains("boot"), "dry-run changes nothing: {}", e.launchctl_log());
 }

@@ -17,6 +17,13 @@ fn is_proto(cmd: &str) -> bool {
     cmd.contains(PROTO_HOOK)
 }
 
+/// `<anything>/cockpit hook`, the hook of the product's former name.
+fn is_cockpit(cmd: &str) -> bool {
+    let mut words = cmd.split_whitespace().rev();
+    words.next() == Some("hook")
+        && words.next().is_some_and(|p| p.trim_matches('\'').rsplit('/').next() == Some("cockpit"))
+}
+
 /// `<anything>/adhd hook`, the same test the connections tab uses.
 fn is_adhd(cmd: &str) -> bool {
     let mut words = cmd.split_whitespace().rev();
@@ -95,7 +102,7 @@ pub fn install_hooks(text: &str, exe: &str) -> Result<(String, Vec<String>)> {
         let groups = hooks.entry(ev).or_insert_with(|| json!([]));
         let groups = groups.as_array_mut().ok_or_else(|| anyhow!("hooks.{ev} is not an array"))?;
         let mut have = false; // an ADHDev hook is already kept for this event
-        let (mut replaced, mut updated, mut dropped) = (0, false, 0);
+        let (mut replaced, mut renamed, mut updated, mut dropped) = (0, 0, false, 0);
         // pass 1: existing adhd entries (fix their command, drop duplicates)
         retain_hooks(groups, |h| {
             if !h.get("command").and_then(Value::as_str).is_some_and(is_adhd) {
@@ -114,12 +121,16 @@ pub fn install_hooks(text: &str, exe: &str) -> Result<(String, Vec<String>)> {
             }
             true
         });
-        // pass 2: prototype entries become ADHDev entry (first one, in place) or vanish
+        // pass 2: prototype and legacy cockpit entries become ADHDev entry (first one, in place) or vanish
         retain_hooks(groups, |h| {
-            if !h.get("command").and_then(Value::as_str).is_some_and(is_proto) {
+            let old = h.get("command").and_then(Value::as_str).unwrap_or("");
+            if is_cockpit(old) {
+                renamed += 1;
+            } else if is_proto(old) {
+                replaced += 1;
+            } else {
                 return true;
             }
-            replaced += 1;
             if have {
                 return false;
             }
@@ -131,6 +142,9 @@ pub fn install_hooks(text: &str, exe: &str) -> Result<(String, Vec<String>)> {
         let mut notes = vec![];
         if replaced > 0 {
             notes.push(format!("replaced {replaced} prototype tk.mjs hook(s)"));
+        }
+        if renamed > 0 {
+            notes.push(format!("replaced {renamed} legacy cockpit hook(s)"));
         }
         if updated {
             notes.push("updated the command".into());
@@ -278,9 +292,110 @@ fn acp_step(dry: bool) {
     }
 }
 
-pub fn install(dry: bool) -> Result<()> {
+const LEGACY_LABEL: &str = "io.cockpit.daemon";
+/// The tmux socket of the former name; its server is the one whose windows renaming would strand.
+const LEGACY_SOCKET: &str = "cockpit";
+
+/// Moves `from` to `to` unless `to` exists (then `from` stays and is reported). Returns where the moved thing is, or
+/// would be when `dry`.
+fn move_legacy(dry: bool, from: &Path, to: &Path) -> Result<Option<std::path::PathBuf>> {
+    if !from.exists() {
+        return Ok(None);
+    }
+    if to.exists() {
+        say(dry, format!("legacy {}: left in place, {} already exists", from.display(), to.display()));
+        return Ok(None);
+    }
+    if !dry {
+        if let Some(dir) = to.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::rename(from, to).with_context(|| format!("move {} to {}", from.display(), to.display()))?;
+    }
+    say(dry, format!("legacy {}: moved to {}", from.display(), to.display()));
+    Ok(Some(if dry { from.to_path_buf() } else { to.to_path_buf() }))
+}
+
+/// Renames `old` to `new` inside `dir`, same rules as `move_legacy`.
+fn rename_inside(dry: bool, dir: &Path, names: &[(&str, &str)]) -> Result<()> {
+    for (old, new) in names {
+        move_legacy(dry, &dir.join(old), &dir.join(new))?;
+    }
+    Ok(())
+}
+
+/// Windows of a live tmux server on the former socket, if any.
+fn legacy_windows() -> usize {
+    std::process::Command::new("tmux")
+        .args(["-u", "-L", LEGACY_SOCKET, "list-windows", "-a"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map_or(0, |o| String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).count())
+}
+
+/// Brings an install of the former name (cockpit) over: agent, data, config, `cargo` symlink. Hooks are handled by
+/// `install_hooks`. Refuses while Claude sessions still run on the old tmux socket, unless `force`.
+fn migrate_legacy(dry: bool, force: bool, exe: &str) -> Result<()> {
+    let n = legacy_windows();
+    if n > 0 {
+        if !force {
+            bail!(
+                "{n} window(s) are still open on the old tmux server (tmux -L {LEGACY_SOCKET}): renaming the socket would strand them. \
+                 Finish those Claude sessions, or run `adhd install --force` to go ahead anyway"
+            );
+        }
+        say(dry, format!("tmux server -L {LEGACY_SOCKET}: {n} window(s) still open, continuing because of --force"));
+    }
+
+    let home = paths::home();
+    let old_plist = home.join(format!("Library/LaunchAgents/{LEGACY_LABEL}.plist"));
+    if old_plist.exists() {
+        let target = format!("{}/{LEGACY_LABEL}", daemon::domain());
+        if !dry {
+            // not loaded is fine
+            let _ = daemon::launchctl(&["bootout", &target]);
+            std::fs::remove_file(&old_plist)?;
+        }
+        say(
+            dry,
+            format!(
+                "legacy launchd agent {LEGACY_LABEL}: booted out (launchctl bootout {target}), {} deleted",
+                old_plist.display()
+            ),
+        );
+    }
+
+    if let Some(dir) = move_legacy(dry, &home.join("Library/Application Support/cockpit"), &paths::data_dir())? {
+        let names =
+            [("cockpit.db", "adhdev.db"), ("cockpit.db-wal", "adhdev.db-wal"), ("cockpit.db-shm", "adhdev.db-shm")];
+        rename_inside(dry, &dir, &names)?;
+    }
+    if let Some(dir) = move_legacy(dry, &home.join(".config/cockpit"), &paths::config_dir())? {
+        rename_inside(dry, &dir, &[("cockpit.tmux.conf", "adhdev.tmux.conf")])?;
+    }
+
+    let bin = std::env::var_os("CARGO_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| home.join(".cargo"))
+        .join("bin/cockpit");
+    if bin.symlink_metadata().is_ok() && !std::fs::read_link(&bin).is_ok_and(|t| t == Path::new(exe)) {
+        if !dry {
+            std::fs::remove_file(&bin)?;
+            std::os::unix::fs::symlink(exe, &bin)?;
+        }
+        say(dry, format!("legacy {}: replaced by a symlink to {exe}", bin.display()));
+    }
+    Ok(())
+}
+
+pub fn install(dry: bool, force: bool) -> Result<()> {
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
     let mut failed = None;
+
+    migrate_legacy(dry, force, &exe)?;
 
     let conf = paths::tmux_conf();
     let st = write_if_changed(&conf, tui::TMUX_CONF, dry)?;
@@ -375,15 +490,16 @@ pub fn uninstall(dry: bool) -> Result<()> {
     Ok(())
 }
 
-/// `install` / `uninstall` with `--dry-run`.
+/// `install` / `uninstall` with `--dry-run`; `install --force` also migrates while old tmux windows are open.
 pub fn command(mut args: Vec<String>) -> Result<()> {
     let sub = args.remove(0);
     let dry = switch(&mut args, "dry-run");
+    let force = sub == "install" && switch(&mut args, "force");
     if let Some(a) = args.first() {
         bail!("unexpected argument {a}");
     }
     if sub == "install" {
-        install(dry)
+        install(dry, force)
     } else {
         uninstall(dry)
     }
@@ -437,6 +553,16 @@ mod tests {
     "theme": "dark"
 }
 "#;
+
+    #[test]
+    fn legacy_cockpit_hooks_are_replaced_without_duplicates() {
+        let old = r#"{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/h/.cargo/bin/cockpit hook"}]}]}}"#;
+        let (out, lines) = install_hooks(old, EXE).unwrap();
+        assert_eq!(events(&out, "Stop"), ["/bin/adhd hook"]);
+        assert!(lines.contains(&"hooks.Stop: replaced 1 legacy cockpit hook(s)".to_string()));
+        let (again, _) = install_hooks(&out, EXE).unwrap();
+        assert_eq!(again, out);
+    }
 
     #[test]
     fn proto_hook_is_replaced_in_place_and_the_rest_is_kept() {
