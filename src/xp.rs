@@ -1,5 +1,5 @@
-//! The XP ledger. Every award is a row; undo deletes the rows of a ref. Kinds: `item`, `focus`, `round`, `prep`.
-use crate::score::ITEM_XP;
+//! The XP ledger. Every award is a row; undo deletes the rows of a ref. Kinds: `item`, `quick`, `focus`, `round`, `prep`.
+use crate::score::{ITEM_XP, QUICK_XP};
 use crate::util::{iso_from_ms, ms_from_iso, now_iso};
 use anyhow::Result;
 use chrono::NaiveDate;
@@ -25,6 +25,23 @@ pub fn award_item(conn: &Connection, at: &str, r: &str, title: &str) -> Result<b
         award_at(conn, at, "item", r, ITEM_XP, title)?;
     }
     Ok(!paid)
+}
+
+/// Quick-task XP for cockpit ticket `key`, once: paid when it had a Claude session and was never in a round's
+/// lineup (a round pays for its bosses itself). Shares the item's ref so `revoke` takes both back.
+pub fn award_quick(conn: &Connection, at: &str, key: &str, title: &str) -> Result<bool> {
+    let r = format!("cockpit:{key}");
+    let due: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM acp_sessions WHERE key=?1)
+           AND NOT EXISTS(SELECT 1 FROM rounds, json_each(rounds.lineup) b WHERE json_extract(b.value,'$.key')=?1)
+           AND NOT EXISTS(SELECT 1 FROM xp WHERE kind='quick' AND ref=?2)",
+        params![key, r],
+        |x| x.get(0),
+    )?;
+    if due {
+        award_at(conn, at, "quick", &r, QUICK_XP, title)?;
+    }
+    Ok(due)
 }
 
 /// Removes everything awarded for `r` and returns how much that was.
