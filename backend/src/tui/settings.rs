@@ -1,4 +1,4 @@
-//! The settings tab: the cockpit's settings (checkbox or value) and the connections list (status only).
+//! The settings tab: ADHDev's settings (checkbox or value) and the connections list (status only).
 //! The right side, in the home window, explains the selected entry.
 use super::app::{App, Tab};
 use super::widgets::{chips, str, tabs_line};
@@ -108,8 +108,7 @@ impl App {
 
     /// Mirrors the confirmation setting into tmux right away, so the tick does not read it as "never ask again".
     fn mirror_confirm(&self, on: bool) {
-        let _ =
-            self.tmux.run(crate::tmux::Server::Cockpit, &["set", "-g", "@tk_confirm_esc", if on { "1" } else { "0" }]);
+        let _ = self.tmux.run(crate::tmux::Server::Adhd, &["set", "-g", "@tk_confirm_esc", if on { "1" } else { "0" }]);
     }
 
     pub(super) fn settings_key(&mut self, k: KeyEvent) {

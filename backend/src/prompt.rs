@@ -355,14 +355,13 @@ mod tests {
             let w = format!("w-{name}");
             let cmd = format!("cat {dir}/{name}.txt; sleep 30");
             t.run(
-                Server::Cockpit,
+                Server::Adhd,
                 &["new-session", "-d", "-s", &format!("{SESSION}-{name}"), "-n", &w, "-x", "100", "-y", "30", &cmd],
             )
             .unwrap();
-            let id = t
-                .run(Server::Cockpit, &["list-panes", "-t", &format!("={SESSION}-{name}"), "-F", "#{pane_id}"])
-                .unwrap();
-            let p = PaneRef::cockpit(&id);
+            let id =
+                t.run(Server::Adhd, &["list-panes", "-t", &format!("={SESSION}-{name}"), "-F", "#{pane_id}"]).unwrap();
+            let p = PaneRef::adhd(&id);
             assert!(testutil::wait_until(|| t.capture(&p, false, None).unwrap().contains("─────")), "{name}");
             let st = parse(&t.capture(&p, true, None).unwrap());
             assert_eq!((st.draft.as_str(), st.menu), (draft, menu), "{name}");

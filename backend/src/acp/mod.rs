@@ -59,13 +59,13 @@ pub fn real_spawn(ctx: Ctx) -> Spawn {
         }
         let mut child = Command::new(&bin)
             .current_dir(cwd)
-            .env("COCKPIT_ACP", "1") // its hooks must not register it as a tmux session
+            .env("ADHD_ACP", "1") // its hooks must not register it as a tmux session
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true)
             .spawn()
-            .map_err(|e| anyhow!("cannot start {bin}: {e} (`cockpit install` finds claude-agent-acp)"))?;
+            .map_err(|e| anyhow!("cannot start {bin}: {e} (`adhd install` finds claude-agent-acp)"))?;
         let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
         let (Some(stdin), Some(stdout), Some(stderr)) = (stdin, stdout, stderr) else { bail!("no stdio for {bin}") };
         let key = key.to_string();
@@ -111,7 +111,7 @@ pub(crate) fn emit(ctx: &Ctx, boss: &str, kind: &str, value: Option<&str>) {
 
 /// Runs a future to completion from a tool, which is synchronous but called from a blocking thread of the daemon.
 pub(crate) fn block_on<F: std::future::Future>(f: F) -> Result<F::Output> {
-    let h = tokio::runtime::Handle::try_current().map_err(|_| anyhow!("Claude sessions run in the cockpit daemon"))?;
+    let h = tokio::runtime::Handle::try_current().map_err(|_| anyhow!("Claude sessions run in ADHDev daemon"))?;
     Ok(h.block_on(f))
 }
 
@@ -196,7 +196,7 @@ impl Session {
                 None
             }
             Msg::Request { id, .. } => Some(
-                json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "not supported by the cockpit"}}),
+                json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "not supported by ADHDev"}}),
             ),
             Msg::Notification { .. } => None,
         }

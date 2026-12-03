@@ -39,20 +39,20 @@ impl Ctx {
             coach_file,
             clock: Arc::new(crate::util::now_ms),
             acp: Default::default(),
-            exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "cockpit".into()),
+            exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "adhd".into()),
         }
     }
 
     /// A context rooted in `dir` with a private tmux pair; the Palaver binary defaults to a missing path.
     pub fn for_test(dir: &std::path::Path, tmux: Tmux) -> Self {
         Ctx {
-            db_path: dir.join("cockpit.db"),
+            db_path: dir.join("adhdev.db"),
             tmux,
             palaver_bin: dir.join("no-palaver"),
             context_dir: dir.join("context"),
             claude_settings: dir.join("claude-settings.json"),
             coach_file: dir.join("coach.json"),
-            exe: "cockpit".into(),
+            exe: "adhd".into(),
             calls: Arc::new(Mutex::new(json!({"last": null, "baseline": null}))),
             clock: Arc::new(crate::util::now_ms),
             acp: Default::default(),
@@ -67,7 +67,7 @@ impl Ctx {
     pub fn hub(&self) -> Result<Arc<crate::acp::Hub>> {
         crate::acp::lock(&self.acp)
             .upgrade()
-            .ok_or_else(|| anyhow::anyhow!("Claude sessions are hosted by the cockpit daemon; this process has none"))
+            .ok_or_else(|| anyhow::anyhow!("Claude sessions are hosted by ADHDev daemon; this process has none"))
     }
 
     pub fn db(&self) -> Result<Connection> {

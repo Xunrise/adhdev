@@ -36,25 +36,25 @@ pub struct Row {
     pub msg: String,
     /// The session's pane exists on some tmux server (replies work).
     pub pane: bool,
-    /// The pane id on the cockpit's own server (`%12`), the only ones that can be shown next to the queue.
-    pub cockpit_pane: Option<String>,
+    /// The pane id on ADHDev's own server (`%12`), the only ones that can be shown next to the queue.
+    pub adhd_pane: Option<String>,
     /// Ticket key, empty for sessions without a ticket.
     pub key: String,
     pub project: Option<String>,
 }
 
-/// The row of a ticket's window whose Claude session is not live (`pane` is the cockpit pane ref).
+/// The row of a ticket's window whose Claude session is not live (`pane` is ADHDev pane ref).
 pub fn window_row(key: &str, label: &str, pane: &str) -> Row {
     Row {
         section: ENDED,
         id: key.into(),
         label: label.into(),
-        sub: format!("cockpit:{key}"),
-        place: format!("cockpit:{key}"),
+        sub: format!("adhd:{key}"),
+        place: format!("adhd:{key}"),
         since: 0,
         msg: String::new(),
         pane: false,
-        cockpit_pane: pane.strip_prefix("cockpit:").map(String::from),
+        adhd_pane: pane.strip_prefix("adhd:").map(String::from),
         key: key.into(),
         project: None,
     }
@@ -90,10 +90,10 @@ pub fn rows(st: &Value) -> Vec<Row> {
         let branch = Some(s["git"]["branch"].as_str().unwrap_or("")).filter(|b| !b.is_empty()).unwrap_or("?");
         let label = match ticket {
             Some(t) => format!("{}  {}", str(t, "key"), str(t, "title")),
-            // sessions without a ticket go by their cockpit window (Demo-housekeeping, DEM-7-ctx), else repo · branch
+            // sessions without a ticket go by their adhd window (Demo-housekeeping, DEM-7-ctx), else repo · branch
             None => st["where"][pane]
                 .as_str()
-                .filter(|_| pane.starts_with("cockpit:"))
+                .filter(|_| pane.starts_with("adhd:"))
                 .and_then(|w| w.split_once(':'))
                 .map(|(_, w)| w.to_string())
                 .unwrap_or_else(|| format!("{} · {}", str(s, "repo"), branch)),
@@ -118,7 +118,7 @@ pub fn rows(st: &Value) -> Vec<Row> {
             since: secs(str(s, "state_at")),
             msg,
             pane: st["where"].get(pane).is_some(),
-            cockpit_pane: pane.strip_prefix("cockpit:").filter(|_| st["where"].get(pane).is_some()).map(String::from),
+            adhd_pane: pane.strip_prefix("adhd:").filter(|_| st["where"].get(pane).is_some()).map(String::from),
             key: ticket.map(|t| str(t, "key").to_string()).unwrap_or_default(),
             project,
         });
@@ -134,7 +134,7 @@ pub fn rows(st: &Value) -> Vec<Row> {
         }
         let project = t["project"].as_str().filter(|p| !p.is_empty()).map(String::from);
         out.push(Row {
-            sub: format!("{} · cockpit:{key}{}", str(t, "repo"), proj_suffix(project.as_deref())),
+            sub: format!("{} · adhd:{key}{}", str(t, "repo"), proj_suffix(project.as_deref())),
             since: secs(str(t, "updated")),
             msg: str(t, "body").into(),
             project,
@@ -153,7 +153,7 @@ pub fn rows(st: &Value) -> Vec<Row> {
                 since: secs(str(t, "created")),
                 msg: str(t, "body").into(),
                 pane: false,
-                cockpit_pane: None,
+                adhd_pane: None,
                 key: str(t, "key").into(),
                 project,
             });
@@ -292,13 +292,13 @@ pub fn sample_state() -> Value {
                 {"key": "DEM-2", "title": "Ready one", "status": "todo", "session": null, "project": null, "repo": "demo", "priority": 1, "created": "2026-11-18T07:00:00Z", "body": "do it"},
             ],
             "sessions": [
-                {"id": "s1", "state": "needs", "state_at": "2026-11-18T09:00:00Z", "repo": "demo", "tmux_pane": "cockpit:%7", "last_message": "which db?", "git": {"branch": "feat/x"}},
-                {"id": "s2", "state": "working", "state_at": "2026-11-18T09:30:00Z", "repo": "demo", "tmux_pane": "cockpit:%8", "state_detail": "Bash", "trail": "[{\"what\":\"Edit a.rs\"}]", "git": {"branch": ""}},
+                {"id": "s1", "state": "needs", "state_at": "2026-11-18T09:00:00Z", "repo": "demo", "tmux_pane": "adhd:%7", "last_message": "which db?", "git": {"branch": "feat/x"}},
+                {"id": "s2", "state": "working", "state_at": "2026-11-18T09:30:00Z", "repo": "demo", "tmux_pane": "adhd:%8", "state_detail": "Bash", "trail": "[{\"what\":\"Edit a.rs\"}]", "git": {"branch": ""}},
                 {"id": "s3", "state": "turn", "state_at": "2026-11-18T09:10:00Z", "repo": "demo", "tmux_pane": "%3", "git": {"branch": "main"}},
-                {"id": "s4", "state": "turn", "state_at": "2026-11-18T09:10:00Z", "repo": "demo", "tmux_pane": "cockpit:%99", "git": {}},
-                {"id": "s5", "state": "ended", "state_at": "2026-11-18T09:10:00Z", "repo": "demo", "tmux_pane": "cockpit:%7"},
+                {"id": "s4", "state": "turn", "state_at": "2026-11-18T09:10:00Z", "repo": "demo", "tmux_pane": "adhd:%99", "git": {}},
+                {"id": "s5", "state": "ended", "state_at": "2026-11-18T09:10:00Z", "repo": "demo", "tmux_pane": "adhd:%7"},
             ],
-            "where": {"cockpit:%7": "cockpit:DEM-1", "cockpit:%8": "cockpit:Demo-housekeeping", "%3": "main:zsh"},
+            "where": {"adhd:%7": "adhd:DEM-1", "adhd:%8": "adhd:Demo-housekeeping", "%3": "main:zsh"},
             "ready": ["DEM-2"],
     })
 }
@@ -310,8 +310,8 @@ pub fn ended_state() -> Value {
     st["tickets"].as_array_mut().unwrap().push(serde_json::json!(
         {"key": "DEM-3", "title": "Dropped", "status": "doing", "session": "s5", "project": null, "repo": "demo", "priority": 2, "created": "2026-11-18T08:00:00Z", "updated": "2026-11-18T08:30:00Z", "body": ""}));
     st["windows"] = serde_json::json!([
-        {"name": "DEM-1", "pane": "cockpit:%7", "claude": true},
-        {"name": "DEM-3", "pane": "cockpit:%11", "claude": false},
+        {"name": "DEM-1", "pane": "adhd:%7", "claude": true},
+        {"name": "DEM-3", "pane": "adhd:%11", "claude": false},
     ]);
     st
 }
@@ -332,12 +332,12 @@ mod tests {
         // s4's pane is gone, s5 ended
         assert_eq!(ids, ["s1", "s3", "s2", "DEM-2"]);
         assert_eq!(r[0].label, "DEM-1  Login");
-        assert_eq!(r[0].sub, "demo · feat/x · cockpit:DEM-1 · ◆ Demo");
-        assert_eq!(r[0].cockpit_pane.as_deref(), Some("%7"));
-        // no ticket: window name for cockpit panes, repo · branch elsewhere
+        assert_eq!(r[0].sub, "demo · feat/x · adhd:DEM-1 · ◆ Demo");
+        assert_eq!(r[0].adhd_pane.as_deref(), Some("%7"));
+        // no ticket: window name for adhd panes, repo · branch elsewhere
         assert_eq!(r[2].label, "Demo-housekeeping");
         assert_eq!(r[1].label, "demo · main");
-        assert!(r[1].pane && r[1].cockpit_pane.is_none());
+        assert!(r[1].pane && r[1].adhd_pane.is_none());
         assert_eq!(r[2].msg, "Bash\n› Edit a.rs");
         assert_eq!(r[3].sub, "demo · P1");
         assert_eq!(r[3].msg, "do it");
@@ -386,14 +386,14 @@ mod tests {
         // DEM-1 has a window too, but its session is live: it stays a session row
         assert_eq!(ids, ["s1", "s3", "s2", "DEM-3", "DEM-2"]);
         let e = &r[3];
-        assert_eq!((e.section, e.key.as_str(), e.cockpit_pane.as_deref()), (ENDED, "DEM-3", Some("%11")));
-        assert_eq!((e.label.as_str(), e.sub.as_str()), ("DEM-3  Dropped", "demo · cockpit:DEM-3"));
+        assert_eq!((e.section, e.key.as_str(), e.adhd_pane.as_deref()), (ENDED, "DEM-3", Some("%11")));
+        assert_eq!((e.label.as_str(), e.sub.as_str()), ("DEM-3  Dropped", "demo · adhd:DEM-3"));
         assert!(!e.pane, "no replies go to an ended window");
         let hints: Vec<_> = row_hints(e).into_iter().map(|(k, a)| format!("[{k}] {a}")).collect();
         assert_eq!(hints, ["[s] restart session", "[⏎] open window"]);
         // a doing ticket without a window is not listed, nor is a window of a ticket that is not in progress
         let mut st = ended_state();
-        st["windows"] = json!([{"name": "DEM-2", "pane": "cockpit:%12", "claude": false}]);
+        st["windows"] = json!([{"name": "DEM-2", "pane": "adhd:%12", "claude": false}]);
         assert!(rows(&st).iter().all(|r| r.section != ENDED));
         let strip = |s: String| s.replace("#[fg=blue,bold]", "<").replace("#[default]", ">");
         assert_eq!(strip(border_hints(e, &[])), "<s> restart session   <⏎> attach   ");

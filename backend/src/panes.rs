@@ -1,4 +1,4 @@
-//! Ticket windows in the cockpit's tmux session, named service panes and their layout.
+//! Ticket windows in ADHDev's tmux session, named service panes and their layout.
 use crate::tickets;
 use crate::tmux::{Server, Tmux, HOME_WINDOW, SESSION};
 use crate::{projects, settings};
@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::Path;
 
-const CK: Server = Server::Cockpit;
+const CK: Server = Server::Adhd;
 /// Inherited Claude variables disable transcript saving in a child session, so they never reach a new pane.
 const UNSET_CLAUDE: &str = r#"for v in $(env | grep -o "^CLAUDE[A-Z_]*"); do unset $v; done"#;
 
@@ -25,7 +25,7 @@ pub struct PaneInfo {
     pub run: String,
 }
 
-/// A window of the cockpit session with its Claude pane (`cockpit:%N`) and whether Claude still runs in it.
+/// A window of ADHDev session with its Claude pane (`adhd:%N`) and whether Claude still runs in it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct WindowInfo {
     pub name: String,
@@ -54,9 +54,9 @@ pub fn clean_env(path: &str) -> Vec<(String, String)> {
     env
 }
 
-/// Creates the window `name` in the cockpit session (and the session, with `cmd` as its first window).
+/// Creates the window `name` in ADHDev session (and the session, with `cmd` as its first window).
 /// Returns false when the window already exists.
-pub fn cockpit_window(tmux: &Tmux, name: &str, path: &str, env: &[(&str, &str)], cmd: &str) -> Result<bool> {
+pub fn adhd_window(tmux: &Tmux, name: &str, path: &str, env: &[(&str, &str)], cmd: &str) -> Result<bool> {
     let session_exists = tmux.has_session(CK, SESSION);
     if session_exists && window_exists(tmux, name) {
         return Ok(false);
@@ -93,9 +93,9 @@ fn claude_cmd(claude: &str) -> String {
     )
 }
 
-/// COCKPIT_CLAUDE replaces the `claude` binary (tests use a stand-in).
+/// ADHD_CLAUDE replaces the `claude` binary (tests use a stand-in).
 fn claude_bin() -> String {
-    std::env::var("COCKPIT_CLAUDE").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "claude".into())
+    std::env::var("ADHD_CLAUDE").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "claude".into())
 }
 
 fn is_shell(cmd: &str) -> bool {
@@ -123,7 +123,7 @@ fn running(p: &PaneInfo, db_live: bool) -> bool {
 fn session_live(conn: &Connection, session: Option<&str>, pane: &str) -> bool {
     conn.query_row(
         "SELECT 1 FROM sessions WHERE (id=?1 OR tmux_pane=?2) AND state IN ('needs','turn','working') AND ended IS NULL",
-        rusqlite::params![session.unwrap_or(""), format!("cockpit:{pane}")],
+        rusqlite::params![session.unwrap_or(""), format!("adhd:{pane}")],
         |_| Ok(()),
     )
     .is_ok()
@@ -148,7 +148,7 @@ fn ensure_claude(
     cmd: &str,
     session: Option<&str>,
 ) -> Result<Launch> {
-    if cockpit_window(tmux, name, path, env, cmd)? {
+    if adhd_window(tmux, name, path, env, cmd)? {
         return Ok(Launch::Created);
     }
     let pane = claude_pane(tmux, name).ok_or_else(|| anyhow!("{name} has no Claude pane"))?;
@@ -170,7 +170,7 @@ fn ensure_claude(
 pub fn run_claude(conn: &Connection, tmux: &Tmux, repo: &str, name: &str, prompt: &str) -> Result<String> {
     let path = tickets::repo_path(conn, repo)?.ok_or_else(|| anyhow!("unknown repo path for {repo}"))?;
     ensure_claude(conn, tmux, name, &path, &[("TK_PROMPT", prompt)], &claude_cmd(&claude_bin()), None)?;
-    Ok(format!("cockpit:{name}"))
+    Ok(format!("adhd:{name}"))
 }
 
 /// Starts the ticket's session: window named after the key in the repo's main path, `TK_ISSUE` set.
@@ -184,7 +184,7 @@ fn start_ticket_with(conn: &Connection, tmux: &Tmux, key: &str, claude: &str) ->
     let path = tickets::repo_path(conn, &t.repo)?.ok_or_else(|| anyhow!("unknown repo path for {}", t.repo))?;
     let prompt = format!("Work on ticket {}: {}. Read it with the tracker's show command first.", t.key, t.title);
     let env = [("TK_ISSUE", t.key.as_str()), ("TK_PROMPT", prompt.as_str())];
-    let window = format!("cockpit:{}", t.key);
+    let window = format!("adhd:{}", t.key);
     match ensure_claude(conn, tmux, &t.key, &path, &env, &claude_cmd(claude), t.session.as_deref())? {
         Launch::Running => Ok(json!({"window": window, "started": false, "reason": "already running"})),
         Launch::Restarted => {
@@ -209,10 +209,10 @@ pub fn window_id(tmux: &Tmux, sel: &Sel) -> Result<String> {
             .map_err(|_| anyhow!("no window for {key}"));
     }
     if let Some(p) = &sel.caller_pane {
-        let id = p.strip_prefix("cockpit:").unwrap_or(p);
+        let id = crate::tmux::strip_adhd(p).unwrap_or(p);
         return tmux.run(CK, &["display", "-p", "-t", id, "#{window_id}"]);
     }
-    bail!("give a ticket key (or run inside a cockpit pane)")
+    bail!("give a ticket key (or run inside an ADHDev pane)")
 }
 
 /// Panes of a window; the queue pane visits windows and is not part of them.
@@ -238,7 +238,7 @@ pub fn panes_in(tmux: &Tmux, window: &str) -> Result<Vec<PaneInfo>> {
         .collect())
 }
 
-/// Every window of the cockpit session except the home window, each with its Claude pane.
+/// Every window of ADHDev session except the home window, each with its Claude pane.
 pub fn windows(tmux: &Tmux) -> Vec<WindowInfo> {
     let fmt =
         "#{window_name}\t#{pane_id}\t#{@tk_queue}\t#{@tk_name}\t#{pane_current_command}\t#{pane_dead}\t#{@tk_run}";
@@ -258,7 +258,7 @@ pub fn windows(tmux: &Tmux) -> Vec<WindowInfo> {
             queue: false,
             run: f[6].into(),
         };
-        v.push(WindowInfo { name: f[0].into(), pane: format!("cockpit:{}", p.id), claude: running(&p, false) });
+        v.push(WindowInfo { name: f[0].into(), pane: format!("adhd:{}", p.id), claude: running(&p, false) });
     }
     v
 }
@@ -371,7 +371,7 @@ mod tests {
     fn starting_a_ticket_opens_its_window_once() {
         let Some(g) = guard() else { return };
         let t = &g.0;
-        std::env::set_var("COCKPIT_CLAUDE", "true"); // never launch the real claude from tests
+        std::env::set_var("ADHD_CLAUDE", "true"); // never launch the real claude from tests
         let (_d, c) = temp_db();
         let repo = std::env::temp_dir();
         c.execute("INSERT INTO repos(name,path) VALUES('demo', ?)", [repo.to_string_lossy()]).unwrap();
@@ -381,10 +381,7 @@ mod tests {
         )
         .unwrap();
         let r = start_ticket(&c, t, &key).unwrap();
-        assert_eq!(
-            (r["window"].as_str(), r["started"].as_bool()),
-            (Some(format!("cockpit:{key}").as_str()), Some(true))
-        );
+        assert_eq!((r["window"].as_str(), r["started"].as_bool()), (Some(format!("adhd:{key}").as_str()), Some(true)));
         assert!(window_exists(t, &key));
         assert!(tickets::events(&c, &key).unwrap().iter().any(|e| e["kind"] == "dispatched"));
     }
@@ -410,7 +407,7 @@ mod tests {
         assert!(wait_until(|| run_of(t, &key) == "1"));
         let pane = claude_pane(t, &key).unwrap().id;
         let r = start_ticket_with(&c, t, &key, SLEEPER).unwrap();
-        assert_eq!(r, json!({"window": format!("cockpit:{key}"), "started": false, "reason": "already running"}));
+        assert_eq!(r, json!({"window": format!("adhd:{key}"), "started": false, "reason": "already running"}));
         assert_eq!(claude_pane(t, &key).unwrap().id, pane);
         assert_eq!(run_of(t, &key), "1", "the running session was not touched");
         assert!(windows(t).iter().any(|w| w.name == key && w.claude));
@@ -433,7 +430,7 @@ mod tests {
         let out = d.path().join("env.txt");
         let probe = format!("sh -c 'echo \"$TK_ISSUE $TK_PROMPT $(pwd -P)\" > {}; exec sleep 60' --", out.display());
         let r = start_ticket_with(&c, t, &key, &probe).unwrap();
-        assert_eq!(r, json!({"window": format!("cockpit:{key}"), "started": true, "restarted": true}));
+        assert_eq!(r, json!({"window": format!("adhd:{key}"), "started": true, "restarted": true}));
         assert!(wait_until(|| run_of(t, &key) == "1"));
         let sel = Sel { key: Some(key.clone()), caller_pane: None };
         assert_eq!(window_id(t, &sel).unwrap(), win);
@@ -486,9 +483,9 @@ mod tests {
     fn window_per_ticket_and_named_service_panes() {
         let Some(g) = guard() else { return };
         let t = &g.0;
-        assert!(cockpit_window(t, "DEM-1", "/tmp", &[], "cat").unwrap());
-        assert!(cockpit_window(t, "DEM-2", "/tmp", &[], "cat").unwrap());
-        assert!(!cockpit_window(t, "DEM-2", "/tmp", &[], "cat").unwrap(), "same name reuses the window");
+        assert!(adhd_window(t, "DEM-1", "/tmp", &[], "cat").unwrap());
+        assert!(adhd_window(t, "DEM-2", "/tmp", &[], "cat").unwrap());
+        assert!(!adhd_window(t, "DEM-2", "/tmp", &[], "cat").unwrap(), "same name reuses the window");
         assert!(window_exists(t, "DEM-1") && window_exists(t, "DEM-2"));
         assert!(t.run(CK, &["list-sessions", "-F", "#{session_name}"]).unwrap() == SESSION);
 
@@ -531,11 +528,11 @@ mod tests {
     fn queue_pane_is_not_a_window_pane() {
         let Some(g) = guard() else { return };
         let t = &g.0;
-        cockpit_window(t, "W", "/tmp", &[], "cat").unwrap();
+        adhd_window(t, "W", "/tmp", &[], "cat").unwrap();
         let sel = Sel { key: Some("W".into()), caller_pane: None };
         let w = window_id(t, &sel).unwrap();
         let id = t.run(CK, &["split-window", "-d", "-h", "-t", &w, "-P", "-F", "#{pane_id}", "cat"]).unwrap();
-        t.set_pane_option(&crate::tmux::PaneRef::cockpit(&id), "@tk_queue", "1").unwrap();
+        t.set_pane_option(&crate::tmux::PaneRef::adhd(&id), "@tk_queue", "1").unwrap();
         assert_eq!(list(t, &sel).unwrap().len(), 1);
     }
 
@@ -563,7 +560,7 @@ mod tests {
             &[projects::Service { name: "fe".into(), cmd: "pwd; sleep 30".into(), cwd: Some("web".into()) }],
         )
         .unwrap();
-        cockpit_window(t, &key, repo.to_str().unwrap(), &[], "cat").unwrap();
+        adhd_window(t, &key, repo.to_str().unwrap(), &[], "cat").unwrap();
         let sel = Sel { key: Some(key), caller_pane: None };
         up(&c, t, &sel).unwrap();
         assert!(wait_until(|| logs(t, &sel, "fe", 20).unwrap().contains("proj/web")));

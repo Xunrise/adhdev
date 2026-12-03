@@ -302,7 +302,7 @@ pub fn close(conn: &Connection, key: &str, session: Option<&str>, summary: &str)
     }
     event(conn, key, session, "closed", &parts.join("\n\n"))?;
     let at = now_iso();
-    crate::xp::award_item(conn, &at, &format!("cockpit:{key}"), &ticket.title)?;
+    crate::xp::award_item(conn, &at, &format!("adhd:{key}"), &ticket.title)?;
     crate::xp::award_quick(conn, &at, key, &ticket.title)?;
     crate::items::outbox_ticket(conn, key, "done")
 }
@@ -314,7 +314,7 @@ pub fn reopen(conn: &Connection, key: &str) -> Result<()> {
     }
     conn.execute("UPDATE tickets SET status='todo', updated=? WHERE key=?", params![now_iso(), key])?;
     event(conn, key, None, "reopened", "undone from dash")?;
-    crate::xp::revoke(conn, &format!("cockpit:{key}"))?;
+    crate::xp::revoke(conn, &format!("adhd:{key}"))?;
     crate::items::outbox_ticket(conn, key, "undo")
 }
 

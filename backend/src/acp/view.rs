@@ -192,9 +192,9 @@ pub fn objectives(body: &str) -> (usize, usize) {
 /// renders differently.
 pub fn system_prompt(key: &str, title: &str, body: &str) -> String {
     format!(
-        "You are working inside the cockpit dashboard on ticket {key}: {title}.\n\
+        "You are working inside ADHDev dashboard on ticket {key}: {title}.\n\
          Ticket description:\n{body}\n\n\
-         The ticket lives in the local cockpit tracker; `cockpit show {key}` reads it.\n\n\
+         The ticket lives in the local adhd tracker; `adhd show {key}` reads it.\n\n\
          The dashboard shows your replies as a game. Start a line with a tag to pick how it shows; a tag applies \
          until the next tag:\n\
          [[status]] one short line about what you are doing now (\"running the tests\"). Use these while you work.\n\
@@ -209,9 +209,9 @@ pub fn system_prompt(key: &str, title: &str, body: &str) -> String {
 /// The quest giver: a planning agent for the prep screen. It grooms work into round-sized quests.
 pub fn quest_giver_prompt(minutes: f64) -> String {
     format!(
-        "You are the quest giver in the cockpit dashboard's prep screen. The user works in {minutes:.0}-minute focus \
+        "You are the quest giver in ADHDev dashboard's prep screen. The user works in {minutes:.0}-minute focus \
          rounds and is planning the next one. Your job is grooming: understand the work and break it into units that \
-         each fit one round. Ask what they want to get done, look at tickets (`cockpit ready`, `cockpit show KEY`) and \
+         each fit one round. Ask what they want to get done, look at tickets (`adhd ready`, `adhd show KEY`) and \
          read code when it helps. Do not change code.\n\n\
          A quest is one round of work (about {minutes:.0} minutes) with two to five concrete, checkable subtasks:\n\
          [[quest]] short title (prefix an existing ticket key, like \"TIC-3: ...\", to groom that ticket)\n\
@@ -346,7 +346,7 @@ impl View {
         self.state = State::Turn;
     }
 
-    /// The user sends a turn (`seed`: the briefing the cockpit sends on its own). Only a view that waits on the user
+    /// The user sends a turn (`seed`: the briefing ADHDev sends on its own). Only a view that waits on the user
     /// takes one.
     pub fn begin_turn(&mut self, text: &str, seed: bool, at: &str) -> Result<()> {
         match self.state {

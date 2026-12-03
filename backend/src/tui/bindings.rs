@@ -3,7 +3,7 @@
 use crate::tmux::{Server, Tmux};
 use serde_json::Value;
 
-const CK: Server = Server::Cockpit;
+const CK: Server = Server::Adhd;
 pub const DEFAULT_QUEUE_KEY: &str = "S-Escape";
 /// Keys earlier prototypes bound; removed when the queue starts.
 pub const LEGACY_KEYS: [&str; 3] = ["M-q", "M-Left", "C-]"];
@@ -98,8 +98,8 @@ mod tests {
     fn keys_are_bound_and_rebound_on_a_private_server() {
         let Some(g) = testutil::guard() else { return };
         let t = &g.0;
-        t.run(CK, &["new-session", "-d", "-s", "cockpit", "-x", "80", "-y", "24", "cat"]).unwrap();
-        let me = t.run(CK, &["list-panes", "-t", "cockpit", "-F", "#{pane_id}"]).unwrap();
+        t.run(CK, &["new-session", "-d", "-s", "adhd", "-x", "80", "-y", "24", "cat"]).unwrap();
+        let me = t.run(CK, &["list-panes", "-t", "adhd", "-F", "#{pane_id}"]).unwrap();
         let bound = assert_keys(t, &me, "S-Escape", "");
         let keys = t.run(CK, &["list-keys", "-T", "root"]).unwrap();
         assert!(keys.contains("S-Escape") && keys.contains("Claude is working"), "{keys}");

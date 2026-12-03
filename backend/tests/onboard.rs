@@ -1,9 +1,9 @@
-//! `cockpit onboard --yes` end to end on a temp HOME holding fake transcripts and a git repo.
+//! `adhd onboard --yes` end to end on a temp HOME holding fake transcripts and a git repo.
 use std::process::Command;
 
 #[test]
 fn onboard_yes_creates_a_project_per_repo_and_is_rerunnable() {
-    let root = std::env::temp_dir().join(format!("cockpit-onboard-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("adhd-onboard-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let (home, repo) = (root.join("home"), root.join("home/work/demo"));
     std::fs::create_dir_all(&repo).unwrap();
@@ -13,10 +13,10 @@ fn onboard_yes_creates_a_project_per_repo_and_is_rerunnable() {
     std::fs::write(dir.join("s.jsonl"), format!("{{\"cwd\":\"{}\",\"message\":\"hi\"}}\n", repo.display())).unwrap();
 
     let run = |args: &[&str]| {
-        let o = Command::new(env!("CARGO_BIN_EXE_cockpit"))
+        let o = Command::new(env!("CARGO_BIN_EXE_adhd"))
             .args(args)
             .env("HOME", &home)
-            .env("COCKPIT_DB", root.join("t.db"))
+            .env("ADHD_DB", root.join("t.db"))
             .stdin(std::process::Stdio::null())
             .output()
             .unwrap();
@@ -29,10 +29,10 @@ fn onboard_yes_creates_a_project_per_repo_and_is_rerunnable() {
     assert!(run(&["onboard", "--yes"]).contains("Nothing new to create"));
 
     // without --yes and without a terminal it refuses instead of hanging
-    let o = Command::new(env!("CARGO_BIN_EXE_cockpit"))
+    let o = Command::new(env!("CARGO_BIN_EXE_adhd"))
         .arg("onboard")
         .env("HOME", &home)
-        .env("COCKPIT_DB", root.join("t.db"))
+        .env("ADHD_DB", root.join("t.db"))
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();

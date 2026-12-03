@@ -1,5 +1,5 @@
-//! The tool registry: every cockpit capability as a named tool with a description and params.
-//! One table serves HTTP (`/api/tools`), the CLI (`cockpit tool NAME '{json}'`) and, later, MCP.
+//! The tool registry: every adhd capability as a named tool with a description and params.
+//! One table serves HTTP (`/api/tools`), the CLI (`adhd tool NAME '{json}'`) and, later, MCP.
 use crate::acp;
 use crate::ctx::Ctx;
 use crate::panes::{self, Sel};
@@ -20,10 +20,10 @@ pub struct Tool {
 const PANE_KEY: (&str, &str) = ("key", "ticket key (or caller_pane)");
 
 pub const TOOLS: &[Tool] = &[
-    Tool { name: "settings.get", desc: "All cockpit settings with their values, defaults and descriptions", params: &[], run: |c, _| settings::all(&c.db()?).map(Value::Array) },
+    Tool { name: "settings.get", desc: "All adhd settings with their values, defaults and descriptions", params: &[], run: |c, _| settings::all(&c.db()?).map(Value::Array) },
     Tool {
         name: "settings.set",
-        desc: "Change a cockpit setting (null resets it to the default)",
+        desc: "Change an ADHDev setting (null resets it to the default)",
         params: &[("key", "setting key"), ("value", "new value (same type as the default)")],
         run: |c, a| {
             let key = str_arg(&a, "key")?;
@@ -31,9 +31,9 @@ pub const TOOLS: &[Tool] = &[
             Ok(json!({"key": key, "value": value}))
         },
     },
-    Tool { name: "connections.status", desc: "Status of the tools the cockpit talks to", params: &[], run: |c, _| Ok(connections::status(c)) },
-    Tool { name: "cockpit.summary", desc: "What needs attention, what is being worked on, ready tickets, projects, focus and calls", params: &[], run: |c, _| summary::summary(c) },
-    Tool { name: "project.list", desc: "Cockpit projects and their Palaver link", params: &[], run: |c, _| projects::list(&c.db()?).map(Value::Array) },
+    Tool { name: "connections.status", desc: "Status of the tools ADHDev talks to", params: &[], run: |c, _| Ok(connections::status(c)) },
+    Tool { name: "adhd.summary", desc: "What needs attention, what is being worked on, ready tickets, projects, focus and calls", params: &[], run: |c, _| summary::summary(c) },
+    Tool { name: "project.list", desc: "ADHDev projects and their Palaver link", params: &[], run: |c, _| projects::list(&c.db()?).map(Value::Array) },
     Tool {
         name: "project.overview",
         desc: "A project: planned tickets by cluster, in progress, recently done, live sessions",
@@ -45,8 +45,8 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "project.link_palaver",
-        desc: "Link a cockpit project to a Palaver project",
-        params: &[("project", "cockpit project"), ("palaver", "Palaver project name")],
+        desc: "Link an ADHDev project to a Palaver project",
+        params: &[("project", "ADHDev project"), ("palaver", "Palaver project name")],
         run: |c, a| {
             let (project, pv) = (str_arg(&a, "project")?, str_arg(&a, "palaver")?);
             projects::link_palaver(&c.db()?, &project, &pv)?;
@@ -74,7 +74,7 @@ pub const TOOLS: &[Tool] = &[
             let repo = projects::main_repo(&conn, &project)?.ok_or_else(|| anyhow!("project {project} has no tickets"))?;
             let tk = format!("{} tool", c.exe);
             let prompt = format!(
-                "Housekeeping for the cockpit project \"{project}\". Do not implement anything. Read the project with: {tk} project.overview '{{\"project\":\"{project}\"}}'. Then tidy its planned (todo/backlog) tickets: merge duplicates (cancel the duplicate with {tk} ticket.update '{{\"key\":\"…\",\"status\":\"canceled\"}}' and fold its details into the kept one), group them into a few clear clusters ({tk} ticket.update '{{\"key\":\"…\",\"cluster\":\"…\"}}'), sharpen vague titles, and set priority 1-4 where obvious. Use the done tickets as context for what is already built. Finish with a short list of what you changed and any ticket you think should be dropped (ask before dropping)."
+                "Housekeeping for ADHDev project \"{project}\". Do not implement anything. Read the project with: {tk} project.overview '{{\"project\":\"{project}\"}}'. Then tidy its planned (todo/backlog) tickets: merge duplicates (cancel the duplicate with {tk} ticket.update '{{\"key\":\"…\",\"status\":\"canceled\"}}' and fold its details into the kept one), group them into a few clear clusters ({tk} ticket.update '{{\"key\":\"…\",\"cluster\":\"…\"}}'), sharpen vague titles, and set priority 1-4 where obvious. Use the done tickets as context for what is already built. Finish with a short list of what you changed and any ticket you think should be dropped (ask before dropping)."
             );
             let name = format!("{}-housekeeping", project.chars().filter(|ch| ch.is_alphanumeric() || *ch == '_' || *ch == '-').collect::<String>());
             Ok(json!({"window": panes::run_claude(&conn, &c.tmux, &repo, &name, &prompt)?}))
@@ -150,7 +150,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "ticket.set_project",
-        desc: "Assign tickets to a cockpit project (created if new)",
+        desc: "Assign tickets to an ADHDev project (created if new)",
         params: &[("key", "ticket key (or keys: list of keys)"), ("project", "project name")],
         run: |c, a| {
             let (keys, project) = (keys_arg(&a)?, str_arg(&a, "project")?);
@@ -262,7 +262,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "project.set_account",
         desc: "File a project under an account (client) for the dashboard; an empty account clears it",
-        params: &[("project", "cockpit project"), ("account", "account name, created when new; empty clears")],
+        params: &[("project", "ADHDev project"), ("account", "account name, created when new; empty clears")],
         run: |c, a| {
             let (p, acc) = (str_arg(&a, "project")?, a["account"].as_str().ok_or_else(|| anyhow!("account required"))?.to_string());
             projects::set_account(&c.db()?, &p, &acc)?;
@@ -378,8 +378,8 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "item.done",
-        desc: "Finish an item (cockpit:KEY or source:ext_id); a mirrored item closes its ticket. Returns the XP earned",
-        params: &[("ref", "item ref, e.g. cockpit:DEM-1 or secretary:abc")],
+        desc: "Finish an item (adhd:KEY or source:ext_id); a mirrored item closes its ticket. Returns the XP earned",
+        params: &[("ref", "item ref, e.g. adhd:DEM-1 or secretary:abc")],
         run: |c, a| {
             let r = str_arg(&a, "ref")?;
             let earned = items::done(&c.db()?, c.now(), &r)?;
@@ -398,7 +398,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "item.set_due",
-        desc: "Set or clear due dates of items (source:ext_id) and tickets (cockpit:KEY), all or nothing. The project's due_edits decides: write_back queues a `due` outbox row, override and local_only keep the date in the cockpit (local_only refuses an unmirrored external item)",
+        desc: "Set or clear due dates of items (source:ext_id) and tickets (adhd:KEY), all or nothing. The project's due_edits decides: write_back queues a `due` outbox row, override and local_only keep the date in ADHDev (local_only refuses an unmirrored external item)",
         params: &[("dues", "object {ref: \"YYYY-MM-DD\" or null}, one date per ref")],
         run: |c, a| {
             let dues: Option<Vec<(String, Option<String>)>> = a["dues"].as_object().and_then(|m| {
@@ -410,8 +410,8 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "item.mirror",
-        desc: "Mirror an external item (ref) or several in one transaction (refs) as tickets in a cockpit project (idempotent). Returns {ref, ticket}, or [{ref, ticket}] for refs",
-        params: &[("ref", "external item ref, e.g. secretary:abc"), ("refs", "or a list of refs, all or nothing"), ("project", "cockpit project"), ("repo", "optional repo; defaults to the project's repo")],
+        desc: "Mirror an external item (ref) or several in one transaction (refs) as tickets in an ADHDev project (idempotent). Returns {ref, ticket}, or [{ref, ticket}] for refs",
+        params: &[("ref", "external item ref, e.g. secretary:abc"), ("refs", "or a list of refs, all or nothing"), ("project", "ADHDev project"), ("repo", "optional repo; defaults to the project's repo")],
         run: |c, a| {
             let (conn, project, repo) = (c.db()?, str_arg(&a, "project")?, opt_str(&a, "repo"));
             if let Some(r) = opt_str(&a, "ref") {
@@ -426,7 +426,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "ticket.start",
-        desc: "Start a Claude session for a ticket in its own window of the cockpit's tmux; restarts Claude when it exited in that window, does nothing when it is running",
+        desc: "Start a Claude session for a ticket in its own window of ADHDev's tmux; restarts Claude when it exited in that window, does nothing when it is running",
         params: &[("key", "ticket key")],
         run: |c, a| {
             let (conn, key) = (c.db()?, str_arg(&a, "key")?);
@@ -496,7 +496,7 @@ pub const TOOLS: &[Tool] = &[
             Ok(fresh)
         },
     },
-    Tool { name: "pane.list", desc: "Panes in a ticket's cockpit window", params: &[PANE_KEY], run: |c, a| Ok(serde_json::to_value(panes::list(&c.tmux, &sel(&a))?)?) },
+    Tool { name: "pane.list", desc: "Panes in a ticket's adhd window", params: &[PANE_KEY], run: |c, a| Ok(serde_json::to_value(panes::list(&c.tmux, &sel(&a))?)?) },
     Tool {
         name: "pane.run",
         desc: "Run a long-running command (server, watcher) in a named pane of the ticket window; restarts it if the name exists",
@@ -590,7 +590,7 @@ fn caller_repo(conn: &Connection, a: &Value) -> Option<String> {
         })
         .or_else(|| {
             let pane = opt_str(a, "caller_pane")?;
-            let pane = format!("cockpit:{}", pane.trim_start_matches("cockpit:"));
+            let pane = format!("adhd:{}", crate::tmux::strip_adhd(&pane).unwrap_or(&pane));
             conn.query_row("SELECT repo FROM sessions WHERE tmux_pane=? ORDER BY started DESC", [pane], |r| r.get(0))
                 .optional()
                 .ok()
@@ -605,7 +605,7 @@ fn sel(a: &Value) -> Sel {
 }
 
 fn ticket_of_pane(conn: &Connection, pane: &str) -> Option<String> {
-    let pane = format!("cockpit:{}", pane.trim_start_matches("cockpit:"));
+    let pane = format!("adhd:{}", crate::tmux::strip_adhd(pane).unwrap_or(pane));
     let sid: String = conn
         .query_row("SELECT id FROM sessions WHERE tmux_pane=? ORDER BY started DESC", [pane], |r| r.get(0))
         .optional()
@@ -778,7 +778,7 @@ mod tests {
         let n = now.clone();
         c.clock = std::sync::Arc::new(move || n.load(std::sync::atomic::Ordering::SeqCst));
         let tick = |ms: i64| now.fetch_add(ms, std::sync::atomic::Ordering::SeqCst);
-        let b = t(&c, "focus.start", json!({"planned_min": 25, "ref": "cockpit:A-1"}));
+        let b = t(&c, "focus.start", json!({"planned_min": 25, "ref": "adhd:A-1"}));
         assert_eq!((b["kind"].as_str(), b["remaining_s"].as_i64()), (Some("focus"), Some(1500)));
         assert_eq!(t(&c, "focus.adjust", json!({"planned_min": 30}))["planned_min"], 30);
         assert!(call(&c, "focus.adjust", json!({"planned_min": 0})).is_err());
@@ -867,7 +867,7 @@ mod tests {
         let v = t(
             &c,
             "item.set_due",
-            json!({"dues": {"secretary:n1": "2026-12-05", "secretary:n2": null, format!("cockpit:{k}"): "2026-12-06"}}),
+            json!({"dues": {"secretary:n1": "2026-12-05", "secretary:n2": null, format!("adhd:{k}"): "2026-12-06"}}),
         );
         assert_eq!(v["set"], 3);
         let due: Option<String> = conn.query_row("SELECT due FROM items WHERE ext_id='n1'", [], |r| r.get(0)).unwrap();
@@ -936,7 +936,7 @@ mod tests {
             "pane.stop",
             "pane.up",
             "pane.layout",
-            "cockpit.summary",
+            "adhd.summary",
         ] {
             assert!(names.contains(&n), "{n}");
         }
@@ -1015,7 +1015,7 @@ mod tests {
             mk(&c, "main-repo", Some("P"));
         }
         mk(&c, "other", Some("P"));
-        conn.execute("INSERT INTO sessions(id,repo,cwd,started,tmux_pane) VALUES('s9','session-repo','/x','2026-01-01','cockpit:%5')", []).unwrap();
+        conn.execute("INSERT INTO sessions(id,repo,cwd,started,tmux_pane) VALUES('s9','session-repo','/x','2026-01-01','adhd:%5')", []).unwrap();
         let repo_of = |k: &Value| tickets::get(&conn, k["key"].as_str().unwrap()).unwrap().repo;
         // explicit repo > session > caller pane > project main repo
         assert_eq!(

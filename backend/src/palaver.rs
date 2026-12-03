@@ -57,7 +57,7 @@ fn exchange(child: &mut std::process::Child, tool: &str, args: &Value, timeout: 
         }
     };
     send(
-        json!({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "cockpit", "version": "0"}}}),
+        json!({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "adhd", "version": "0"}}}),
     )?;
     wait_for(1)?;
     send(json!({"method": "notifications/initialized"}))?;

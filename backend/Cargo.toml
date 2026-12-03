@@ -1,14 +1,14 @@
 [package]
-name = "cockpit"
+name = "adhd"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "cockpit"
+name = "adhd"
 path = "src/lib.rs"
 
 [[bin]]
-name = "cockpit"
+name = "adhd"
 path = "src/main.rs"
 
 [dependencies]

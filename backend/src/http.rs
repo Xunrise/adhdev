@@ -670,19 +670,18 @@ pub(crate) mod tests {
         let d = Dir::new();
         let ctx = Ctx::for_test(d.path(), g.0.clone());
         let fixtures = format!("{}/tests/fixtures/prompt", env!("CARGO_MANIFEST_DIR"));
-        crate::panes::cockpit_window(&g.0, "W", "/tmp", &[], &format!("cat {fixtures}/draft.txt; sleep 30")).unwrap();
-        let id =
-            g.0.run(crate::tmux::Server::Cockpit, &["list-panes", "-t", "=cockpit:W", "-F", "#{pane_id}"]).unwrap();
+        crate::panes::adhd_window(&g.0, "W", "/tmp", &[], &format!("cat {fixtures}/draft.txt; sleep 30")).unwrap();
+        let id = g.0.run(crate::tmux::Server::Adhd, &["list-panes", "-t", "=adhd:W", "-F", "#{pane_id}"]).unwrap();
         let conn = ctx.db().unwrap();
         conn.execute(
             "INSERT INTO sessions(id,repo,cwd,tmux_pane,state) VALUES('s1','r','/tmp',?, 'turn')",
-            [format!("cockpit:{id}")],
+            [format!("adhd:{id}")],
         )
         .unwrap();
         let r = router(AppState::new(ctx));
         assert!(crate::tmux::testutil::wait_until(|| g
             .0
-            .capture(&PaneRef::cockpit(&id), false, None)
+            .capture(&PaneRef::adhd(&id), false, None)
             .unwrap()
             .contains("login bug")));
         let (st, b) =

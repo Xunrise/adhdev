@@ -1,6 +1,6 @@
 //! The only place that runs tmux. Both servers are always addressed with an explicit `-L`:
-//! the daemon may itself run inside the cockpit's tmux, where a bare `tmux` would pick that server.
-//! Pane refs: `cockpit:%N` lives on the cockpit's server, a bare `%N` on the user's default one.
+//! the daemon may itself run inside ADHDev's tmux, where a bare `tmux` would pick that server.
+//! Pane refs: `adhd:%N` lives on ADHDev's server, a bare `%N` on the user's default one.
 use anyhow::{anyhow, bail, Result};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -8,13 +8,13 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-pub const SESSION: &str = "cockpit";
+pub const SESSION: &str = "adhd";
 /// Name of the home window that holds the queue.
-pub const HOME_WINDOW: &str = "cockpit";
+pub const HOME_WINDOW: &str = "adhd";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Server {
-    Cockpit,
+    Adhd,
     Default,
 }
 
@@ -24,10 +24,15 @@ pub struct PaneRef {
     pub id: String,
 }
 
+/// The pane id of an `adhd:%N` ref; the legacy `cockpit:` prefix is accepted too.
+pub fn strip_adhd(s: &str) -> Option<&str> {
+    s.strip_prefix("adhd:").or_else(|| s.strip_prefix("cockpit:"))
+}
+
 impl PaneRef {
     pub fn parse(s: &str) -> Result<Self> {
-        let (server, id) = match s.strip_prefix("cockpit:") {
-            Some(id) => (Server::Cockpit, id),
+        let (server, id) = match strip_adhd(s) {
+            Some(id) => (Server::Adhd, id),
             None => (Server::Default, s),
         };
         if !id.starts_with('%') || id.len() < 2 || !id[1..].chars().all(|c| c.is_ascii_digit()) {
@@ -36,15 +41,15 @@ impl PaneRef {
         Ok(PaneRef { server, id: id.into() })
     }
 
-    pub fn cockpit(id: &str) -> Self {
-        PaneRef { server: Server::Cockpit, id: id.into() }
+    pub fn adhd(id: &str) -> Self {
+        PaneRef { server: Server::Adhd, id: id.into() }
     }
 }
 
 impl fmt::Display for PaneRef {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self.server {
-            Server::Cockpit => write!(f, "cockpit:{}", self.id),
+            Server::Adhd => write!(f, "adhd:{}", self.id),
             Server::Default => write!(f, "{}", self.id),
         }
     }
@@ -52,33 +57,29 @@ impl fmt::Display for PaneRef {
 
 #[derive(Clone, Debug)]
 pub struct Tmux {
-    pub cockpit_sock: String,
+    pub adhd_sock: String,
     pub default_sock: String,
-    /// tmux config for the cockpit's server (read only when the server starts).
+    /// tmux config for ADHDev's server (read only when the server starts).
     pub conf: Option<PathBuf>,
 }
 
 impl Tmux {
     pub fn system() -> Self {
         let conf = crate::paths::tmux_conf();
-        // COCKPIT_TMUX_SOCKET moves the cockpit's server (smoke tests run on a private one)
-        let cockpit_sock =
-            std::env::var("COCKPIT_TMUX_SOCKET").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "cockpit".into());
-        Tmux { cockpit_sock, default_sock: "default".into(), conf: conf.exists().then_some(conf) }
+        // ADHD_TMUX_SOCKET moves ADHDev's server (smoke tests run on a private one)
+        let adhd_sock =
+            std::env::var("ADHD_TMUX_SOCKET").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "adhd".into());
+        Tmux { adhd_sock, default_sock: "default".into(), conf: conf.exists().then_some(conf) }
     }
 
     /// Two private sockets for tests, so nothing touches the user's servers.
     pub fn private(tag: &str) -> Self {
-        Tmux {
-            cockpit_sock: format!("cockpit-test-{tag}"),
-            default_sock: format!("cockpit-test-{tag}-default"),
-            conf: None,
-        }
+        Tmux { adhd_sock: format!("adhd-test-{tag}"), default_sock: format!("adhd-test-{tag}-default"), conf: None }
     }
 
     pub fn sock(&self, s: Server) -> &str {
         match s {
-            Server::Cockpit => &self.cockpit_sock,
+            Server::Adhd => &self.adhd_sock,
             Server::Default => &self.default_sock,
         }
     }
@@ -87,7 +88,7 @@ impl Tmux {
         let mut c = Command::new("tmux");
         // -u: without a UTF-8 locale (launchd) tmux rewrites TAB and non-ASCII in -F output to `_`
         c.args(["-u", "-L", self.sock(s)]);
-        if let (Server::Cockpit, Some(conf)) = (s, &self.conf) {
+        if let (Server::Adhd, Some(conf)) = (s, &self.conf) {
             c.arg("-f").arg(conf);
         }
         c.args(args);
@@ -134,7 +135,7 @@ impl Tmux {
     /// Every pane on both servers: ref -> `session:window`.
     pub fn list_panes(&self) -> BTreeMap<String, String> {
         let mut m = BTreeMap::new();
-        for s in [Server::Default, Server::Cockpit] {
+        for s in [Server::Default, Server::Adhd] {
             for l in self.quiet(s, &["list-panes", "-a", "-F", "#{pane_id} #{session_name}:#{window_name}"]).lines() {
                 if let Some((id, w)) = l.split_once(' ') {
                     m.insert(PaneRef { server: s, id: id.into() }.to_string(), w.to_string());
@@ -178,8 +179,8 @@ impl Tmux {
 
     /// Bracketed paste into a pane without pressing Enter.
     pub fn paste(&self, p: &PaneRef, text: &str) -> Result<()> {
-        self.exec(self.command(p.server, &["load-buffer", "-b", "cockpit", "-"]), Some(text))?;
-        self.run(p.server, &["paste-buffer", "-p", "-d", "-b", "cockpit", "-t", &p.id]).map(|_| ())
+        self.exec(self.command(p.server, &["load-buffer", "-b", "adhd", "-"]), Some(text))?;
+        self.run(p.server, &["paste-buffer", "-p", "-d", "-b", "adhd", "-t", &p.id]).map(|_| ())
     }
 
     pub fn kill_server(&self, s: Server) {
@@ -205,12 +206,12 @@ pub mod testutil {
 
     impl Drop for Guard {
         fn drop(&mut self) {
-            self.0.kill_server(Server::Cockpit);
+            self.0.kill_server(Server::Adhd);
             self.0.kill_server(Server::Default);
             // a killed server can leave its socket file behind
             let uid = crate::util::sh("id", &["-u"], None);
             let dir = std::env::var("TMUX_TMPDIR").unwrap_or_else(|_| "/private/tmp".into());
-            for s in [&self.0.cockpit_sock, &self.0.default_sock] {
+            for s in [&self.0.adhd_sock, &self.0.default_sock] {
                 for base in [dir.clone(), "/tmp".into()] {
                     let _ = std::fs::remove_file(format!("{base}/tmux-{uid}/{s}"));
                 }
@@ -235,29 +236,36 @@ mod tests {
 
     #[test]
     fn pane_refs_roundtrip() {
-        let c = PaneRef::parse("cockpit:%12").unwrap();
-        assert_eq!((c.server, c.id.as_str()), (Server::Cockpit, "%12"));
-        assert_eq!(c.to_string(), "cockpit:%12");
+        let c = PaneRef::parse("adhd:%12").unwrap();
+        assert_eq!((c.server, c.id.as_str()), (Server::Adhd, "%12"));
+        assert_eq!(c.to_string(), "adhd:%12");
         let d = PaneRef::parse("%3").unwrap();
         assert_eq!(d.server, Server::Default);
         assert_eq!(d.to_string(), "%3");
         assert!(PaneRef::parse("3").is_err());
-        assert!(PaneRef::parse("cockpit:%x").is_err());
+        assert!(PaneRef::parse("adhd:%x").is_err());
     }
 
     #[test]
     fn tab_and_non_ascii_survive_an_empty_locale() {
         let Some(g) = testutil::guard() else { return };
         let t = &g.0;
-        t.run(Server::Cockpit, &["new-session", "-d", "-s", SESSION, "cat"]).unwrap();
-        let out = t.run(Server::Cockpit, &["display-message", "-p", "-t", SESSION, "a\tb│c"]).unwrap();
+        t.run(Server::Adhd, &["new-session", "-d", "-s", SESSION, "cat"]).unwrap();
+        let out = t.run(Server::Adhd, &["display-message", "-p", "-t", SESSION, "a\tb│c"]).unwrap();
         assert_eq!(out.trim_end_matches('\n'), "a\tb│c");
+    }
+
+    #[test]
+    fn legacy_cockpit_pane_refs_parse_as_adhd() {
+        let p = PaneRef::parse("cockpit:%12").unwrap();
+        assert_eq!(p, PaneRef::adhd("%12"));
+        assert_eq!(p.to_string(), "adhd:%12");
     }
 
     #[test]
     fn private_sockets_never_use_real_names() {
         let t = Tmux::private("1");
-        assert_ne!(t.cockpit_sock, "cockpit");
+        assert_ne!(t.adhd_sock, "adhd");
         assert_ne!(t.default_sock, "default");
     }
 
@@ -265,18 +273,18 @@ mod tests {
     fn list_capture_send_and_options_on_a_private_server() {
         let Some(g) = testutil::guard() else { return };
         let t = &g.0;
-        t.run(Server::Cockpit, &["new-session", "-d", "-s", SESSION, "-x", "100", "-y", "30", "cat"]).unwrap();
-        let id = t.run(Server::Cockpit, &["list-panes", "-t", SESSION, "-F", "#{pane_id}"]).unwrap();
-        let p = PaneRef::cockpit(&id);
+        t.run(Server::Adhd, &["new-session", "-d", "-s", SESSION, "-x", "100", "-y", "30", "cat"]).unwrap();
+        let id = t.run(Server::Adhd, &["list-panes", "-t", SESSION, "-F", "#{pane_id}"]).unwrap();
+        let p = PaneRef::adhd(&id);
         assert!(t.list_panes().contains_key(&p.to_string()));
         assert!(t.pane_alive(&p));
-        t.send_literal(&p, "hello cockpit").unwrap();
-        assert!(testutil::wait_until(|| t.capture(&p, false, None).unwrap().contains("hello cockpit")));
+        t.send_literal(&p, "hello adhd").unwrap();
+        assert!(testutil::wait_until(|| t.capture(&p, false, None).unwrap().contains("hello adhd")));
         t.set_pane_option(&p, "@tk_state", "turn").unwrap();
-        assert_eq!(t.run(Server::Cockpit, &["display", "-p", "-t", &p.id, "#{@tk_state}"]).unwrap(), "turn");
+        assert_eq!(t.run(Server::Adhd, &["display", "-p", "-t", &p.id, "#{@tk_state}"]).unwrap(), "turn");
         t.paste(&p, " pasted").unwrap();
         assert!(testutil::wait_until(|| t.capture(&p, false, None).unwrap().contains("pasted")));
-        assert!(!t.pane_alive(&PaneRef::cockpit("%9999")));
+        assert!(!t.pane_alive(&PaneRef::adhd("%9999")));
         // the other private server is a different one
         assert!(!t.has_session(Server::Default, SESSION));
     }

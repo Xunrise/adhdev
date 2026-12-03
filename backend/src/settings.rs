@@ -16,7 +16,7 @@ pub const DEFS: &[Def] = &[
         key: "queue_key",
         default: || json!("S-Escape"),
         desc: "tmux key that jumps back to the queue (e.g. S-Escape, C-], F12)",
-        help: "Pressed anywhere in the cockpit (a Claude pane, a server pane), this key puts the cursor back on the queue.\n\nNames follow tmux: S-Escape is Shift+Esc, C-] is Ctrl+], M-q is Alt+q, F12 is F12.\n\nAlt combinations belong to AeroSpace on this machine, so they will not reach the cockpit.\nIf Shift+Esc does nothing, the terminal does not send it as its own key: pick F12 or C-] instead.",
+        help: "Pressed anywhere in ADHDev (a Claude pane, a server pane), this key puts the cursor back on the queue.\n\nNames follow tmux: S-Escape is Shift+Esc, C-] is Ctrl+], M-q is Alt+q, F12 is F12.\n\nAlt combinations belong to AeroSpace on this machine, so they will not reach ADHDev.\nIf Shift+Esc does nothing, the terminal does not send it as its own key: pick F12 or C-] instead.",
     },
     Def {
         key: "confirm_interrupt",
@@ -46,13 +46,13 @@ pub const DEFS: &[Def] = &[
         key: "quick_replies",
         default: || json!("c=continue; y=yes; t=try again; m=merge it; d=start the dev server"),
         desc: "Queue keys that send a reply: key=text; …",
-        help: "One key in the queue sends a whole reply to the selected session, as if you had typed it and pressed Enter.\n\nFormat: key=text, separated by semicolons. The keys are listed under each session's panel.\n\nThe cockpit will not send when the prompt already has your own text in it, or while Claude shows a question (use 1-4 there).",
+        help: "One key in the queue sends a whole reply to the selected session, as if you had typed it and pressed Enter.\n\nFormat: key=text, separated by semicolons. The keys are listed under each session's panel.\n\nThe adhd will not send when the prompt already has your own text in it, or while Claude shows a question (use 1-4 there).",
     },
     Def {
         key: "acp_bin",
         default: || json!(""),
         desc: "Absolute path of claude-agent-acp, which hosts the dashboard's Claude sessions",
-        help: "The dashboard's Claude sessions run through claude-agent-acp (npm @agentclientprotocol/claude-agent-acp).\n\n`cockpit install` finds it through your login shell and stores the absolute path here, because the daemon's launchd PATH is not yours.\n\nEmpty: the daemon looks for claude-agent-acp on its own PATH. `cockpit daemon status` says whether the stored path is usable.",
+        help: "The dashboard's Claude sessions run through claude-agent-acp (npm @agentclientprotocol/claude-agent-acp).\n\n`adhd install` finds it through your login shell and stores the absolute path here, because the daemon's launchd PATH is not yours.\n\nEmpty: the daemon looks for claude-agent-acp on its own PATH. `adhd daemon status` says whether the stored path is usable.",
     },
 ];
 

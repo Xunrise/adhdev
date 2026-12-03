@@ -1,4 +1,4 @@
-//! Where the cockpit keeps things. `COCKPIT_DB` moves the database (and the context
+//! Where ADHDev keeps things. `ADHD_DB` moves the database (and the context
 //! files next to it), so test and validation databases never touch the real install.
 use std::path::PathBuf;
 
@@ -7,27 +7,27 @@ pub fn home() -> PathBuf {
 }
 
 pub fn data_dir() -> PathBuf {
-    home().join("Library/Application Support/cockpit")
+    home().join("Library/Application Support/adhdev")
 }
 
 pub fn db_path() -> PathBuf {
-    std::env::var_os("COCKPIT_DB").map(PathBuf::from).unwrap_or_else(|| data_dir().join("cockpit.db"))
+    std::env::var_os("ADHD_DB").map(PathBuf::from).unwrap_or_else(|| data_dir().join("adhdev.db"))
 }
 
 /// Saved meeting notes and other linked context files.
 pub fn context_dir() -> PathBuf {
-    match std::env::var_os("COCKPIT_DB") {
+    match std::env::var_os("ADHD_DB") {
         Some(db) => PathBuf::from(db).with_extension("context"),
         None => data_dir().join("context"),
     }
 }
 
 pub fn config_dir() -> PathBuf {
-    home().join(".config/cockpit")
+    home().join(".config/adhdev")
 }
 
 pub fn tmux_conf() -> PathBuf {
-    config_dir().join("cockpit.tmux.conf")
+    config_dir().join("adhdev.tmux.conf")
 }
 
 pub fn claude_settings() -> PathBuf {
@@ -49,7 +49,7 @@ pub fn palaver_sock() -> PathBuf {
 }
 
 pub fn launch_agent_plist() -> PathBuf {
-    home().join("Library/LaunchAgents/io.cockpit.daemon.plist")
+    home().join("Library/LaunchAgents/io.adhdev.daemon.plist")
 }
 
 pub fn log_dir() -> PathBuf {
@@ -60,8 +60,8 @@ pub fn log_dir() -> PathBuf {
 mod tests {
     #[test]
     fn default_db_is_under_application_support() {
-        if std::env::var_os("COCKPIT_DB").is_none() {
-            assert!(super::db_path().ends_with("Library/Application Support/cockpit/cockpit.db"));
+        if std::env::var_os("ADHD_DB").is_none() {
+            assert!(super::db_path().ends_with("Library/Application Support/adhdev/adhdev.db"));
         }
     }
 }

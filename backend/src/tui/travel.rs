@@ -5,7 +5,7 @@ use super::queue::{border_hints, window_label, Row};
 use crate::tmux::{Server, Tmux, HOME_WINDOW, SESSION};
 use anyhow::{anyhow, Result};
 
-const CK: Server = Server::Cockpit;
+const CK: Server = Server::Adhd;
 pub const NO_SESSION: &str = "no tmux session selected";
 const SLOT_EMPTY: &str = "\n  no live tmux session selected\n";
 /// Border of every pane in a visited window: queue, named service pane, the active Claude pane (back-to-queue
@@ -40,12 +40,12 @@ pub struct Travel {
     pinned: Option<String>,
     slot_key: String,
     border_label: String,
-    /// The Claude pane shown next to the queue (its id on the cockpit's server).
+    /// The Claude pane shown next to the queue (its id on ADHDev's server).
     pub shown: Option<String>,
 }
 
 impl Travel {
-    /// Marks this pane as the queue, opens the slot to its right, names the home window `cockpit` and puts it first.
+    /// Marks this pane as the queue, opens the slot to its right, names the home window `adhd` and puts it first.
     pub fn start(tmux: Tmux, me: &str) -> Result<Travel> {
         let slot = tmux
             .run(
@@ -130,7 +130,7 @@ impl Travel {
         replies: &[(char, String)],
     ) -> SyncOut {
         let mut out = SyncOut::default();
-        let pane = focus.and_then(|r| r.cockpit_pane.clone());
+        let pane = focus.and_then(|r| r.adhd_pane.clone());
         let want =
             pane.as_deref().map(|p| self.win_of(p)).filter(|w| !w.is_empty()).unwrap_or_else(|| self.home_win.clone());
         let looking = self.tmux.quiet(CK, &["display", "-p", "-t", &format!("={SESSION}:"), "#{window_id}"]);
@@ -138,7 +138,7 @@ impl Travel {
             if self.join(&looking, width, true) {
                 self.at_win = looking.clone();
                 self.border_label.clear();
-                let here = rows.iter().find(|r| r.cockpit_pane.as_deref().is_some_and(|p| self.win_of(p) == looking));
+                let here = rows.iter().find(|r| r.adhd_pane.as_deref().is_some_and(|p| self.win_of(p) == looking));
                 match here {
                     Some(r) => {
                         out.select = Some(r.id.clone());
@@ -198,7 +198,7 @@ impl Travel {
             .unwrap_or(100)
             .saturating_sub(2)
             .max(20);
-        let file = std::env::temp_dir().join(format!("cockpit-slot-{}.txt", t.cockpit_sock));
+        let file = std::env::temp_dir().join(format!("adhd-slot-{}.txt", t.adhd_sock));
         let _ = std::fs::write(&file, wrap_ansi(&text(), width));
         let _ = t.run(
             CK,
@@ -313,7 +313,7 @@ mod tests {
             since: 0,
             msg: String::new(),
             pane: true,
-            cockpit_pane: Some(pane.into()),
+            adhd_pane: Some(pane.into()),
             key: id.into(),
             project: None,
         }

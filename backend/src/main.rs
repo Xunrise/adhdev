@@ -1,12 +1,12 @@
-use cockpit::{cli, daemon};
+use adhd::{cli, daemon};
 
 fn main() {
-    cockpit::util::build_id(); // before anything can replace the binary on disk
+    adhd::util::build_id(); // before anything can replace the binary on disk
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match run(args) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("cockpit: {e:#}");
+            eprintln!("adhd: {e:#}");
             1
         }
     };
@@ -24,12 +24,12 @@ fn run(mut args: Vec<String>) -> anyhow::Result<()> {
         Some("hook") => {
             let mut input = String::new();
             let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
-            cockpit::sessions::run_hook(&input); // never fails: a hook must not break a session
+            adhd::sessions::run_hook(&input); // never fails: a hook must not break a session
             Ok(())
         }
-        Some("install" | "uninstall") => cockpit::install::command(args),
-        Some("onboard") => cockpit::onboard::command(args),
+        Some("install" | "uninstall") => adhd::install::command(args),
+        Some("onboard") => adhd::onboard::command(args),
         Some(other) => anyhow::bail!("unknown command {other}"),
-        None => cockpit::tui::launch(),
+        None => adhd::tui::launch(),
     }
 }

@@ -1,4 +1,4 @@
-//! `cockpit install` / `cockpit uninstall`: tmux config, launchd agent and the global Claude hooks.
+//! `adhd install` / `adhd uninstall`: tmux config, launchd agent and the global Claude hooks.
 //! Idempotent; every step says what it changed. Everything derives from `HOME`, so tests run on a temp one.
 use crate::cli::switch;
 use crate::daemon::{self, LABEL};
@@ -9,7 +9,7 @@ use std::path::Path;
 
 pub const HOOK_EVENTS: [&str; 7] =
     ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Notification", "Stop", "SessionEnd"];
-const PLIST: &str = include_str!("../assets/io.cockpit.daemon.plist");
+const PLIST: &str = include_str!("../assets/io.adhdev.daemon.plist");
 const PROTO_HOOK: &str = "ticket-cockpit-proto/tk.mjs hook";
 const HOOK_TIMEOUT: i64 = 5;
 
@@ -17,11 +17,11 @@ fn is_proto(cmd: &str) -> bool {
     cmd.contains(PROTO_HOOK)
 }
 
-/// `<anything>/cockpit hook`, the same test the connections tab uses.
-fn is_cockpit(cmd: &str) -> bool {
+/// `<anything>/adhd hook`, the same test the connections tab uses.
+fn is_adhd(cmd: &str) -> bool {
     let mut words = cmd.split_whitespace().rev();
     words.next() == Some("hook")
-        && words.next().is_some_and(|p| p.trim_matches('\'').rsplit('/').next() == Some("cockpit"))
+        && words.next().is_some_and(|p| p.trim_matches('\'').rsplit('/').next() == Some("adhd"))
 }
 
 fn quote(s: &str) -> String {
@@ -83,7 +83,7 @@ fn retain_hooks(groups: &mut Vec<Value>, mut f: impl FnMut(&mut Map<String, Valu
     touched || groups.len() != before
 }
 
-/// The settings text after installing the cockpit hook on every event, plus a line per event.
+/// The settings text after installing ADHDev hook on every event, plus a line per event.
 pub fn install_hooks(text: &str, exe: &str) -> Result<(String, Vec<String>)> {
     let cmd = format!("{} hook", quote(exe));
     let mut root: Value = if text.trim().is_empty() { json!({}) } else { serde_json::from_str(text)? };
@@ -94,11 +94,11 @@ pub fn install_hooks(text: &str, exe: &str) -> Result<(String, Vec<String>)> {
     for ev in HOOK_EVENTS {
         let groups = hooks.entry(ev).or_insert_with(|| json!([]));
         let groups = groups.as_array_mut().ok_or_else(|| anyhow!("hooks.{ev} is not an array"))?;
-        let mut have = false; // a cockpit hook is already kept for this event
+        let mut have = false; // an ADHDev hook is already kept for this event
         let (mut replaced, mut updated, mut dropped) = (0, false, 0);
-        // pass 1: existing cockpit entries (fix their command, drop duplicates)
+        // pass 1: existing adhd entries (fix their command, drop duplicates)
         retain_hooks(groups, |h| {
-            if !h.get("command").and_then(Value::as_str).is_some_and(is_cockpit) {
+            if !h.get("command").and_then(Value::as_str).is_some_and(is_adhd) {
                 return true;
             }
             if have {
@@ -114,7 +114,7 @@ pub fn install_hooks(text: &str, exe: &str) -> Result<(String, Vec<String>)> {
             }
             true
         });
-        // pass 2: prototype entries become the cockpit entry (first one, in place) or vanish
+        // pass 2: prototype entries become ADHDev entry (first one, in place) or vanish
         retain_hooks(groups, |h| {
             if !h.get("command").and_then(Value::as_str).is_some_and(is_proto) {
                 return true;
@@ -151,7 +151,7 @@ pub fn install_hooks(text: &str, exe: &str) -> Result<(String, Vec<String>)> {
     Ok((render(&root, text)?, lines))
 }
 
-/// The settings text without any cockpit hook, plus a line per touched event.
+/// The settings text without any adhd hook, plus a line per touched event.
 pub fn remove_hooks(text: &str) -> Result<(String, Vec<String>)> {
     let mut root: Value = if text.trim().is_empty() { json!({}) } else { serde_json::from_str(text)? };
     let mut lines = vec![];
@@ -161,11 +161,11 @@ pub fn remove_hooks(text: &str) -> Result<(String, Vec<String>)> {
             let Some(groups) = groups.as_array_mut() else { continue };
             let mut n = 0;
             if retain_hooks(groups, |h| {
-                let hit = h.get("command").and_then(Value::as_str).is_some_and(is_cockpit);
+                let hit = h.get("command").and_then(Value::as_str).is_some_and(is_adhd);
                 n += hit as usize;
                 !hit
             }) {
-                lines.push(format!("hooks.{ev}: removed {n} cockpit hook(s)"));
+                lines.push(format!("hooks.{ev}: removed {n} adhd hook(s)"));
                 if groups.is_empty() {
                     emptied.push(ev.clone());
                 }
@@ -212,7 +212,7 @@ fn say(dry: bool, line: String) {
 /// Backs the file up next to itself, then replaces it atomically.
 fn write_settings(path: &Path, new: &str) -> Result<String> {
     let backup = path.with_file_name(format!(
-        "{}.cockpit-backup-{}",
+        "{}.adhd-backup-{}",
         path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
         util::now_iso().replace([':', '.'], "-")
     ));
@@ -221,7 +221,7 @@ fn write_settings(path: &Path, new: &str) -> Result<String> {
     } else if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("json.cockpit-tmp");
+    let tmp = path.with_extension("json.adhd-tmp");
     std::fs::write(&tmp, new)?;
     if let Ok(meta) = std::fs::metadata(path) {
         let _ = std::fs::set_permissions(&tmp, meta.permissions());
@@ -324,8 +324,8 @@ pub fn install(dry: bool) -> Result<()> {
     };
     match (loaded, st) {
         (true, "unchanged") => {
-            // COCKPIT_PORT moves the daemon the check asks (tests)
-            let port = std::env::var("COCKPIT_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(daemon::DEFAULT_PORT);
+            // ADHD_PORT moves the daemon the check asks (tests)
+            let port = std::env::var("ADHD_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(daemon::DEFAULT_PORT);
             match daemon::running_build(port).filter(|b| *b != crate::util::build_id()) {
                 Some(old) => {
                     say(dry, format!("launchd agent {LABEL}: the daemon runs another build ({old}), restarting it"));
@@ -393,7 +393,7 @@ pub fn command(mut args: Vec<String>) -> Result<()> {
 mod tests {
     use super::*;
 
-    const EXE: &str = "/bin/cockpit";
+    const EXE: &str = "/bin/adhd";
 
     fn script(dir: &Path, name: &str, body: &str) -> String {
         let p = dir.join(name);
@@ -441,7 +441,7 @@ mod tests {
     #[test]
     fn proto_hook_is_replaced_in_place_and_the_rest_is_kept() {
         let (out, lines) = install_hooks(SETTINGS, EXE).unwrap();
-        assert_eq!(events(&out, "Stop"), ["other.py Stop", "/bin/cockpit hook"]);
+        assert_eq!(events(&out, "Stop"), ["other.py Stop", "/bin/adhd hook"]);
         assert!(lines.contains(&"hooks.Stop: replaced 1 prototype tk.mjs hook(s)".to_string()));
         assert!(lines.contains(&"hooks.PostToolUse: added".to_string()));
         let v: Value = serde_json::from_str(&out).unwrap();
@@ -471,19 +471,19 @@ mod tests {
     #[test]
     fn a_moved_binary_updates_the_command_without_duplicates() {
         let (once, _) = install_hooks(SETTINGS, EXE).unwrap();
-        let (moved, _) = install_hooks(&once, "/other/cockpit").unwrap();
-        assert_eq!(events(&moved, "Stop"), ["other.py Stop", "/other/cockpit hook"]);
-        let dup = once.replace("other.py Stop", "/bin/cockpit hook");
+        let (moved, _) = install_hooks(&once, "/other/adhd").unwrap();
+        assert_eq!(events(&moved, "Stop"), ["other.py Stop", "/other/adhd hook"]);
+        let dup = once.replace("other.py Stop", "/bin/adhd hook");
         let (fixed, _) = install_hooks(&dup, EXE).unwrap();
-        assert_eq!(events(&fixed, "Stop"), ["/bin/cockpit hook"]);
+        assert_eq!(events(&fixed, "Stop"), ["/bin/adhd hook"]);
     }
 
     #[test]
-    fn uninstall_removes_only_cockpit_hooks() {
+    fn uninstall_removes_only_adhd_hooks() {
         let (once, _) = install_hooks(SETTINGS, EXE).unwrap();
         let (out, lines) = remove_hooks(&once).unwrap();
         assert_eq!(events(&out, "Stop"), ["other.py Stop"]);
-        assert!(!out.contains("PostToolUse\""), "events that held only the cockpit hook disappear");
+        assert!(!out.contains("PostToolUse\""), "events that held only ADHDev hook disappear");
         assert!(out.contains("PostToolUseFailure") && out.contains("\"theme\": \"dark\""));
         assert_eq!(lines.len(), 7);
         assert_eq!(remove_hooks(&out).unwrap().1.len(), 0);
@@ -492,16 +492,16 @@ mod tests {
     #[test]
     fn missing_or_broken_settings() {
         let (out, _) = install_hooks("", EXE).unwrap();
-        assert_eq!(events(&out, "SessionEnd"), ["/bin/cockpit hook"]);
+        assert_eq!(events(&out, "SessionEnd"), ["/bin/adhd hook"]);
         assert!(install_hooks("{not json", EXE).is_err());
         assert!(install_hooks("[]", EXE).is_err());
     }
 
     #[test]
     fn paths_with_spaces_are_quoted_and_still_recognised() {
-        let (out, _) = install_hooks("{}", "/a b/cockpit").unwrap();
-        assert_eq!(events(&out, "Stop"), ["'/a b/cockpit' hook"]);
-        assert!(is_cockpit("'/a b/cockpit' hook"));
-        assert!(plist("/a&b/cockpit").contains("/a&amp;b/cockpit"));
+        let (out, _) = install_hooks("{}", "/a b/adhd").unwrap();
+        assert_eq!(events(&out, "Stop"), ["'/a b/adhd' hook"]);
+        assert!(is_adhd("'/a b/adhd' hook"));
+        assert!(plist("/a&b/adhd").contains("/a&amp;b/adhd"));
     }
 }

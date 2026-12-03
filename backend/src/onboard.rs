@@ -1,4 +1,4 @@
-//! `cockpit onboard`: seeds a fresh install from how the user already works. Scans recent Claude
+//! `adhd onboard`: seeds a fresh install from how the user already works. Scans recent Claude
 //! transcripts for working directories (only the `cwd` fields are read), proposes one project per
 //! repo, links projects to Palaver and offers an onboarding Claude session that proposes tickets.
 use crate::cli::switch;
@@ -265,7 +265,7 @@ fn link_palaver(io: &mut Io, conn: &Connection, bin: &Path, names: &[String], ye
 /// The brief for the onboarding Claude session.
 pub fn session_prompt(props: &[Proposal], exe: &str) -> String {
     let mut s = format!(
-        "You are onboarding the cockpit from how I already work. These are my projects (cockpit project: repos) and where Claude kept the transcripts of the last {DAYS} days (JSONL files, newest by modification time):\n\n"
+        "You are onboarding ADHDev from how I already work. These are my projects (ADHDev project: repos) and where Claude kept the transcripts of the last {DAYS} days (JSONL files, newest by modification time):\n\n"
     );
     for p in props {
         s += &format!("- {}\n", p.name);
@@ -292,13 +292,11 @@ fn start_session(io: &mut Io, ctx: &Ctx, conn: &Connection, props: &[Proposal]) 
     tui::write_tmux_conf()?;
     let tmux = crate::tmux::Tmux::system();
     if panes::window_exists(&tmux, WINDOW) {
-        io.say(format!("The window {WINDOW} already exists in the cockpit; attach with `cockpit`."));
+        io.say(format!("The window {WINDOW} already exists in ADHDev; attach with `adhd`."));
         return Ok(());
     }
     panes::run_claude(conn, &tmux, &repo, WINDOW, &session_prompt(props, &ctx.exe))?;
-    io.say(format!(
-        "Started the Claude session in the cockpit window {WINDOW}. Open `cockpit` and pick it from the queue."
-    ));
+    io.say(format!("Started the Claude session in ADHDev window {WINDOW}. Open `adhd` and pick it from the queue."));
     Ok(())
 }
 
@@ -347,7 +345,7 @@ pub fn run(io: &mut Io, ctx: &Ctx, claude_projects: &Path, opts: &Options) -> Re
         && (opts.start_session
             || (!opts.yes
                 && io.yes(
-                    "Start the onboarding Claude session in the cockpit's tmux (proposes tickets and service panes)?",
+                    "Start the onboarding Claude session in ADHDev's tmux (proposes tickets and service panes)?",
                     true,
                 )))
     {
@@ -356,7 +354,7 @@ pub fn run(io: &mut Io, ctx: &Ctx, claude_projects: &Path, opts: &Options) -> Re
     Ok(())
 }
 
-/// `cockpit onboard [--yes] [--start-session] [--days N]`.
+/// `adhd onboard [--yes] [--start-session] [--days N]`.
 pub fn command(mut args: Vec<String>) -> Result<()> {
     args.remove(0);
     let yes = switch(&mut args, "yes");
@@ -550,12 +548,12 @@ mod tests {
     fn session_prompt_names_projects_transcripts_and_filing_commands() {
         let mut p = proposals();
         p[0].repos[0].transcript_dirs.insert(PathBuf::from("/home/.claude/projects/-r-a"));
-        let s = session_prompt(&p[..1], "/bin/cockpit");
+        let s = session_prompt(&p[..1], "/bin/adhd");
         for needle in [
             "- a\n",
             "/r/a",
             "/home/.claude/projects/-r-a",
-            "/bin/cockpit tool ticket.add",
+            "/bin/adhd tool ticket.add",
             "project.set_services",
             "Do not file anything yet",
         ] {

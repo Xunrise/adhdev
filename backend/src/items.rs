@@ -9,9 +9,12 @@ use serde_json::{json, Value};
 
 pub const STATUSES: [&str; 4] = ["todo", "doing", "waiting", "done"];
 
-/// `source:ext_id`; cockpit tickets are `cockpit:KEY`.
+/// `source:ext_id`; ADHDev tickets are `adhd:KEY`.
 pub fn split_ref(r: &str) -> Result<(&str, &str)> {
-    r.split_once(':').filter(|(s, e)| !s.is_empty() && !e.is_empty()).ok_or_else(|| anyhow!("bad ref {r}"))
+    let (s, e) =
+        r.split_once(':').filter(|(s, e)| !s.is_empty() && !e.is_empty()).ok_or_else(|| anyhow!("bad ref {r}"))?;
+    // the legacy `cockpit:KEY` refs of ADHDev tickets
+    Ok((if s == "cockpit" { "adhd" } else { s }, e))
 }
 
 fn opt(v: &Value, k: &str) -> Result<Option<String>> {
@@ -29,11 +32,11 @@ fn req(v: &Value, k: &str) -> Result<String> {
 /// Upserts `items` of `source` on `(source, ext_id)` in one transaction; one bad item rejects the batch.
 /// Item fields: `ext_id`, `title` (required); `status` todo|doing|waiting|done (default todo), `account`, `project`,
 /// `due` (YYYY-MM-DD…), `url`, `done_at` (ISO, only used for done items). The first `done_at` is kept. An
-/// external item earns item XP once, at its `done_at`, when it turns done after the cockpit first saw it.
+/// external item earns item XP once, at its `done_at`, when it turns done after ADHDev first saw it.
 pub fn ingest(conn: &Connection, now_ms: i64, source: &str, items: &[Value]) -> Result<usize> {
     let source = source.trim();
-    if source.is_empty() || source == "cockpit" {
-        bail!("source must be a name other than \"cockpit\"");
+    if source.is_empty() || source == "adhd" {
+        bail!("source must be a name other than \"adhd\"");
     }
     let tx = conn.unchecked_transaction()?;
     for (i, it) in items.iter().enumerate() {
@@ -88,7 +91,7 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
     if let Some(a) = account {
         crate::projects::ensure_account(conn, &a)?;
     }
-    // an item that was already done when first seen was finished before the cockpit knew it: no XP
+    // an item that was already done when first seen was finished before ADHDev knew it: no XP
     if status == "done" && before.is_some_and(|b| b != "done") {
         // a mirrored item pays through its ticket
         let (ticket, first_done): (Option<String>, Option<String>) = conn.query_row(
@@ -260,7 +263,7 @@ pub fn mirror_many(
 /// `mirror` inside the caller's transaction.
 fn mirror_in(tx: &Connection, r: &str, project: &str, repo: Option<&str>) -> Result<String> {
     let (src, ext) = split_ref(r)?;
-    if src == "cockpit" {
+    if src == "adhd" {
         bail!("{r} is already a ticket");
     }
     let it = item(tx, r)?;
@@ -292,7 +295,7 @@ fn mirror_in(tx: &Connection, r: &str, project: &str, repo: Option<&str>) -> Res
     Ok(key)
 }
 
-/// Sets or clears (`None`) the due date of items and cockpit tickets, `(ref, date)` each, all or nothing. What it
+/// Sets or clears (`None`) the due date of items and ADHDev tickets, `(ref, date)` each, all or nothing. What it
 /// changes depends on the due-date mode of the item's project (see `projects::due_mode`):
 /// `write_back` sets `items.due` and queues a `due` outbox row (a pending one of the item is replaced), `override`
 /// sets `due_local`, `local_only` sets `due_local` of a mirrored item and refuses an unmirrored one. A ticket
@@ -305,7 +308,7 @@ pub fn set_due(conn: &Connection, now_ms: i64, dues: &[(String, Option<String>)]
         if date.as_deref().is_some_and(|d| d.len() != 10 || d.parse::<NaiveDate>().is_err()) {
             bail!("due of {r} must be YYYY-MM-DD or null");
         }
-        if src == "cockpit" {
+        if src == "adhd" {
             if tx.execute("UPDATE tickets SET due=? WHERE key=?", params![date, key])? == 0 {
                 return Err(NotFound(format!("no ticket {key}")).into());
             }
@@ -345,13 +348,13 @@ pub fn set_due(conn: &Connection, now_ms: i64, dues: &[(String, Option<String>)]
     Ok(dues.len())
 }
 
-/// Finishes an item or a cockpit ticket (`cockpit:KEY`) and returns the XP it earned (0 when already done).
+/// Finishes an item or an ADHDev ticket (`adhd:KEY`) and returns the XP it earned (0 when already done).
 /// A mirrored item closes its ticket, which pays the XP.
 pub fn done(conn: &Connection, now_ms: i64, r: &str) -> Result<i64> {
     let (src, key) = split_ref(r)?;
     let tx = conn.unchecked_transaction()?;
     let before = xp::total(&tx)?;
-    if src == "cockpit" {
+    if src == "adhd" {
         if tickets::get(&tx, key)?.status != "done" {
             tickets::close(&tx, key, None, "closed from dash")?;
         }
@@ -384,7 +387,7 @@ pub fn undo(conn: &Connection, r: &str) -> Result<i64> {
     let (src, key) = split_ref(r)?;
     let tx = conn.unchecked_transaction()?;
     let before = xp::total(&tx)?;
-    if src == "cockpit" {
+    if src == "adhd" {
         tickets::reopen(&tx, key)?;
     } else {
         let it = item(&tx, r)?;
@@ -479,7 +482,7 @@ mod tests {
         ] {
             assert!(one(&c, T0, bad.clone()).is_err(), "{bad}");
         }
-        assert!(ingest(&c, T0, "", &[]).is_err() && ingest(&c, T0, "cockpit", &[]).is_err());
+        assert!(ingest(&c, T0, "", &[]).is_err() && ingest(&c, T0, "adhd", &[]).is_err());
         assert_eq!(ingest(&c, T0, "secretary", &[]).unwrap(), 0);
     }
 
@@ -503,7 +506,7 @@ mod tests {
         assert_eq!(tickets::links(&c, &k).unwrap()[0]["ref"], "n1");
         let linked: String = c.query_row("SELECT ticket FROM items", [], |r| r.get(0)).unwrap();
         assert_eq!(linked, k);
-        assert!(mirror(&c, "cockpit:X-1", "P", None).is_err());
+        assert!(mirror(&c, "adhd:X-1", "P", None).is_err());
         assert!(mirror(&c, "secretary:missing", "P", None).unwrap_err().downcast_ref::<NotFound>().is_some());
     }
 
@@ -526,14 +529,14 @@ mod tests {
         let (_d, c) = temp_db();
         let k = tickets::create(&c, tickets::NewTicket { repo: "r".into(), title: "t".into(), ..Default::default() })
             .unwrap();
-        let r = format!("cockpit:{k}");
+        let r = format!("adhd:{k}");
         assert_eq!(done(&c, T0, &r).unwrap(), 10);
         assert_eq!(tickets::get(&c, &k).unwrap().status, "done");
         assert_eq!(done(&c, T0, &r).unwrap(), 0);
         assert_eq!(undo(&c, &r).unwrap(), 10);
         assert_eq!(tickets::get(&c, &k).unwrap().status, "todo");
         assert_eq!(undo(&c, &r).unwrap(), 0, "undo of an open ticket does nothing");
-        assert!(done(&c, T0, "cockpit:NOPE-1").unwrap_err().downcast_ref::<NotFound>().is_some());
+        assert!(done(&c, T0, "adhd:NOPE-1").unwrap_err().downcast_ref::<NotFound>().is_some());
     }
 
     #[test]
@@ -776,7 +779,7 @@ mod tests {
         )
         .unwrap();
         let both = [
-            d(&format!("cockpit:{k}"), Some("2026-12-11")),
+            d(&format!("adhd:{k}"), Some("2026-12-11")),
             d("secretary:n1", Some("2026-12-30")),
             d("secretary:n2", Some("2026-12-31")),
         ];

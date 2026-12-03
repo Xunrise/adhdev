@@ -17,9 +17,9 @@ pub struct HookEnv {
     pub tmux: Option<String>,
     pub tmux_pane: Option<String>,
     pub tk_issue: Option<String>,
-    /// Set by the cockpit for the Claude of an ACP session (`COCKPIT_ACP=1`): its hooks are not a tmux session.
+    /// Set by ADHDev for the Claude of an ACP session (`ADHD_ACP=1`): its hooks are not a tmux session.
     pub acp: bool,
-    /// How Claude should call the cockpit CLI.
+    /// How Claude should call ADHDev CLI.
     pub exe: String,
 }
 
@@ -29,18 +29,18 @@ impl HookEnv {
             tmux: std::env::var("TMUX").ok().filter(|s| !s.is_empty()),
             tmux_pane: std::env::var("TMUX_PANE").ok().filter(|s| !s.is_empty()),
             tk_issue: std::env::var("TK_ISSUE").ok().filter(|s| !s.is_empty()),
-            acp: std::env::var("COCKPIT_ACP").is_ok_and(|v| v == "1"),
-            exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "cockpit".into()),
+            acp: std::env::var("ADHD_ACP").is_ok_and(|v| v == "1"),
+            exe: std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "adhd".into()),
         }
     }
 
-    /// True when the process runs in the cockpit's own tmux server (the socket name is the TMUX path's basename).
-    pub fn on_cockpit(&self, tmux: &Tmux) -> bool {
+    /// True when the process runs in ADHDev's own tmux server (the socket name is the TMUX path's basename).
+    pub fn on_adhd(&self, tmux: &Tmux) -> bool {
         self.tmux
             .as_deref()
             .and_then(|t| t.split(',').next())
             .and_then(|p| Path::new(p).file_name())
-            .is_some_and(|n| n.to_string_lossy() == tmux.cockpit_sock)
+            .is_some_and(|n| n.to_string_lossy() == tmux.adhd_sock)
     }
 }
 
@@ -53,9 +53,9 @@ pub fn set_state(conn: &Connection, tmux: &Tmux, id: &str, state: &str, detail: 
         "UPDATE sessions SET state=?, state_detail=?, state_at=?, last_seen=? WHERE id=?",
         params![state, detail, now, now, id],
     )?;
-    // mirrored onto the cockpit pane so tmux key bindings can depend on it (Esc while working asks first)
+    // mirrored onto ADHDev pane so tmux key bindings can depend on it (Esc while working asks first)
     if let Some((old, Some(pane))) = before {
-        if pane.starts_with("cockpit:") && old.as_deref() != Some(state) {
+        if pane.starts_with("adhd:") && old.as_deref() != Some(state) {
             if let Ok(p) = PaneRef::parse(&pane) {
                 let _ = tmux.set_pane_option(&p, "@tk_state", state);
             }
@@ -130,7 +130,7 @@ pub fn handle(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Resul
     }
     let cwd = s(h, "cwd");
     let event = s(h, "hook_event_name");
-    // sessions that started before the cockpit was installed (or while it was down) register on their next event
+    // sessions that started before ADHDev was installed (or while it was down) register on their next event
     if event != "SessionStart" && event != "SessionEnd" {
         let known: bool =
             conn.query_row("SELECT count(*) FROM sessions WHERE id=?", [sid], |r| r.get::<_, i64>(0))? > 0;
@@ -193,7 +193,7 @@ pub fn handle(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Resul
     Ok(String::new())
 }
 
-/// Records a session (repo, cwd, start HEAD, tmux pane, transcript). Returns whether it runs in the cockpit's tmux.
+/// Records a session (repo, cwd, start HEAD, tmux pane, transcript). Returns whether it runs in ADHDev's tmux.
 fn register(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Result<bool> {
     let (sid, cwd) = (s(h, "session_id"), s(h, "cwd"));
     let now = now_iso();
@@ -202,18 +202,18 @@ fn register(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Result<
          ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen",
         params![sid, tickets::repo_at(conn, cwd)?, cwd, now, now, git(cwd, &["rev-parse", "HEAD"])],
     )?;
-    let on_cockpit = env.on_cockpit(tmux);
+    let on_adhd = env.on_adhd(tmux);
     if let Some(pane) = &env.tmux_pane {
-        let pane = format!("{}{pane}", if on_cockpit { "cockpit:" } else { "" });
+        let pane = format!("{}{pane}", if on_adhd { "adhd:" } else { "" });
         conn.execute("UPDATE sessions SET tmux_pane=? WHERE id=?", params![pane, sid])?;
     }
     conn.execute("UPDATE sessions SET transcript=? WHERE id=?", params![h["transcript_path"].as_str(), sid])?;
-    Ok(on_cockpit)
+    Ok(on_adhd)
 }
 
 fn session_start(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Result<String> {
     let sid = s(h, "session_id");
-    let on_cockpit = register(conn, tmux, env, h)?;
+    let on_adhd = register(conn, tmux, env, h)?;
     let issue = env.tk_issue.as_deref().map(|k| tickets::find(conn, k)).transpose()?.flatten();
     if let Some(t) = &issue {
         if t.status != "doing" || t.session.as_deref() != Some(sid) {
@@ -221,27 +221,27 @@ fn session_start(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Re
         }
     }
     set_state(conn, tmux, sid, "turn", "")?;
-    Ok(context_text(env, sid, issue.as_ref(), on_cockpit))
+    Ok(context_text(env, sid, issue.as_ref(), on_adhd))
 }
 
-/// What Claude is told at SessionStart: how to use the cockpit tools, plus the project and tmux paragraphs when they apply.
-pub fn context_text(env: &HookEnv, sid: &str, issue: Option<&tickets::Ticket>, on_cockpit: bool) -> String {
+/// What Claude is told at SessionStart: how to use ADHDev tools, plus the project and tmux paragraphs when they apply.
+pub fn context_text(env: &HookEnv, sid: &str, issue: Option<&tickets::Ticket>, on_adhd: bool) -> String {
     let x = &env.exe;
     let mut t = format!(
-        "Local ticket tracker (cockpit). Session id: {sid}. Commands: `{x} ready`, `{x} show KEY`, `{x} add \"title\" \"body\"`,\n`{x} claim KEY --session {sid}`, `{x} comment KEY \"text\" --session {sid}`, `{x} close KEY --summary \"...\" --session {sid}`.\nWhen you work on a ticket, claim it first and close it with a short summary when done.\nProjects: `{x} tool project.list`; `{x} tool ticket.add '{{\"project\":\"…\",\"title\":\"…\",\"session\":\"{sid}\"}}'` files a ticket and creates the project if it is new (say so in one line); `project.create`, `project.rename`, `project.delete`, and `ticket.update` / `ticket.set_project` / `ticket.delete` with `\"keys\":[…]` for several tickets at once."
+        "Local ticket tracker (ADHDev). Session id: {sid}. Commands: `{x} ready`, `{x} show KEY`, `{x} add \"title\" \"body\"`,\n`{x} claim KEY --session {sid}`, `{x} comment KEY \"text\" --session {sid}`, `{x} close KEY --summary \"...\" --session {sid}`.\nWhen you work on a ticket, claim it first and close it with a short summary when done.\nProjects: `{x} tool project.list`; `{x} tool ticket.add '{{\"project\":\"…\",\"title\":\"…\",\"session\":\"{sid}\"}}'` files a ticket and creates the project if it is new (say so in one line); `project.create`, `project.rename`, `project.delete`, and `ticket.update` / `ticket.set_project` / `ticket.delete` with `\"keys\":[…]` for several tickets at once."
     );
     if let Some(i) = issue {
         t += &format!("\nThis session was started for ticket {} (already claimed): {}\n{}", i.key, i.title, i.body);
     }
     if let Some(p) = issue.and_then(|i| i.project.as_deref()) {
         t += &format!(
-            "\n\nThis session belongs to the cockpit project \"{p}\". When the user mentions an ambition, an idea or a task that does not belong in this session's work, add it to the project for a later or parallel session instead of doing it now: `{x} tool ticket.add '{{\"project\":\"{p}\",\"title\":\"…\",\"body\":\"…\",\"session\":\"{sid}\"}}'`, and tell the user in one line which ticket you added. `{x} tool project.overview '{{\"project\":\"{p}\"}}'` shows what is planned and done."
+            "\n\nThis session belongs to ADHDev project \"{p}\". When the user mentions an ambition, an idea or a task that does not belong in this session's work, add it to the project for a later or parallel session instead of doing it now: `{x} tool ticket.add '{{\"project\":\"{p}\",\"title\":\"…\",\"body\":\"…\",\"session\":\"{sid}\"}}'`, and tell the user in one line which ticket you added. `{x} tool project.overview '{{\"project\":\"{p}\"}}'` shows what is planned and done."
         );
     }
-    if on_cockpit {
+    if on_adhd {
         let project = issue.and_then(|i| i.project.as_deref()).map(|p| format!(" (project {p})")).unwrap_or_default();
         t += &format!(
-            "\n\nYou run inside the cockpit's tmux (socket \"cockpit\"), in a window next to the user's queue. The user watches this window.\nNever start servers, watchers or other long-running commands as background Bash tasks. Put each in its own named pane of this window instead:\n- `{x} tool pane.run '{{\"name\":\"backend\",\"cmd\":\"npm run dev\"}}'` starts (or restarts) a pane; add \"cwd\" for a subfolder\n- `{x} tool pane.up` starts the project's configured default panes{project}\n- `{x} tool pane.list`, `{x} tool pane.logs '{{\"name\":\"backend\"}}'` to read its output, `{x} tool pane.stop '{{\"name\":\"backend\"}}'`\n- `{x} tool project.set_services '{{\"project\":\"…\",\"services\":[{{\"name\":\"…\",\"cmd\":\"…\"}}]}}'` to change the defaults when the user asks."
+            "\n\nYou run inside ADHDev's tmux (socket \"adhd\"), in a window next to the user's queue. The user watches this window.\nNever start servers, watchers or other long-running commands as background Bash tasks. Put each in its own named pane of this window instead:\n- `{x} tool pane.run '{{\"name\":\"backend\",\"cmd\":\"npm run dev\"}}'` starts (or restarts) a pane; add \"cwd\" for a subfolder\n- `{x} tool pane.up` starts the project's configured default panes{project}\n- `{x} tool pane.list`, `{x} tool pane.logs '{{\"name\":\"backend\"}}'` to read its output, `{x} tool pane.stop '{{\"name\":\"backend\"}}'`\n- `{x} tool project.set_services '{{\"project\":\"…\",\"services\":[{{\"name\":\"…\",\"cmd\":\"…\"}}]}}'` to change the defaults when the user asks."
         );
     }
     t
@@ -267,7 +267,7 @@ pub fn live_pane(conn: &Connection, tmux: &Tmux, sid: &str) -> Option<PaneRef> {
     tmux.pane_alive(&p).then_some(p)
 }
 
-/// Entry point for `cockpit hook`: never fails, never blocks a session.
+/// Entry point for `adhd hook`: never fails, never blocks a session.
 pub fn run_hook(stdin: &str) {
     let result = std::panic::catch_unwind(|| -> Result<String> {
         let h: Value = serde_json::from_str(stdin)?;
@@ -277,8 +277,8 @@ pub fn run_hook(stdin: &str) {
     match result {
         Ok(Ok(out)) if !out.is_empty() => println!("{out}"),
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => eprintln!("cockpit hook: {e:#}"),
-        Err(_) => eprintln!("cockpit hook: panic"),
+        Ok(Err(e)) => eprintln!("adhd hook: {e:#}"),
+        Err(_) => eprintln!("adhd hook: panic"),
     }
 }
 
@@ -290,7 +290,7 @@ mod tests {
     use crate::tmux::testutil::guard;
 
     fn env() -> HookEnv {
-        HookEnv { exe: "cockpit".into(), ..Default::default() }
+        HookEnv { exe: "adhd".into(), ..Default::default() }
     }
 
     fn ev(name: &str, extra: Value) -> Value {
@@ -336,7 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn a_session_unknown_to_the_cockpit_registers_on_its_next_event() {
+    fn a_session_unknown_to_the_adhd_registers_on_its_next_event() {
         let (_d, c) = temp_db();
         let t = Tmux::private("unit");
         handle(&c, &t, &env(), &ev("UserPromptSubmit", json!({"prompt": "hi", "transcript_path": "/y.jsonl"})))
@@ -471,33 +471,31 @@ mod tests {
         )
         .unwrap();
 
-        // no ticket, outside the cockpit: just the tracker paragraph
+        // no ticket, outside ADHDev: just the tracker paragraph
         let out = start(&c, &t, &env());
-        assert!(out.contains("Session id: s1") && out.contains("cockpit ready"));
+        assert!(out.contains("Session id: s1") && out.contains("adhd ready"));
         assert!(
-            !out.contains("belongs to the cockpit project")
-                && out.contains("project.create")
-                && !out.contains("named pane")
+            !out.contains("belongs to ADHDev project") && out.contains("project.create") && !out.contains("named pane")
         );
 
         // ticket without a project
         let e = HookEnv { tk_issue: Some(plain.clone()), ..env() };
         let out = start(&c, &t, &e);
         assert!(out.contains(&format!("started for ticket {plain}")) && out.contains("details"));
-        assert!(!out.contains("cockpit project"));
+        assert!(!out.contains("ADHDev project"));
         let tk = tickets::get(&c, &plain).unwrap();
         assert_eq!((tk.status.as_str(), tk.session.as_deref()), ("doing", Some("s1")));
 
-        // ticket with a project, on the cockpit's tmux
-        let sock = format!("/tmp/tmux-501/{},123,0", t.cockpit_sock);
+        // ticket with a project, on ADHDev's tmux
+        let sock = format!("/tmp/tmux-501/{},123,0", t.adhd_sock);
         let e = HookEnv { tk_issue: Some(proj.clone()), tmux: Some(sock), tmux_pane: Some("%7".into()), ..env() };
         let out = start(&c, &t, &e);
-        assert!(out.contains("cockpit project \"Alpha\"") && out.contains("project.overview"));
+        assert!(out.contains("ADHDev project \"Alpha\"") && out.contains("project.overview"));
         assert!(out.contains("Never start servers") && out.contains("pane.run") && out.contains("(project Alpha)"));
         let pane: String = c.query_row("SELECT tmux_pane FROM sessions WHERE id='s1'", [], |r| r.get(0)).unwrap();
-        assert_eq!(pane, "cockpit:%7");
+        assert_eq!(pane, "adhd:%7");
 
-        // the user's default tmux gets a bare pane id and no cockpit paragraph
+        // the user's default tmux gets a bare pane id and no adhd paragraph
         let e = HookEnv { tmux: Some("/tmp/tmux-501/default,1,0".into()), tmux_pane: Some("%2".into()), ..env() };
         let out = start(&c, &t, &e);
         assert!(!out.contains("Never start servers"));
@@ -518,15 +516,15 @@ mod tests {
     }
 
     #[test]
-    fn hook_mirrors_state_onto_the_cockpit_pane() {
+    fn hook_mirrors_state_onto_the_adhd_pane() {
         let Some(g) = guard() else { return };
         let t = &g.0;
         let (_d, c) = temp_db();
-        crate::panes::cockpit_window(t, "W", "/tmp", &[], "cat").unwrap();
-        let id = t.run(crate::tmux::Server::Cockpit, &["list-panes", "-t", "=cockpit:W", "-F", "#{pane_id}"]).unwrap();
-        let e = HookEnv { tmux: Some(format!("/x/{},1,0", t.cockpit_sock)), tmux_pane: Some(id.clone()), ..env() };
+        crate::panes::adhd_window(t, "W", "/tmp", &[], "cat").unwrap();
+        let id = t.run(crate::tmux::Server::Adhd, &["list-panes", "-t", "=adhd:W", "-F", "#{pane_id}"]).unwrap();
+        let e = HookEnv { tmux: Some(format!("/x/{},1,0", t.adhd_sock)), tmux_pane: Some(id.clone()), ..env() };
         start(&c, t, &e);
-        let opt = || t.run(crate::tmux::Server::Cockpit, &["display", "-p", "-t", &id, "#{@tk_state}"]).unwrap();
+        let opt = || t.run(crate::tmux::Server::Adhd, &["display", "-p", "-t", &id, "#{@tk_state}"]).unwrap();
         assert_eq!(opt(), "turn");
         handle(&c, t, &e, &ev("UserPromptSubmit", json!({"prompt": "x"}))).unwrap();
         assert_eq!(opt(), "working");

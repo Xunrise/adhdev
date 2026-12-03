@@ -36,7 +36,7 @@ const MIGRATIONS: &[&str] = &[
      CREATE INDEX xp_at ON xp(at);
      CREATE INDEX xp_ref ON xp(ref);
      INSERT INTO xp(at, kind, ref, amount, detail)
-       SELECT e.at, 'item', 'cockpit:' || e.ticket, 10, COALESCE(t.title, '')
+       SELECT e.at, 'item', 'adhd:' || e.ticket, 10, COALESCE(t.title, '')
        FROM events e LEFT JOIN tickets t ON t.key = e.ticket WHERE e.kind = 'closed' AND e.ticket IS NOT NULL ORDER BY e.id;",
     // v5: pomodoro blocks, rounds (a block fought against a lineup of bosses) and the signals that score them
     "CREATE TABLE focus(id INTEGER PRIMARY KEY, ref TEXT, kind TEXT NOT NULL DEFAULT 'focus', planned_min INTEGER NOT NULL,
@@ -63,7 +63,7 @@ const MIGRATIONS: &[&str] = &[
        started TEXT NOT NULL, ended TEXT NOT NULL, prompt TEXT NOT NULL, reply TEXT NOT NULL,
        tools TEXT NOT NULL DEFAULT '[]', stop_reason TEXT, error TEXT);
      CREATE INDEX acp_turns_key ON acp_turns(key, id);",
-    // v9: account and board-project settings (NULL on a board project = inherit from the account), a cockpit ticket's
+    // v9: account and board-project settings (NULL on a board project = inherit from the account), an ADHDev ticket's
     // due date, and a local due-date override of an external item (NULL = none, '' = cleared locally)
     "ALTER TABLE accounts ADD COLUMN display_name TEXT;
      ALTER TABLE accounts ADD COLUMN kind TEXT;
@@ -126,7 +126,7 @@ pub mod tempdir {
     impl Dir {
         pub fn new() -> Self {
             let p = std::env::temp_dir().join(format!(
-                "cockpit-t-{}-{}",
+                "adhd-t-{}-{}",
                 std::process::id(),
                 N.fetch_add(1, Ordering::SeqCst)
             ));
@@ -180,7 +180,7 @@ mod tests {
         assert_eq!(v, MIGRATIONS.len());
         let got = rows(&c, "SELECT at, kind, ref, amount, detail FROM xp ORDER BY id", []).unwrap();
         assert_eq!(got.len(), 2, "{got:?}");
-        assert_eq!(got[0]["ref"], "cockpit:A-1");
+        assert_eq!(got[0]["ref"], "adhd:A-1");
         assert_eq!((got[0]["kind"].as_str(), got[0]["amount"].as_i64()), (Some("item"), Some(10)));
         assert_eq!(got[1]["detail"], "second");
         drop(c);

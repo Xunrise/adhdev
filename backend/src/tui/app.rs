@@ -34,7 +34,7 @@ pub struct App {
     bound_key: String,
     pub tab: Tab,
     pub rows: Vec<Row>,
-    /// The cockpit session's ticket windows (`name`, `pane`, `claude`).
+    /// The adhd session's ticket windows (`name`, `pane`, `claude`).
     pub windows: Vec<Value>,
     pub sel_id: String,
     pub settings: Vec<Value>,
@@ -164,7 +164,7 @@ impl App {
         }
         let focus = self.focus();
         let width = self.setting("queue_width").as_i64().unwrap_or(38);
-        let focus_pane = focus.as_ref().is_some_and(|r| r.cockpit_pane.is_some());
+        let focus_pane = focus.as_ref().is_some_and(|r| r.adhd_pane.is_some());
         travel.show_slot(&self.slot_key(focus_pane), || self.slot_text());
         let out =
             travel.sync(focus.as_ref(), &self.rows, &self.sel_id, self.tab == Tab::Projects, width, &self.replies());
@@ -295,7 +295,7 @@ impl App {
         match k.code {
             KeyCode::Char(',') if self.tab != Tab::Settings => self.enter_settings(),
             KeyCode::Char('?') => self.show_help = !self.show_help,
-            // q leaves the cockpit (it keeps running, like a daemon); Q stops the queue itself
+            // q leaves ADHDev (it keeps running, like a daemon); Q stops the queue itself
             KeyCode::Char('q') => match &self.travel {
                 Some(t) => t.detach_clients(),
                 None => self.quit = true,
@@ -357,7 +357,7 @@ impl App {
             KeyCode::Enter => {
                 let attached = self.travel.as_ref().is_some_and(|t| t.attach());
                 if let (false, Some(r)) = (attached, cur) {
-                    self.flash = match (r.section, r.pane, &r.cockpit_pane) {
+                    self.flash = match (r.section, r.pane, &r.adhd_pane) {
                         (READY, ..) => "s starts a session for this ticket".into(),
                         (_, true, None) => {
                             format!("runs in your own tmux ({}): reply keys work, attach there", r.place)
@@ -674,7 +674,7 @@ impl App {
             .dim();
         }
         if self.stale_daemon {
-            return Line::from(" daemon is a different build: cockpit daemon restart").yellow();
+            return Line::from(" daemon is a different build: adhd daemon restart").yellow();
         }
         Line::from(" ⇥ tabs · ? all keys · q leave").dim()
     }
@@ -718,7 +718,7 @@ pub mod tests {
                 "",
                 "NEEDS YOU 1",
                 " DEM-1  Login 42m",
-                "   demo · feat/x · cockpit:DEM-1 · ◆ Demo",
+                "   demo · feat/x · adhd:DEM-1 · ◆ Demo",
                 "   [⏎] attach  [1-4] pick  [a] accept  [r] reply  [x] interrupt",
                 "",
                 "YOUR TURN 1",
@@ -756,7 +756,7 @@ pub mod tests {
         assert!(!s.iter().any(|l| l.contains("different build")));
         a.stale_daemon = true;
         let s = screen(&a, 70, 30);
-        assert!(s.iter().any(|l| l == "daemon is a different build: cockpit daemon restart"), "{s:#?}");
+        assert!(s.iter().any(|l| l == "daemon is a different build: adhd daemon restart"), "{s:#?}");
         assert!(s.iter().any(|l| l.starts_with("NEEDS YOU")), "the queue is still drawn");
         // a flash (a failed tool) still wins the line
         a.flash = "no ticket DEM-9".into();
@@ -764,7 +764,7 @@ pub mod tests {
     }
 
     fn started_json() -> Vec<(&'static str, &'static str)> {
-        vec![("200 OK", r#"{"window":"cockpit:DEM-2","started":true}"#)]
+        vec![("200 OK", r#"{"window":"adhd:DEM-2","started":true}"#)]
     }
 
     #[test]
@@ -779,14 +779,14 @@ pub mod tests {
         assert_eq!((a.tab, a.flash.as_str()), (Tab::Queue, "started DEM-2"));
         // no session yet: the queue travels into the window, and a refresh does not move the selection away
         let mut st = queue::sample_state();
-        st["windows"] = json!([{"name": "DEM-2", "pane": "cockpit:%20", "claude": true}]);
+        st["windows"] = json!([{"name": "DEM-2", "pane": "adhd:%20", "claude": true}]);
         a.load_state(&st);
-        assert_eq!(a.focus().and_then(|r| r.cockpit_pane), Some("%20".into()));
+        assert_eq!(a.focus().and_then(|r| r.adhd_pane), Some("%20".into()));
         // the SessionStart hook fired: the session claims the ticket and its row is selected
         st["tickets"][1]["status"] = json!("doing");
         st["tickets"][1]["session"] = json!("s9");
-        st["sessions"].as_array_mut().unwrap().push(json!({"id": "s9", "state": "turn", "state_at": "2026-11-18T09:40:00Z", "repo": "demo", "tmux_pane": "cockpit:%20", "git": {}}));
-        st["where"]["cockpit:%20"] = json!("cockpit:DEM-2");
+        st["sessions"].as_array_mut().unwrap().push(json!({"id": "s9", "state": "turn", "state_at": "2026-11-18T09:40:00Z", "repo": "demo", "tmux_pane": "adhd:%20", "git": {}}));
+        st["where"]["adhd:%20"] = json!("adhd:DEM-2");
         st["ready"] = json!([]);
         a.load_state(&st);
         assert_eq!(a.sel_id, "s9");
@@ -820,7 +820,7 @@ pub mod tests {
         let mut a = app();
         a.api = super::super::api::tests::canned(vec![(
             "200 OK",
-            r#"{"window":"cockpit:DEM-1","started":false,"reason":"already running"}"#,
+            r#"{"window":"adhd:DEM-1","started":false,"reason":"already running"}"#,
         )]);
         a.tab = Tab::Projects;
         a.projects.open = Some("Demo".into());
@@ -876,7 +876,7 @@ pub mod tests {
         a.tick();
         assert!(a.down.is_some());
         let s = screen(&a, 70, 20);
-        assert_eq!(s[2], " daemon not running: cockpit daemon start");
+        assert_eq!(s[2], " daemon not running: adhd daemon start");
         assert_eq!(s[3], "   waiting for http://127.0.0.1:1");
     }
 

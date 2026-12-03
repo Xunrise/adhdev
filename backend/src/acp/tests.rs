@@ -393,10 +393,7 @@ async fn the_agent_is_started_with_the_marker_env_from_the_configured_binary() {
     let bin = h._d.path().join("fake-agent");
     std::fs::write(
         &bin,
-        format!(
-            "#!/bin/sh\necho \"acp=$COCKPIT_ACP cwd=$(pwd)\" > {}\necho noise >&2\ncat > /dev/null\n",
-            out.display()
-        ),
+        format!("#!/bin/sh\necho \"acp=$ADHD_ACP cwd=$(pwd)\" > {}\necho noise >&2\ncat > /dev/null\n", out.display()),
     )
     .unwrap();
     std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
@@ -614,7 +611,7 @@ async fn defeating_closes_the_ticket_pays_item_xp_stops_the_session_and_signals_
     assert_eq!(tickets::get(&conn, &a).unwrap().status, "done");
     assert!(!h.hub.is_live(&a));
     let xp: i64 = conn
-        .query_row("SELECT COALESCE(SUM(amount),0) FROM xp WHERE ref=?", [format!("cockpit:{a}")], |r| r.get(0))
+        .query_row("SELECT COALESCE(SUM(amount),0) FROM xp WHERE ref=?", [format!("adhd:{a}")], |r| r.get(0))
         .unwrap();
     assert_eq!(xp, 10);
     assert!(signals(&h).contains(&format!("defeat:{a}")), "{:?}", signals(&h));
@@ -815,7 +812,7 @@ async fn fight_tools_without_a_daemon_say_so() {
         tickets::create(&ctx.db().unwrap(), NewTicket { repo: "demo".into(), title: "t".into(), ..Default::default() })
             .unwrap();
     let e = tools::call(&ctx, "fight.join", json!({"key": k})).unwrap_err();
-    assert!(e.to_string().contains("hosted by the cockpit daemon"), "{e:#}");
+    assert!(e.to_string().contains("hosted by ADHDev daemon"), "{e:#}");
     // a solo boss needs no session
     tools::call(&ctx, "fight.join", json!({"key": k, "agent": false})).unwrap();
     tools::call(&ctx, "fight.flee", json!({"key": k, "status": "todo"})).unwrap();

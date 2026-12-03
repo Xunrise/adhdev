@@ -192,7 +192,7 @@ impl App {
         }
     }
 
-    /// The window of a ticket in the cockpit session, with its Claude pane.
+    /// The window of a ticket in ADHDev session, with its Claude pane.
     fn window_of(&self, key: &str) -> Option<&Value> {
         self.windows.iter().find(|w| str(w, "name") == key)
     }
@@ -518,14 +518,14 @@ mod tests {
         a.projects.set_overview(ov);
         let focus = |a: &mut App, key: &str| {
             a.projects.psel = a.projects.rows.iter().position(|r| r.key == key).unwrap();
-            a.project_focus().map(|r| (r.id, r.cockpit_pane))
+            a.project_focus().map(|r| (r.id, r.adhd_pane))
         };
         // live session: its row; ended session with a window: the window; no window: nowhere
         assert_eq!(focus(&mut a, "DEM-1"), Some(("s1".into(), Some("%7".into()))));
         assert_eq!(focus(&mut a, "DEM-3"), Some(("DEM-3".into(), Some("%11".into()))));
         assert_eq!(focus(&mut a, "DEM-2"), None);
         // a window of a ticket that is not in progress is still a window
-        a.windows.push(json!({"name": "DEM-2", "pane": "cockpit:%12", "claude": false}));
+        a.windows.push(json!({"name": "DEM-2", "pane": "adhd:%12", "claude": false}));
         assert_eq!(focus(&mut a, "DEM-2"), Some(("DEM-2".into(), Some("%12".into()))));
         // enter goes to the ended row in the queue
         focus(&mut a, "DEM-3");

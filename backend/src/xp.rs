@@ -27,10 +27,10 @@ pub fn award_item(conn: &Connection, at: &str, r: &str, title: &str) -> Result<b
     Ok(!paid)
 }
 
-/// Quick-task XP for cockpit ticket `key`, once: paid when it had a Claude session and was never in a round's
+/// Quick-task XP for ADHDev ticket `key`, once: paid when it had a Claude session and was never in a round's
 /// lineup (a round pays for its bosses itself). Shares the item's ref so `revoke` takes both back.
 pub fn award_quick(conn: &Connection, at: &str, key: &str, title: &str) -> Result<bool> {
-    let r = format!("cockpit:{key}");
+    let r = format!("adhd:{key}");
     let due: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM acp_sessions WHERE key=?1)
            AND NOT EXISTS(SELECT 1 FROM rounds, json_each(rounds.lineup) b WHERE json_extract(b.value,'$.key')=?1)
@@ -95,13 +95,13 @@ mod tests {
     #[test]
     fn items_pay_once_and_undo_revokes() {
         let (_d, c) = temp_db();
-        assert!(award_item(&c, "2026-12-01T10:00:00.000Z", "cockpit:A-1", "t").unwrap());
-        assert!(!award_item(&c, "2026-12-01T11:00:00.000Z", "cockpit:A-1", "t").unwrap());
+        assert!(award_item(&c, "2026-12-01T10:00:00.000Z", "adhd:A-1", "t").unwrap());
+        assert!(!award_item(&c, "2026-12-01T11:00:00.000Z", "adhd:A-1", "t").unwrap());
         award(&c, "focus", "focus:1", 25, "").unwrap();
         assert_eq!(total(&c).unwrap(), 35);
-        assert_eq!(revoke(&c, "cockpit:A-1").unwrap(), 10);
+        assert_eq!(revoke(&c, "adhd:A-1").unwrap(), 10);
         assert_eq!(total(&c).unwrap(), 25);
-        assert!(award_item(&c, "2026-12-01T12:00:00.000Z", "cockpit:A-1", "t").unwrap(), "payable again after undo");
+        assert!(award_item(&c, "2026-12-01T12:00:00.000Z", "adhd:A-1", "t").unwrap(), "payable again after undo");
     }
 
     #[test]

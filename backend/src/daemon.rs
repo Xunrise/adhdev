@@ -8,7 +8,7 @@ use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-pub const LABEL: &str = "io.cockpit.daemon";
+pub const LABEL: &str = "io.adhdev.daemon";
 pub const DEFAULT_PORT: u16 = 4747;
 
 pub fn run(port: u16) -> Result<()> {
@@ -19,7 +19,7 @@ pub fn run(port: u16) -> Result<()> {
             .map_err(|e| anyhow!("cannot listen on 127.0.0.1:{port}: {e}"))?;
         let bound = listener.local_addr()?.port();
         state.port.store(bound, std::sync::atomic::Ordering::Relaxed);
-        println!("cockpit daemon listening on http://localhost:{bound} (db {})", state.ctx.db_path.display());
+        println!("adhd daemon listening on http://localhost:{bound} (db {})", state.ctx.db_path.display());
         http::serve(state, listener).await
     })
 }
@@ -73,7 +73,7 @@ pub fn loaded() -> bool {
 
 fn install_hint() -> String {
     format!(
-        "The launchd agent {LABEL} is not installed ({} is missing).\nSet it up with `cockpit install`, or run the daemon in the foreground: `cockpit daemon run`.",
+        "The launchd agent {LABEL} is not installed ({} is missing).\nSet it up with `adhd install`, or run the daemon in the foreground: `adhd daemon run`.",
         paths::launch_agent_plist().display()
     )
 }
@@ -104,9 +104,9 @@ pub fn status(port: u16) -> Value {
 fn agent_line(acp: &Value) -> String {
     match (acp["bin"].as_str(), acp["usable"].as_bool()) {
         (Some(bin), Some(true)) => format!("{bin} (usable)"),
-        (Some(bin), _) => format!("{bin} (not usable: missing or not executable; run `cockpit install`)"),
+        (Some(bin), _) => format!("{bin} (not usable: missing or not executable; run `adhd install`)"),
         (None, _) if acp.is_null() => "unknown (older than agent checks)".into(),
-        (None, _) => "not set (run `cockpit install` to find claude-agent-acp)".into(),
+        (None, _) => "not set (run `adhd install` to find claude-agent-acp)".into(),
     }
 }
 
@@ -116,7 +116,7 @@ fn print_status(s: &Value, as_json: bool) {
         return;
     }
     if s["running"] == true {
-        println!("cockpit daemon: running");
+        println!("adhd daemon: running");
         println!("pid      {}", s["pid"]);
         println!("port     {}", s["port"]);
         println!("db       {}", s["db"].as_str().unwrap_or(""));
@@ -124,12 +124,12 @@ fn print_status(s: &Value, as_json: bool) {
         println!("build    {}", s["build"].as_str().unwrap_or("unknown (older than build ids)"));
         println!("agent    {}", agent_line(&s["acp"]));
     } else {
-        println!("cockpit daemon: not running (nothing answers on port {})", s["port"]);
+        println!("adhd daemon: not running (nothing answers on port {})", s["port"]);
         println!("db       {}", s["db"].as_str().unwrap_or(""));
         if s["agent_installed"] != true {
             println!("{}", install_hint());
         } else {
-            println!("start it with `cockpit daemon start`");
+            println!("start it with `adhd daemon start`");
         }
     }
 }
@@ -168,7 +168,7 @@ pub fn command(mut args: Vec<String>) -> Result<()> {
 
 fn start(port: u16) -> Result<()> {
     if health(port).is_some() {
-        println!("cockpit daemon: already running");
+        println!("adhd daemon: already running");
         return Ok(());
     }
     if !installed() && !loaded() {
@@ -180,7 +180,7 @@ fn start(port: u16) -> Result<()> {
         launchctl(&["bootstrap", &domain(), &paths::launch_agent_plist().to_string_lossy()])?;
     }
     if !wait_for(port, true) {
-        bail!("started the agent, but nothing answers on port {port}; see `cockpit daemon logs`");
+        bail!("started the agent, but nothing answers on port {port}; see `adhd daemon logs`");
     }
     print_status(&status(port), false);
     Ok(())
@@ -189,9 +189,9 @@ fn start(port: u16) -> Result<()> {
 fn stop(port: u16) -> Result<()> {
     if !loaded() {
         if installed() {
-            println!("cockpit daemon: not loaded, nothing to stop");
+            println!("adhd daemon: not loaded, nothing to stop");
         } else {
-            println!("cockpit daemon: nothing to stop\n{}", install_hint());
+            println!("adhd daemon: nothing to stop\n{}", install_hint());
         }
         return Ok(());
     }
@@ -199,7 +199,7 @@ fn stop(port: u16) -> Result<()> {
     if !wait_for(port, false) {
         bail!("asked launchd to stop the agent, but port {port} still answers");
     }
-    println!("cockpit daemon: stopped (`cockpit daemon start` brings it back)");
+    println!("adhd daemon: stopped (`adhd daemon start` brings it back)");
     Ok(())
 }
 
@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn pid_is_read_from_launchctl_print() {
-        let out = "io.cockpit.daemon = {\n\tactive count = 1\n\tstate = running\n\n\tpid = 4242\n\tlast exit code = (never exited)\n}";
+        let out = "io.adhdev.daemon = {\n\tactive count = 1\n\tstate = running\n\n\tpid = 4242\n\tlast exit code = (never exited)\n}";
         assert_eq!(parse_pid(out), Some(4242));
         assert_eq!(parse_pid("state = waiting\n\tlast exit code = 1"), None);
     }

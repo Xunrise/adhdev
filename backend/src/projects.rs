@@ -138,7 +138,7 @@ pub fn delete(conn: &Connection, name: &str) -> Result<usize> {
 /// Colours handed to clients that have none: distinct neon hues, used in this order.
 pub const ACCOUNT_PALETTE: [&str; 10] =
     ["#33d9ff", "#ff8c26", "#4dff80", "#bf66ff", "#ff59b3", "#4da6ff", "#26d9a6", "#ff5a5a", "#b3bfd9", "#e6e64d"];
-/// The colour of "Internal", the synthetic client of cockpit tickets whose project has none.
+/// The colour of "Internal", the synthetic client of ADHDev tickets whose project has none.
 pub const INTERNAL_COLOR: &str = "#ffe64d";
 
 /// Creates the client if it is missing and gives it a colour.

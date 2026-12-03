@@ -81,7 +81,7 @@ pub struct Picker {
     pub kind: Pick,
     pub title: String,
     pub key: String,     // ticket the picker acts on
-    pub project: String, // cockpit project (for Palaver linking)
+    pub project: String, // ADHDev project (for Palaver linking)
     pub then_meetings: bool,
     pub items: Vec<(String, String, String)>,
     pub query: String,

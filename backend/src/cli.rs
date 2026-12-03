@@ -43,7 +43,7 @@ pub fn ticket_command(mut args: Vec<String>) -> Result<()> {
             let blocked_by = flag(&mut args, "blocked-by");
             let cluster = flag(&mut args, "cluster");
             let priority = flag(&mut args, "priority").map(|p| p.parse()).transpose()?;
-            let title = args.first().cloned().ok_or_else(|| anyhow!("usage: cockpit add \"title\" [\"body\"]"))?;
+            let title = args.first().cloned().ok_or_else(|| anyhow!("usage: adhd add \"title\" [\"body\"]"))?;
             let body = args.get(1).cloned().unwrap_or_default();
             let key = tickets::create(
                 &conn,
@@ -58,20 +58,20 @@ pub fn ticket_command(mut args: Vec<String>) -> Result<()> {
             }
         }
         "show" => {
-            let key = args.first().ok_or_else(|| anyhow!("usage: cockpit show KEY"))?;
+            let key = args.first().ok_or_else(|| anyhow!("usage: adhd show KEY"))?;
             let t = tickets::get(&conn, key)?;
             println!("{} [{}] {}\n\n{}", t.key, t.status, t.title, t.body);
         }
         "claim" => {
             let session = flag(&mut args, "session").ok_or_else(|| anyhow!("--session required"))?;
-            let key = args.first().ok_or_else(|| anyhow!("usage: cockpit claim KEY --session ID"))?;
+            let key = args.first().ok_or_else(|| anyhow!("usage: adhd claim KEY --session ID"))?;
             tickets::claim(&conn, key, &session)?;
             println!("claimed {key}");
         }
         "comment" => {
             let session = flag(&mut args, "session");
             let (key, text) = (args.first(), args.get(1));
-            let (Some(key), Some(text)) = (key, text) else { bail!("usage: cockpit comment KEY \"text\"") };
+            let (Some(key), Some(text)) = (key, text) else { bail!("usage: adhd comment KEY \"text\"") };
             tickets::get(&conn, key)?;
             tickets::event(&conn, key, session.as_deref(), "comment", text)?;
             println!("ok");
@@ -79,7 +79,7 @@ pub fn ticket_command(mut args: Vec<String>) -> Result<()> {
         "close" => {
             let session = flag(&mut args, "session");
             let summary = flag(&mut args, "summary").unwrap_or_default();
-            let key = args.first().ok_or_else(|| anyhow!("usage: cockpit close KEY --summary \"…\""))?;
+            let key = args.first().ok_or_else(|| anyhow!("usage: adhd close KEY --summary \"…\""))?;
             tickets::close(&conn, key, session.as_deref(), &summary)?;
             println!("closed {key}");
         }
@@ -88,14 +88,14 @@ pub fn ticket_command(mut args: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-/// `cockpit tool NAME '{json}'`. Inside the cockpit's tmux the caller's pane is passed along,
+/// `adhd tool NAME '{json}'`. Inside ADHDev's tmux the caller's pane is passed along,
 /// so pane tools act on the session's own window; an explicit ticket key wins.
 pub fn tool_command(args: Vec<String>) -> Result<()> {
-    let name = args.get(1).ok_or_else(|| anyhow!("usage: cockpit tool NAME '{{json}}'"))?;
+    let name = args.get(1).ok_or_else(|| anyhow!("usage: adhd tool NAME '{{json}}'"))?;
     let mut input: serde_json::Value = serde_json::from_str(args.get(2).map(String::as_str).unwrap_or("{}"))?;
     let ctx = crate::ctx::Ctx::from_env();
     let env = crate::sessions::HookEnv::from_process();
-    if let (true, Some(pane), Some(obj)) = (env.on_cockpit(&ctx.tmux), &env.tmux_pane, input.as_object_mut()) {
+    if let (true, Some(pane), Some(obj)) = (env.on_adhd(&ctx.tmux), &env.tmux_pane, input.as_object_mut()) {
         if !obj.contains_key("key") {
             obj.entry("caller_pane").or_insert_with(|| pane.clone().into());
         }

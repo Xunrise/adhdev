@@ -1,4 +1,4 @@
-//! `cockpit install` / `uninstall` end to end on a temp HOME with a fake `launchctl` on PATH.
+//! `adhd install` / `uninstall` end to end on a temp HOME with a fake `launchctl` on PATH.
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -9,7 +9,7 @@ struct Env {
 
 impl Env {
     fn new(tag: &str) -> Env {
-        let root = std::env::temp_dir().join(format!("cockpit-install-{tag}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("adhd-install-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let (home, bin) = (root.join("home"), root.join("bin"));
         std::fs::create_dir_all(home.join(".claude")).unwrap();
@@ -32,20 +32,20 @@ impl Env {
         self.run_on(args, "1")
     }
 
-    /// `COCKPIT_PORT` is the daemon the install asks about its build; port 1 has none.
+    /// `ADHD_PORT` is the daemon the install asks about its build; port 1 has none.
     fn run_on(&self, args: &[&str], port: &str) -> (bool, String) {
         self.run_shell(args, port, &self.bin.join("shell-none"))
     }
 
     /// `shell` is the login shell `install` asks where claude-agent-acp is.
     fn run_shell(&self, args: &[&str], port: &str, shell: &Path) -> (bool, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_cockpit"))
+        let out = Command::new(env!("CARGO_BIN_EXE_adhd"))
             .args(args)
             .env("SHELL", shell)
-            .env("COCKPIT_PORT", port)
+            .env("ADHD_PORT", port)
             .env("HOME", &self.home)
             .env("PATH", format!("{}:/usr/bin:/bin", self.bin.display()))
-            .env_remove("COCKPIT_DB")
+            .env_remove("ADHD_DB")
             .output()
             .unwrap();
         (
@@ -74,7 +74,7 @@ const SETTINGS: &str = "{\n  \"theme\": \"dark\",\n  \"hooks\": {\n    \"Stop\":
 fn backups(dir: &Path) -> usize {
     std::fs::read_dir(dir)
         .unwrap()
-        .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains("cockpit-backup"))
+        .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains("adhd-backup"))
         .count()
 }
 
@@ -82,16 +82,16 @@ fn backups(dir: &Path) -> usize {
 fn install_is_idempotent_and_uninstall_reverses_it() {
     let e = Env::new("full");
     std::fs::write(e.settings(), SETTINGS).unwrap();
-    let exe = env!("CARGO_BIN_EXE_cockpit");
+    let exe = env!("CARGO_BIN_EXE_adhd");
 
     let (ok, out) = e.run(&["install"]);
     assert!(ok, "{out}");
     assert!(out.contains("tmux config") && out.contains("created"), "{out}");
-    let conf = e.home.join(".config/cockpit/cockpit.tmux.conf");
+    let conf = e.home.join(".config/adhdev/adhdev.tmux.conf");
     assert!(std::fs::read_to_string(conf).unwrap().contains("status off"));
-    let plist = std::fs::read_to_string(e.home.join("Library/LaunchAgents/io.cockpit.daemon.plist")).unwrap();
+    let plist = std::fs::read_to_string(e.home.join("Library/LaunchAgents/io.adhdev.daemon.plist")).unwrap();
     assert!(plist.contains(&format!("<string>{exe}</string>")) && plist.contains("<key>KeepAlive</key>"));
-    assert!(plist.contains(&format!("{}/Library/Application Support/cockpit/logs/daemon.log", e.home.display())));
+    assert!(plist.contains(&format!("{}/Library/Application Support/adhdev/logs/daemon.log", e.home.display())));
     assert!(e.launchctl_log().contains("bootstrap gui/") && e.launchctl_log().contains("kickstart gui/"));
     let s = std::fs::read_to_string(e.settings()).unwrap();
     assert!(!s.contains("tk.mjs") && s.contains("keep.sh") && s.contains("\"theme\": \"dark\""));
@@ -110,10 +110,10 @@ fn install_is_idempotent_and_uninstall_reverses_it() {
     let (ok, out) = e.run(&["uninstall"]);
     assert!(ok, "{out}");
     assert!(e.launchctl_log().contains("bootout gui/"));
-    assert!(!e.home.join("Library/LaunchAgents/io.cockpit.daemon.plist").exists());
+    assert!(!e.home.join("Library/LaunchAgents/io.adhdev.daemon.plist").exists());
     let s = std::fs::read_to_string(e.settings()).unwrap();
-    assert!(!s.contains("cockpit hook") && s.contains("keep.sh"));
-    assert!(e.home.join(".config/cockpit/cockpit.tmux.conf").exists(), "config is kept");
+    assert!(!s.contains("adhd hook") && s.contains("keep.sh"));
+    assert!(e.home.join(".config/adhdev/adhdev.tmux.conf").exists(), "config is kept");
 }
 
 #[test]
@@ -128,10 +128,10 @@ fn install_stores_the_agent_found_by_the_login_shell_for_the_daemon() {
     let (ok, out) = e.run(&["install"]);
     assert!(ok && out.contains("claude-agent-acp: not found"), "{out}");
     let setting = || {
-        let out = Command::new(env!("CARGO_BIN_EXE_cockpit"))
+        let out = Command::new(env!("CARGO_BIN_EXE_adhd"))
             .args(["tool", "settings.get"])
             .env("HOME", &e.home)
-            .env_remove("COCKPIT_DB")
+            .env_remove("ADHD_DB")
             .output()
             .unwrap();
         let all: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -190,18 +190,18 @@ fn install_restarts_a_daemon_of_another_build() {
     // a daemon that claims to be an older build, on a free private port
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port().to_string();
     let _d = Daemon(
-        Command::new(env!("CARGO_BIN_EXE_cockpit"))
+        Command::new(env!("CARGO_BIN_EXE_adhd"))
             .args(["daemon", "run", "--port", &port])
             .env("HOME", &e.home)
-            .env("COCKPIT_DB", e.home.join("cockpit.db"))
-            .env("COCKPIT_TMUX_SOCKET", format!("cockpit-test-install-{port}"))
-            .env("COCKPIT_BUILD", "old-build")
+            .env("ADHD_DB", e.home.join("adhdev.db"))
+            .env("ADHD_TMUX_SOCKET", format!("adhd-test-install-{port}"))
+            .env("ADHD_BUILD", "old-build")
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap(),
     );
     let status = || {
-        Command::new(env!("CARGO_BIN_EXE_cockpit"))
+        Command::new(env!("CARGO_BIN_EXE_adhd"))
             .args(["daemon", "status", "--port", &port])
             .env("HOME", &e.home)
             .output()

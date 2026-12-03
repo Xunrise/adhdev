@@ -1,5 +1,5 @@
 //! The terminal UI: the queue, projects and settings tabs. It talks to the daemon over HTTP and drives the
-//! cockpit's own tmux server.
+//! adhd's own tmux server.
 pub mod api;
 pub mod app;
 pub mod bindings;
@@ -17,8 +17,8 @@ use ratatui::crossterm::event::{self, Event};
 use std::os::unix::process::CommandExt;
 use std::time::{Duration, Instant};
 
-/// The tmux config for the cockpit's server, embedded in the binary.
-pub const TMUX_CONF: &str = include_str!("../../assets/cockpit.tmux.conf");
+/// The tmux config for ADHDev's server, embedded in the binary.
+pub const TMUX_CONF: &str = include_str!("../../assets/adhdev.tmux.conf");
 
 /// Writes the embedded tmux config when missing or changed. Returns its path.
 pub fn write_tmux_conf() -> Result<std::path::PathBuf> {
@@ -32,7 +32,7 @@ pub fn write_tmux_conf() -> Result<std::path::PathBuf> {
     Ok(path)
 }
 
-const CK: Server = Server::Cockpit;
+const CK: Server = Server::Adhd;
 
 /// The queue panes among `(pane id, @tk_build)` that are not of build `mine`: a foreign or older queue
 /// (one that predates build marks has an empty build).
@@ -40,7 +40,7 @@ pub fn stale_queues<'a>(queues: &'a [(String, String)], mine: &str) -> Vec<&'a s
     queues.iter().filter(|(_, b)| b != mine).map(|(id, _)| id.as_str()).collect()
 }
 
-/// Stops queues of another build in the cockpit session, leaving every other window alone: the queue pane is
+/// Stops queues of another build in ADHDev session, leaving every other window alone: the queue pane is
 /// killed (a killed process cannot do the `Q` cleanup itself) and so is the slot pane it left in the home
 /// window, so the new queue opens a fresh one. Returns whether a queue was replaced.
 pub fn replace_stale_queue(tmux: &Tmux, mine: &str) -> Result<bool> {
@@ -67,12 +67,12 @@ pub fn replace_stale_queue(tmux: &Tmux, mine: &str) -> Result<bool> {
     Ok(true)
 }
 
-/// `cockpit` with no arguments: outside the cockpit's tmux, attach to (or create) the session; inside, run the queue.
+/// `adhd` with no arguments: outside ADHDev's tmux, attach to (or create) the session; inside, run the queue.
 pub fn launch() -> Result<()> {
     let conf = write_tmux_conf()?;
     let tmux = Tmux::system();
     let build = crate::util::build_id();
-    if HookEnv::from_process().on_cockpit(&tmux) {
+    if HookEnv::from_process().on_adhd(&tmux) {
         if replace_stale_queue(&tmux, &build)? {
             println!("replaced an older queue");
         }
@@ -84,20 +84,20 @@ pub fn launch() -> Result<()> {
     if replace_stale_queue(&t, &build)? {
         println!("replaced an older queue");
     }
-    if t.has_session(Server::Cockpit, SESSION) {
-        let panes = t.quiet(Server::Cockpit, &["list-panes", "-s", "-t", &format!("={SESSION}"), "-F", "#{@tk_queue}"]);
+    if t.has_session(Server::Adhd, SESSION) {
+        let panes = t.quiet(Server::Adhd, &["list-panes", "-s", "-t", &format!("={SESSION}"), "-F", "#{@tk_queue}"]);
         if !panes.lines().any(|l| l == "1") {
-            let _ = t.run(Server::Cockpit, &["new-window", "-t", &format!("={SESSION}:"), &exe.display().to_string()]);
+            let _ = t.run(Server::Adhd, &["new-window", "-t", &format!("={SESSION}:"), &exe.display().to_string()]);
         }
     }
     let err = std::process::Command::new("tmux")
-        .args(["-L", &t.cockpit_sock, "-f"])
+        .args(["-L", &t.adhd_sock, "-f"])
         .arg(&conf)
         .args(["new-session", "-A", "-s", SESSION])
         .arg(&exe)
         .env_remove("TMUX")
         .exec();
-    bail!("cannot start tmux ({err}); the cockpit needs tmux")
+    bail!("cannot start tmux ({err}); ADHDev needs tmux")
 }
 
 fn run_queue(tmux: Tmux) -> Result<()> {
@@ -147,7 +147,7 @@ mod tests {
     }
 
     /// Home window with a queue pane (build `build`, empty for none) and a slot, plus a ticket window.
-    fn cockpit_with_queue(t: &Tmux, build: &str) -> String {
+    fn adhd_with_queue(t: &Tmux, build: &str) -> String {
         t.run(CK, &["new-session", "-d", "-s", SESSION, "-x", "120", "-y", "40", "-n", HOME_WINDOW, "cat"]).unwrap();
         let q = t.run(CK, &["list-panes", "-t", SESSION, "-F", "#{pane_id}"]).unwrap();
         t.run(CK, &["set", "-p", "-t", &q, "@tk_queue", "1"]).unwrap();
@@ -165,7 +165,7 @@ mod tests {
         let Some(g) = guard() else { return };
         let t = &g.0;
         for old in ["old-build", ""] {
-            cockpit_with_queue(t, old);
+            adhd_with_queue(t, old);
             assert!(replace_stale_queue(t, "new-build").unwrap(), "build {old:?}");
             let left = pane_ids(t);
             assert!(!left.contains("cat") && !left.contains("tail"), "queue and slot are gone: {left}");
@@ -179,9 +179,9 @@ mod tests {
     fn a_queue_of_the_current_build_is_left_alone() {
         let Some(g) = guard() else { return };
         let t = &g.0;
-        let q = cockpit_with_queue(t, "same");
+        let q = adhd_with_queue(t, "same");
         assert!(!replace_stale_queue(t, "same").unwrap());
-        assert!(t.pane_alive(&crate::tmux::PaneRef::cockpit(&q)));
+        assert!(t.pane_alive(&crate::tmux::PaneRef::adhd(&q)));
         assert!(pane_ids(t).contains("tail"));
         // no session at all: nothing to replace
         t.kill_server(CK);
@@ -190,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn embedded_tmux_config_is_the_cockpits_own() {
+    fn embedded_tmux_config_is_the_adhds_own() {
         assert!(super::TMUX_CONF.contains("set -g status off"));
         assert!(super::TMUX_CONF.contains("set -g extended-keys on"));
     }

@@ -6,7 +6,7 @@ use std::time::Duration;
 pub const DEFAULT_URL: &str = "http://127.0.0.1:4747";
 
 pub fn base_url() -> String {
-    std::env::var("COCKPIT_URL")
+    std::env::var("ADHD_URL")
         .ok()
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| DEFAULT_URL.into())
@@ -49,7 +49,7 @@ impl Api {
                     None => Err("request refused".into()),
                 }
             }
-            Err(e) => Err(format!("daemon not running: cockpit daemon start ({e})")),
+            Err(e) => Err(format!("daemon not running: adhd daemon start ({e})")),
         }
     }
 
@@ -66,14 +66,14 @@ impl Api {
         self.post(&format!("/api/tools/{name}"), args, true)
     }
 
-    /// Types into a session's pane (`{"text"}` or `{"keys"}`); refusals carry the cockpit's reason.
+    /// Types into a session's pane (`{"text"}` or `{"keys"}`); refusals carry ADHDev's reason.
     pub fn send(&self, session: &str, body: Value) -> Result<(), String> {
         self.post(&format!("/api/pane/{session}/send"), body, false).map(|_| ())
     }
 }
 
 fn unknown(what: &str) -> String {
-    format!("the daemon doesn't know {what}: restart it (cockpit daemon restart)")
+    format!("the daemon doesn't know {what}: restart it (adhd daemon restart)")
 }
 
 /// True when the error means the daemon could not be reached at all.
@@ -89,7 +89,7 @@ pub mod tests {
     fn unreachable_daemon_gives_the_start_hint() {
         let e = Api::new("http://127.0.0.1:1").get("/api/state").unwrap_err();
         assert!(is_down(&e), "{e}");
-        assert!(e.contains("cockpit daemon start"));
+        assert!(e.contains("adhd daemon start"));
     }
 
     /// Answers each request with the next canned `(status line, body)`.
@@ -119,7 +119,7 @@ pub mod tests {
             ("400 Bad Request", r#"{"error":"TIC-1 has no project"}"#),
             ("500 Internal Server Error", ""),
         ]);
-        let hint = "restart it (cockpit daemon restart)";
+        let hint = "restart it (adhd daemon restart)";
         assert_eq!(
             api.tool("ticket.start", serde_json::json!({})).unwrap_err(),
             format!("the daemon doesn't know ticket.start: {hint}")

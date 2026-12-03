@@ -1,4 +1,4 @@
-//! The read model behind `GET /api/board`: accounts → projects → items, merging external items with cockpit
+//! The read model behind `GET /api/board`: accounts → projects → items, merging external items with adhd
 //! tickets, plus stats and the XP activity log. "Today" and every day boundary are local time.
 use crate::ctx::Ctx;
 use crate::util::{iso_from_ms, local_day};
@@ -54,7 +54,7 @@ impl Raw {
 
 fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
     let mut out = vec![];
-    // cockpit tickets, except those that only mirror an external item (the item stands for them)
+    // ADHDev tickets, except those that only mirror an external item (the item stands for them)
     let mut st = conn.prepare(
         "SELECT t.key, t.title, t.status, t.updated, t.priority, COALESCE(t.project, t.repo), p.account, t.due
          FROM tickets t LEFT JOIN projects p ON p.name = t.project
@@ -64,8 +64,8 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
     let rows = st.query_map([cutoff], |r| {
         let (key, status, updated): (String, String, String) = (r.get(0)?, r.get(2)?, r.get(3)?);
         Ok(Raw {
-            r#ref: format!("cockpit:{key}"),
-            source: "cockpit".into(),
+            r#ref: format!("adhd:{key}"),
+            source: "adhd".into(),
             title: r.get(1)?,
             due: r.get(7)?,
             url: None,
@@ -291,13 +291,13 @@ mod tests {
         ext(&c, now, json!({"ext_id":"a","title":"loose"}));
         ext(&c, now, json!({"ext_id":"b","title":"zed","account":"Zed","project":"P"}));
         ext(&c, now, json!({"ext_id":"c","title":"alpha","account":"Alpha","project":"P"}));
-        ticket(&c, "mine", Some("Cockpit"));
+        ticket(&c, "mine", Some("ADHDev"));
         c.execute("INSERT INTO accounts(name,color) VALUES('Empty','#fff')", []).unwrap();
         let b = build(&c, now).unwrap();
         let names: Vec<&str> = b["accounts"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["Alpha", "Empty", "Zed", "Internal", "Unassigned"]);
         assert_eq!(find(&b, "Unassigned", "Misc")[0]["title"], "loose");
-        assert_eq!(find(&b, "Internal", "Cockpit")[0]["ref"], "cockpit:R-1");
+        assert_eq!(find(&b, "Internal", "ADHDev")[0]["ref"], "adhd:R-1");
         assert_eq!(b["accounts"][1]["color"], "#fff");
     }
 
@@ -542,9 +542,9 @@ mod tests {
         let Ok(path) = std::env::var("BOARD_SAMPLE_OUT") else { return };
         let (_d, c) = temp_db();
         let now = local_ms(2026, 12, 2, 12);
-        tickets::ensure_project(&c, "Cockpit").unwrap();
-        crate::projects::set_repo(&c, "Cockpit", "ticket-cockpit").unwrap();
-        c.execute("UPDATE projects SET account='SQUER' WHERE name='Cockpit'", []).unwrap();
+        tickets::ensure_project(&c, "ADHDev").unwrap();
+        crate::projects::set_repo(&c, "ADHDev", "ticket-cockpit").unwrap();
+        c.execute("UPDATE projects SET account='SQUER' WHERE name='ADHDev'", []).unwrap();
         c.execute("INSERT OR REPLACE INTO accounts(name,color) VALUES('PSA','#2f80ed')", []).unwrap();
         let set = |v: Value| v.as_object().unwrap().clone();
         crate::projects::update_account(
@@ -561,8 +561,8 @@ mod tests {
             None,
         )
         .unwrap();
-        let a = ticket(&c, "Plan the dashboard", Some("Cockpit"));
-        ticket(&c, "Write the app", Some("Cockpit"));
+        let a = ticket(&c, "Plan the dashboard", Some("ADHDev"));
+        ticket(&c, "Write the app", Some("ADHDev"));
         ticket(&c, "Loose end", None);
         for (id, title, status, due, project) in [
             ("n1", "Send offer", "todo", "2026-12-01", "Offer"),
@@ -580,14 +580,14 @@ mod tests {
             ext(&c, now, v);
         }
         ext(&c, now, json!({"ext_id":"n5","title":"No client yet"}));
-        items::mirror(&c, "secretary:n2", "Cockpit", None).unwrap();
-        xp::award_at(&c, &iso_from_ms(now - DAY_MS), "item", "cockpit:OLD-1", 10, "Yesterday's task").unwrap();
+        items::mirror(&c, "secretary:n2", "ADHDev", None).unwrap();
+        xp::award_at(&c, &iso_from_ms(now - DAY_MS), "item", "adhd:OLD-1", 10, "Yesterday's task").unwrap();
         tickets::close(&c, &a, None, "").unwrap();
         // close stamps the wall clock; pin it so the sample does not depend on the day it is written
         let at = iso_from_ms(now + 60_000);
-        c.execute("UPDATE xp SET at=? WHERE ref=?", rusqlite::params![at, format!("cockpit:{a}")]).unwrap();
+        c.execute("UPDATE xp SET at=? WHERE ref=?", rusqlite::params![at, format!("adhd:{a}")]).unwrap();
         c.execute("UPDATE tickets SET updated=? WHERE key=?", rusqlite::params![at, a]).unwrap();
-        focus::start(&c, now - 7_200_000, "focus", 25, Some("cockpit:CLO-1")).unwrap();
+        focus::start(&c, now - 7_200_000, "focus", 25, Some("adhd:CLO-1")).unwrap();
         focus::stop(&c, now - 5_700_000, "completed").unwrap();
         focus::start_round(
             &c,
@@ -595,7 +595,7 @@ mod tests {
             25,
             &[focus::Lineup { key: "COC-1".into(), solo: false, objectives: true }],
             None,
-            Some("cockpit:COC-1"),
+            Some("adhd:COC-1"),
         )
         .unwrap();
         focus::signal(&c, now - 300_000, "tool", Some("COC-1"), None).unwrap();

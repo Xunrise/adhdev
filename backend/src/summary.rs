@@ -285,6 +285,6 @@ mod tests {
         assert_eq!(s["projects"][0], json!({"name": "P", "palaver": null, "doing": 0, "open": 1}));
         assert_eq!(s["focus"]["forgotten"][0]["waiting_min"], 50);
         assert!(s["calls"].is_object());
-        assert_eq!(s["windows"], json!([]), "no cockpit session, no windows");
+        assert_eq!(s["windows"], json!([]), "no adhd session, no windows");
     }
 }

@@ -456,7 +456,7 @@ mod tests {
     fn a_new_block_supersedes_the_open_one() {
         let (_d, c) = temp_db();
         let t = local_ms(9, 0);
-        let a = start(&c, t, "focus", 25, Some("cockpit:A-1")).unwrap();
+        let a = start(&c, t, "focus", 25, Some("adhd:A-1")).unwrap();
         assert_eq!((a["planned_min"].as_i64(), a["remaining_s"].as_i64()), (Some(25), Some(1500)));
         let b = start(&c, t + 5 * MIN, "focus", 25, None).unwrap();
         assert_eq!(b["superseded"]["outcome"], "superseded");
@@ -484,7 +484,7 @@ mod tests {
     fn stop_completes_with_flat_xp_or_abandons_without() {
         let (_d, c) = temp_db();
         let t = local_ms(9, 0);
-        start(&c, t, "focus", 25, Some("cockpit:A-1")).unwrap();
+        start(&c, t, "focus", 25, Some("adhd:A-1")).unwrap();
         let v = stop(&c, t + 10 * MIN, "completed").unwrap();
         assert_eq!((v["xp"].as_i64(), v["break_min"].as_i64()), (Some(25), Some(5)));
         assert_eq!(total(&c), 25);
@@ -531,7 +531,7 @@ mod tests {
         let (_d, c) = temp_db();
         let t = local_ms(9, 0);
         assert!(tick(&c, t).unwrap().is_none());
-        start(&c, t, "focus", 25, Some("cockpit:A-1")).unwrap();
+        start(&c, t, "focus", 25, Some("adhd:A-1")).unwrap();
         assert!(tick(&c, t + 25 * MIN - 1).unwrap().is_none(), "not before");
         // the daemon slept through it: the block still ends when it was due
         let v = tick(&c, t + 40 * MIN).unwrap().unwrap();
