@@ -73,6 +73,11 @@ public enum Tuning {
         public static let swipeDominance = 2.0
         public static let tickLastSeconds = 10
         public static let historyLimit = 30
+        /// Tasks the sidebar's Recent section keeps, and how many show before it scrolls.
+        public static let recentLimit = 20
+        public static let recentVisible = 5
+        /// Opened tasks remembered between launches.
+        public static let openedLimit = 50
     }
 
     /// Keyboard navigation and the ⌘K picker.

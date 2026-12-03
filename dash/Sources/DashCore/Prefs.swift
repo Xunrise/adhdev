@@ -92,6 +92,8 @@ public enum Prefs {
         public static let swipe = "nav.swipe"
         public static let undoSeconds = "nav.undoSeconds"
         public static let levelBanner = "nav.levelBanner"
+        /// Board ref -> when it was last opened (seconds since 1970), for the sidebar's Recent section.
+        public static let opened = "nav.opened"
         /// A `SkinID` raw value.
         public static let skin = "skin"
     }
