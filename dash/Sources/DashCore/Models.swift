@@ -21,8 +21,32 @@ public struct Account: Codable, Equatable, Identifiable, Sendable {
     public let color: String?
     public let counts: Counts
     public let projects: [Project]
+    /// The name shown instead of `name` (the ingest owns `name`); nil or blank means the original.
+    public var displayName: String? = nil
+    public var settings: AccountSettings? = nil
     public var id: String { name }
+    /// What the UI calls the account.
+    public var title: String {
+        let t = displayName?.trimmingCharacters(in: .whitespaces) ?? ""
+        return t.isEmpty ? name : t
+    }
 }
+
+/// `settings` of a board account. Every field is nil when unset; payloads without it still decode.
+public struct AccountSettings: Codable, Equatable, Sendable {
+    public var kind, status, description, contacts, palaver, notionClient, jiraMode, jiraSite, dueEdits: String?
+    public var archiveDays: Int?
+    public var defaultRepo: String?
+}
+extension AccountSettings { public static let empty = AccountSettings() }
+
+/// `settings` of a board project. Nil means "inherit from the account" where the field can inherit.
+public struct ProjectSettings: Codable, Equatable, Sendable {
+    public var description, status, start, endDate, tags, contacts, palaver, notionProject, repo, jiraMode, jql, dueEdits: String?
+    public var archiveDays: Int?
+    public var importTarget: String?
+}
+extension ProjectSettings { public static let empty = ProjectSettings() }
 
 public struct Counts: Codable, Equatable, Sendable {
     public let open: Int
@@ -34,6 +58,7 @@ public struct Counts: Codable, Equatable, Sendable {
 public struct Project: Codable, Equatable, Identifiable, Sendable {
     public let name: String
     public let items: [Item]
+    public var settings: ProjectSettings? = nil
     public var id: String { name }
 }
 

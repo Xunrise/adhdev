@@ -11,7 +11,10 @@ enum Screen: Hashable {
     case prep
     /// One local day, `YYYY-MM-DD`.
     case day(String)
+    /// An account: its projects table, or the project itself for a single-project account.
     case client(String)
+    /// One board project of an account.
+    case project(String, String)
     /// The task view of a board ref (`cockpit:KEY` or `source:ext_id`).
     case task(String)
     /// A fight, by id.
@@ -46,6 +49,12 @@ final class Navigator {
     var composing = false
     /// The ⌘K quick picker.
     var picking = false
+    /// A Manage overlay is open: the normal-mode keys stay off so typing and esc reach it.
+    var managing = false
+    /// The next account or project view opens with Manage up (the sidebar's "Manage…").
+    var manageOnOpen = false
+    /// The account the new-task sheet was opened for (its menu's "New task in account…").
+    var composeAccount: String?
     /// The `?` key card.
     var showKeys = false
     /// Which half the keyboard drives: Tab switches. In the sidebar, j/k move `sidebarPick` and ⏎ opens it.

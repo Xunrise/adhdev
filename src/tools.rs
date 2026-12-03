@@ -270,6 +270,31 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "account.update",
+        desc: "Change settings of an account (client); null clears a field. Fields: display_name, color (account palette), kind employer|client|personal, status active|paused|closed, description, contacts, palaver, notion_client, jira_mode ingest|daemon|off, jira_site, due_edits write_back|override|local_only, archive_days 1|7|30, default_repo",
+        params: &[("account", "account name"), ("…fields", "the settings to change, as top-level fields")],
+        run: |c, a| {
+            let (conn, name) = (c.db()?, str_arg(&a, "account")?);
+            projects::update_account(&conn, &name, &fields_arg(&a, &["account"]))?;
+            Ok(json!({"account": name}))
+        },
+    },
+    Tool {
+        name: "board_project.update",
+        desc: "Change settings of a board project (created on first write); null = inherit from the account. Fields: description, status, start, end_date (YYYY-MM-DD), tags, contacts, palaver, notion_project, repo, jira_mode, jql, due_edits, archive_days, import_target. `account_fields` are account settings written in the same transaction",
+        params: &[("account", "account name"), ("project", "board project name"), ("…fields", "the settings to change, as top-level fields"), ("account_fields", "optional object of account settings")],
+        run: |c, a| {
+            let (conn, acc, p) = (c.db()?, str_arg(&a, "account")?, str_arg(&a, "project")?);
+            let af = match &a["account_fields"] {
+                Value::Null => None,
+                Value::Object(m) => Some(m),
+                _ => bail!("account_fields must be an object"),
+            };
+            projects::update_board_project(&conn, &acc, &p, &fields_arg(&a, &["account", "project", "account_fields"]), af)?;
+            Ok(json!({"account": acc, "project": p}))
+        },
+    },
+    Tool {
         name: "focus.start",
         desc: "Start a focus (or break) block; a block already running is superseded. Returns the block with remaining_s",
         params: &[("planned_min", "minutes, 1-1440"), ("kind", "focus (default) or break"), ("ref", "optional item ref the block is for")],
@@ -372,13 +397,31 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
-        name: "item.mirror",
-        desc: "Mirror an external item as a ticket in a cockpit project (idempotent); returns the ticket key",
-        params: &[("ref", "external item ref, e.g. secretary:abc"), ("project", "cockpit project"), ("repo", "optional repo; defaults to the project's repo")],
+        name: "item.set_due",
+        desc: "Set or clear due dates of items (source:ext_id) and tickets (cockpit:KEY), all or nothing. The project's due_edits decides: write_back queues a `due` outbox row, override and local_only keep the date in the cockpit (local_only refuses an unmirrored external item)",
+        params: &[("dues", "object {ref: \"YYYY-MM-DD\" or null}, one date per ref")],
         run: |c, a| {
-            let r = str_arg(&a, "ref")?;
-            let key = items::mirror(&c.db()?, &r, &str_arg(&a, "project")?, opt_str(&a, "repo").as_deref())?;
-            Ok(json!({"ref": r, "ticket": key}))
+            let dues: Option<Vec<(String, Option<String>)>> = a["dues"].as_object().and_then(|m| {
+                m.iter().map(|(r, v)| (v.is_null() || v.is_string()).then(|| (r.clone(), v.as_str().map(String::from)))).collect()
+            });
+            let dues = dues.filter(|d| !d.is_empty()).ok_or_else(|| anyhow!("dues must be a non-empty object {{ref: \"YYYY-MM-DD\" or null}}"))?;
+            Ok(json!({"set": items::set_due(&c.db()?, c.now(), &dues)?}))
+        },
+    },
+    Tool {
+        name: "item.mirror",
+        desc: "Mirror an external item (ref) or several in one transaction (refs) as tickets in a cockpit project (idempotent). Returns {ref, ticket}, or [{ref, ticket}] for refs",
+        params: &[("ref", "external item ref, e.g. secretary:abc"), ("refs", "or a list of refs, all or nothing"), ("project", "cockpit project"), ("repo", "optional repo; defaults to the project's repo")],
+        run: |c, a| {
+            let (conn, project, repo) = (c.db()?, str_arg(&a, "project")?, opt_str(&a, "repo"));
+            if let Some(r) = opt_str(&a, "ref") {
+                let key = items::mirror(&conn, &r, &project, repo.as_deref())?;
+                return Ok(json!({"ref": r, "ticket": key}));
+            }
+            let refs: Option<Vec<String>> = a["refs"].as_array().and_then(|l| l.iter().map(|r| r.as_str().map(String::from)).collect());
+            let refs = refs.filter(|r| !r.is_empty()).ok_or_else(|| anyhow!("ref or refs (a non-empty list of item refs) required"))?;
+            let done = items::mirror_many(&conn, &refs, &project, repo.as_deref())?;
+            Ok(Value::Array(done.into_iter().map(|(r, t)| json!({"ref": r, "ticket": t})).collect()))
         },
     },
     Tool {
@@ -516,6 +559,16 @@ fn num(a: &Value, k: &str, default: f64) -> Result<f64> {
 
 fn opt_str(a: &Value, k: &str) -> Option<String> {
     a[k].as_str().filter(|s| !s.is_empty()).map(String::from)
+}
+
+/// The arguments other than `skip`: the settings a tool writes.
+fn fields_arg(a: &Value, skip: &[&str]) -> Map<String, Value> {
+    a.as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(k, _)| !skip.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
 }
 
 /// `key` or a non-empty `keys` list.
@@ -709,6 +762,13 @@ mod tests {
         assert_eq!(crate::xp::total(&conn).unwrap(), 10);
         assert!(call(&c, "item.done", json!({})).is_err());
         assert!(call(&c, "item.mirror", json!({"ref": "secretary:n1"})).is_err(), "project is required");
+        assert!(call(&c, "item.mirror", json!({"project": "P"})).is_err(), "ref or refs is required");
+        assert!(call(&c, "item.mirror", json!({"refs": [], "project": "P"})).is_err());
+        crate::items::ingest(&conn, c.now(), "secretary", &[json!({"ext_id": "n3", "title": "x"})]).unwrap();
+        let v = t(&c, "item.mirror", json!({"refs": ["secretary:n3", "secretary:n1"], "project": "P"}));
+        assert_eq!(v[1], json!({"ref": "secretary:n1", "ticket": k}));
+        assert_eq!(v[0]["ref"], "secretary:n3");
+        assert!(call(&c, "item.mirror", json!({"refs": ["secretary:n3", "secretary:zz"], "project": "P"})).is_err());
     }
 
     #[test]
@@ -773,6 +833,56 @@ mod tests {
     }
 
     #[test]
+    fn account_and_board_project_update_tools_write_settings() {
+        let (_d, c) = ctx();
+        crate::projects::ensure_account(&c.db().unwrap(), "A").unwrap();
+        t(&c, "account.update", json!({"account": "A", "display_name": "Acme", "due_edits": "override"}));
+        t(
+            &c,
+            "board_project.update",
+            json!({"account": "A", "project": "P", "repo": "r", "account_fields": {"archive_days": 30}}),
+        );
+        let conn = c.db().unwrap();
+        assert_eq!(crate::projects::due_mode(&conn, "A", "P").unwrap(), "override");
+        assert_eq!(crate::projects::archive_days(&conn, "A", "P").unwrap(), 30);
+        let e = call(&c, "account.update", json!({"account": "Nope", "kind": "client"})).unwrap_err();
+        assert!(e.downcast_ref::<crate::util::NotFound>().is_some());
+        assert!(call(&c, "account.update", json!({"account": "A", "bogus": 1})).is_err());
+        assert!(call(&c, "board_project.update", json!({"account": "A", "project": "P", "account_fields": 3})).is_err());
+    }
+
+    #[test]
+    fn item_set_due_takes_one_date_per_ref() {
+        let (_d, mut c) = ctx();
+        c.clock = std::sync::Arc::new(|| 1_796_000_000_000);
+        let conn = c.db().unwrap();
+        items::ingest(
+            &conn,
+            c.now(),
+            "secretary",
+            &[json!({"ext_id": "n1", "title": "a"}), json!({"ext_id": "n2", "title": "b"})],
+        )
+        .unwrap();
+        let k = mk(&c, "r", None);
+        let v = t(
+            &c,
+            "item.set_due",
+            json!({"dues": {"secretary:n1": "2026-12-05", "secretary:n2": null, format!("cockpit:{k}"): "2026-12-06"}}),
+        );
+        assert_eq!(v["set"], 3);
+        let due: Option<String> = conn.query_row("SELECT due FROM items WHERE ext_id='n1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(due.as_deref(), Some("2026-12-05"));
+        assert!(call(&c, "item.set_due", json!({})).is_err());
+        assert!(call(&c, "item.set_due", json!({"dues": {}})).is_err());
+        assert!(call(&c, "item.set_due", json!({"dues": {"secretary:n1": 5}})).is_err());
+        assert!(
+            call(&c, "item.set_due", json!({"dues": {"secretary:n1": "2026-12-07", "secretary:zz": null}})).is_err()
+        );
+        let due: Option<String> = conn.query_row("SELECT due FROM items WHERE ext_id='n1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(due.as_deref(), Some("2026-12-05"), "all or nothing");
+    }
+
+    #[test]
     fn registry_has_every_documented_tool() {
         let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
         for n in [
@@ -795,7 +905,10 @@ mod tests {
             "item.done",
             "item.undo",
             "item.mirror",
+            "item.set_due",
             "project.set_account",
+            "account.update",
+            "board_project.update",
             "fight.join",
             "fight.flee",
             "fight.defeat",

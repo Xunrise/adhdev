@@ -73,6 +73,11 @@ public struct Wording: Sendable {
     public let crabsSetting, shakeSetting, logSizeSetting, logTargetSetting, battleSection: String
     public let groupBattle, groupFocus, soundLevelUp, soundAttack, soundRoundTick: String
 
+    // MARK: Manage overlay
+    public let manageButton, manageRevert, manageCancel: String
+    public let manageUnsaved, manageSave: @Sendable (Int) -> String
+    public let manageWas: @Sendable (String) -> String
+
     public func state(_ s: SessionState) -> String {
         switch s {
         case .needs: stateNeeds
@@ -161,7 +166,9 @@ public extension Wording {
         crabsSetting: "Animated crabs", shakeSetting: "Battle shake strength", logSizeSetting: "Combat log text size",
         logTargetSetting: "Combat log shows the target only", battleSection: "Battle",
         groupBattle: "Battle", groupFocus: "Focus & rounds", soundLevelUp: "Level up", soundAttack: "Boss attack",
-        soundRoundTick: "Round summary tick")
+        soundRoundTick: "Round summary tick",
+        manageButton: "⚙ Manage", manageRevert: "Revert", manageCancel: "Cancel",
+        manageUnsaved: { "● \($0) unsaved" }, manageSave: { "Save · \($0)" }, manageWas: { "was: \($0)" })
 }
 
 // MARK: - Cozy
@@ -222,5 +229,7 @@ public extension Wording {
         crabsSetting: "Animated cats", shakeSetting: "Shake strength", logSizeSetting: "Chat text size",
         logTargetSetting: "Chat shows the target only", battleSection: "Visit",
         groupBattle: "Visit", groupFocus: "Focus & tea breaks", soundLevelUp: "Cozy level up", soundAttack: "Cat reply",
-        soundRoundTick: "Tea break summary tick")
+        soundRoundTick: "Tea break summary tick",
+        manageButton: "⚙ Tidy up", manageRevert: "Undo changes", manageCancel: "Never mind",
+        manageUnsaved: { "● \($0) changed" }, manageSave: { "Keep · \($0)" }, manageWas: { "was: \($0)" })
 }

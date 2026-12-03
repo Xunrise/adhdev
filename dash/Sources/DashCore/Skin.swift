@@ -32,6 +32,11 @@ public struct Motion: Equatable, Sendable {
     public var letterPop = true
     /// Hearts floating up when a message lands.
     public var hearts = 0
+    /// The Manage overlay's spring, the gap between its columns, and Neon's one border glow.
+    public var manageResponse = Tuning.Manage.response
+    public var manageDamping = Tuning.Manage.damping
+    public var manageStagger = Tuning.Manage.stagger
+    public var manageGlow = true
 
     public static let neon = Motion(
         revealRate: Tuning.Battle.revealRate, flight: Tuning.Battle.flight, letterGap: Tuning.Battle.letterGap,
@@ -44,7 +49,9 @@ public struct Motion: Equatable, Sendable {
         hoverResponse: Tuning.Cozy.hoverResponse, hoverDamping: Tuning.Cozy.hoverDamping, hoverLift: Tuning.Cozy.hoverLift,
         pressScale: Tuning.Cozy.pressScale, sparks: 0, needsRepeat: Tuning.Cozy.needsRepeat, needsFlash: false,
         popLift: Tuning.Cozy.popLift, popDamping: Tuning.Cozy.popDamping, pressDamping: Tuning.Cozy.pressDamping,
-        shakes: false, letterPop: false, hearts: Tuning.Cozy.hearts)
+        shakes: false, letterPop: false, hearts: Tuning.Cozy.hearts,
+        manageResponse: Tuning.Cozy.manageResponse, manageDamping: Tuning.Cozy.manageDamping,
+        manageStagger: Tuning.Cozy.manageStagger, manageGlow: false)
 }
 
 /// The Cozy palette as `#rrggbb`, so contrast is testable without SwiftUI. `Skin.cozy` turns these into colours.

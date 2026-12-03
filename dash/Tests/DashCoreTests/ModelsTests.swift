@@ -11,7 +11,7 @@ struct ModelsTests {
     @Test func decodesTheBoardSample() throws {
         let b = try Board.decoder.decode(Board.self, from: fixture("board-sample"))
         #expect(b.today == "2026-12-02")
-        #expect(b.rev == "7ae4dc9c9daab86e")
+        #expect(b.rev == "cc93db0028fc9235")
         #expect(b.accounts.map(\.name) == ["PSA", "SQUER", "Internal", "Unassigned"])
         #expect(b.accounts[0].color == "#2f80ed" && b.accounts[1].color == nil)
         #expect(b.accounts[0].counts == Counts(open: 2, overdue: 1, waiting: 1, done: 1))

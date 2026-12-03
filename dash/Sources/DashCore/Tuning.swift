@@ -220,6 +220,28 @@ public enum Tuning {
         public static let countStagger = 0.3
     }
 
+    /// The Manage overlay. The spring is skin-aware (`Motion.manageResponse` and friends): Cozy is slower and does not overshoot.
+    public enum Manage {
+        public static let response = 0.45
+        public static let damping = 0.78
+        /// The panel springs in from below at this scale, and shrinks to `closeScale` as it fades out.
+        public static let openScale = 0.94
+        public static let closeScale = 0.97
+        public static let enterOffset = 18.0
+        /// Columns rise one after another: the first after `columnDelay`, each next one `stagger` later (the extra column last).
+        public static let columnDelay = 0.08
+        public static let stagger = 0.06
+        public static let columnRise = 14.0
+        public static let backdropFade = 0.2
+        /// The quick ease-in on closing; the overlay is removed once it ends.
+        public static let closeDuration = 0.16
+        /// Neon's border glows once as the panel lands: up over `glowRise`, back down over `glowFade`.
+        public static let glowRise = 0.2
+        public static let glowFade = 0.7
+        public static let glowRadius = 16.0
+        public static let width = 1040.0
+    }
+
     /// The Cozy skin's juice: slower and softer than Neon, never jumpy. Pinned by `TuningTests`.
     public enum Cozy {
         /// Dialogue, characters per second.
@@ -245,5 +267,9 @@ public enum Tuning {
         /// The blanket slides over the cat for this long; the lamp then fades back from its glow over `lampFade`.
         public static let tuckDuration = 1.2
         public static let lampFade: TimeInterval = 8
+        /// The Manage overlay: a slower spring that settles without overshoot, and a slower stagger.
+        public static let manageResponse = 0.75
+        public static let manageDamping = 1.0
+        public static let manageStagger = 0.1
     }
 }

@@ -29,7 +29,7 @@ enum Keys {
         let flags = e.modifierFlags.intersection([.command, .option, .control])
         let ch = e.charactersIgnoringModifiers ?? ""
         if nav.picking { return picker(e, flags: flags, ch: ch, nav: nav) }
-        guard let w = e.window, w.attachedSheet == nil, !nav.composing, !(w.firstResponder is NSTextView) else {
+        guard let w = e.window, w.attachedSheet == nil, !nav.composing, !nav.managing, !(w.firstResponder is NSTextView) else {
             pendingG = false
             return false
         }

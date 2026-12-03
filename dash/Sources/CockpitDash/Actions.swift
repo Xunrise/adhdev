@@ -120,6 +120,68 @@ extension BoardStore {
         return r?.ticket
     }
 
+    // MARK: Due dates, bulk completion, import
+
+    private struct Dues: Encodable { let dues: [String: JSONValue] }
+    private struct MirrorMany: Encodable { let refs: [String]; let project: String }
+    struct MirroredRef: Decodable, Sendable { let ref: String; let ticket: String }
+
+    /// One date per ref (nil clears); all or nothing. False when the daemon refused, e.g. local tasks only (409).
+    func setDues(_ dues: [String: String?]) async -> Bool {
+        guard !dues.isEmpty else { return true }
+        let ok = await call("item.set_due", Dues(dues: dues.mapValues { $0.map(JSONValue.string) ?? .null }), as: AnyJSON.self) != nil
+        await refresh()
+        return ok
+    }
+
+    /// Completes several items (the selection bar); one chord, one refresh.
+    func complete(many refs: [String]) async {
+        Sound.done(combo: combo)
+        for r in refs { _ = await call("item.done", Ref(ref: r), as: Done.self) }
+        await refresh()
+    }
+
+    /// Mirrors `refs` into the local project `target`, remembering it as the board project's import target when it
+    /// changed. Returns how many became tickets; nil when the daemon refused.
+    func importItems(_ refs: [String], account: String, project: String, saved: String?, into target: String) async -> Int? {
+        if target != saved, !(await updateProject(account, project, ManagePayload(project: ["import_target": .string(target)]))) { return nil }
+        let r = await call("item.mirror", MirrorMany(refs: refs, project: target), as: [MirroredRef].self)
+        await refresh()
+        if r != nil { Sound.relief(); Haptics.thud() }
+        return r?.count
+    }
+
+    // MARK: Account and project settings
+
+    /// `account.update`; null values clear. False when the daemon refused (the message shows in the top bar).
+    func updateAccount(_ name: String, _ fields: [String: JSONValue]) async -> Bool {
+        guard !fields.isEmpty else { return true }
+        var args = fields
+        args["account"] = .string(name)
+        let ok = await call("account.update", args, as: AnyJSON.self) != nil
+        await refresh()
+        return ok
+    }
+
+    /// `board_project.update`; the payload's account fields travel in the same transaction.
+    func updateProject(_ account: String, _ project: String, _ p: ManagePayload) async -> Bool {
+        guard !p.project.isEmpty || !p.account.isEmpty else { return true }
+        var args = p.project
+        args["account"] = .string(account)
+        args["project"] = .string(project)
+        if !p.account.isEmpty { args["account_fields"] = .object(p.account) }
+        let ok = await call("board_project.update", args, as: AnyJSON.self) != nil
+        await refresh()
+        return ok
+    }
+
+    /// Saves a Manage draft at the right level.
+    func save(_ draft: ManageDraft, account: String, project: String?) async -> Bool {
+        let p = draft.payload()
+        guard let project, draft.mode != .account else { return await updateAccount(account, p.account) }
+        return await updateProject(account, project, p)
+    }
+
     private func offerUndo(_ ref: String, fallback: String? = nil) {
         undoOffer = UndoOffer(ref: ref, title: entries[ref]?.item.title ?? fallback ?? ref)
     }

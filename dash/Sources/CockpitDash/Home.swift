@@ -148,6 +148,7 @@ private struct GridCell: View {
 
 struct ProjectCardView: View {
     @Environment(\.skin) private var skin
+    @Environment(BoardStore.self) private var store
     let card: ChartAggregates.ProjectCard
     let color: Color
     let open: () -> Void
@@ -163,7 +164,7 @@ struct ProjectCardView: View {
                 }.frame(width: 46, height: 46)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(card.project).font(skin.font(.body, 12, .semibold)).lineLimit(1)
-                    Text(card.account).font(skin.font(.label, 10)).foregroundColor(color)
+                    Text(store.title(account: card.account)).font(skin.font(.label, 10)).foregroundColor(color)
                     HStack(spacing: 8) {
                         Text("\(card.open) open")
                         if card.late > 0 { Text("\(card.late) late").foregroundColor(skin.ink.danger) }

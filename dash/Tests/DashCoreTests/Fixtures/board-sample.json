@@ -3,10 +3,40 @@
   "accounts": [
     {
       "name": "PSA",
+      "display_name": "PSA Consulting",
       "color": "#2f80ed",
+      "settings": {
+        "kind": "client",
+        "status": null,
+        "description": null,
+        "contacts": null,
+        "palaver": null,
+        "notion_client": null,
+        "jira_mode": null,
+        "jira_site": null,
+        "due_edits": "override",
+        "archive_days": null,
+        "default_repo": null
+      },
       "projects": [
         {
           "name": "Billing",
+          "settings": {
+            "description": null,
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": null,
+            "import_target": null
+          },
           "items": [
             {
               "ref": "secretary:n4",
@@ -25,6 +55,22 @@
         },
         {
           "name": "Offer",
+          "settings": {
+            "description": "The offer for the client",
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": 30,
+            "import_target": null
+          },
           "items": [
             {
               "ref": "secretary:n1",
@@ -77,10 +123,40 @@
     },
     {
       "name": "SQUER",
+      "display_name": null,
       "color": null,
+      "settings": {
+        "kind": null,
+        "status": null,
+        "description": null,
+        "contacts": null,
+        "palaver": null,
+        "notion_client": null,
+        "jira_mode": null,
+        "jira_site": null,
+        "due_edits": null,
+        "archive_days": null,
+        "default_repo": null
+      },
       "projects": [
         {
           "name": "Cockpit",
+          "settings": {
+            "description": null,
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": null,
+            "import_target": null
+          },
           "items": [
             {
               "ref": "cockpit:R-2",
@@ -102,7 +178,7 @@
               "status": "done",
               "due": null,
               "url": null,
-              "done_at": "2026-12-02T13:28:29.699Z",
+              "done_at": "2026-12-02T11:01:00.000Z",
               "ticket": "R-1",
               "priority": 3,
               "overdue": false,
@@ -120,10 +196,40 @@
     },
     {
       "name": "Internal",
-      "color": null,
+      "display_name": null,
+      "color": "#ffe64d",
+      "settings": {
+        "kind": null,
+        "status": null,
+        "description": null,
+        "contacts": null,
+        "palaver": null,
+        "notion_client": null,
+        "jira_mode": null,
+        "jira_site": null,
+        "due_edits": null,
+        "archive_days": null,
+        "default_repo": null
+      },
       "projects": [
         {
           "name": "r",
+          "settings": {
+            "description": null,
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": null,
+            "import_target": null
+          },
           "items": [
             {
               "ref": "cockpit:R-3",
@@ -150,10 +256,40 @@
     },
     {
       "name": "Unassigned",
+      "display_name": null,
       "color": null,
+      "settings": {
+        "kind": null,
+        "status": null,
+        "description": null,
+        "contacts": null,
+        "palaver": null,
+        "notion_client": null,
+        "jira_mode": null,
+        "jira_site": null,
+        "due_edits": null,
+        "archive_days": null,
+        "default_repo": null
+      },
       "projects": [
         {
           "name": "Misc",
+          "settings": {
+            "description": null,
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": null,
+            "import_target": null
+          },
           "items": [
             {
               "ref": "secretary:n5",
@@ -220,7 +356,7 @@
       "title": "cockpit:CLO-1"
     },
     {
-      "at": "2026-12-02T13:28:29.699Z",
+      "at": "2026-12-02T11:01:00.000Z",
       "kind": "item",
       "ref": "cockpit:R-1",
       "xp": 10,
@@ -260,5 +396,5 @@
     "tier": 1.0,
     "defeated": []
   },
-  "rev": "7ae4dc9c9daab86e"
+  "rev": "cc93db0028fc9235"
 }

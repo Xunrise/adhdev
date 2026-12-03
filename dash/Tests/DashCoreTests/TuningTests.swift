@@ -79,4 +79,12 @@ struct TuningTests {
         #expect(T.needsRepeat == 45 && [T.twitchEvery, T.twitchLength, T.earTurnHold] == [3, 0.35, 1])
         #expect(T.hearts == 3 && [T.tuckDuration, T.lampFade] == [1.2, 8])
     }
+
+    @Test func manage() {
+        typealias T = Tuning.Manage
+        #expect([T.response, T.damping, T.openScale, T.closeScale, T.enterOffset] == [0.45, 0.78, 0.94, 0.97, 18])
+        #expect([T.columnDelay, T.stagger, T.columnRise, T.backdropFade, T.closeDuration] == [0.08, 0.06, 14, 0.2, 0.16])
+        #expect([T.glowRise, T.glowFade, T.glowRadius, T.width] == [0.2, 0.7, 16, 1040])
+        #expect([Tuning.Cozy.manageResponse, Tuning.Cozy.manageDamping, Tuning.Cozy.manageStagger] == [0.75, 1, 0.1])
+    }
 }

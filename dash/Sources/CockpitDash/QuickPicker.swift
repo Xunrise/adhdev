@@ -126,7 +126,7 @@ struct QuickPicker: View {
         case .fight: skin.ink.danger
         case .day: skin.ink.good
         case .screen: skin.ink.primary
-        case .client: skin.account(store.hex(account: it.title))
+        case .client: skin.account(store.hex(account: { if case .client(let n) = it.target { n } else { "" } }()))
         case .task: skin.ink.ink.opacity(skin.dim(0.6))
         }
     }

@@ -21,7 +21,7 @@ struct NewTaskSheet: View {
             TextEditor(text: $bodyText).font(skin.font(.body, 12)).scrollContentBackground(.hidden)
                 .frame(height: 110).padding(6).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
             Text(skin.cased("Project") + " · \(project)").font(skin.font(.label, 9, .heavy)).opacity(skin.dim(0.5))
-            ProjectPicker(project: $project)
+            ProjectPicker(project: $project, pickFirst: nav.composeAccount == nil)
             HStack {
                 NavButton(label: "Cancel") { nav.composing = false }
                 Spacer()
@@ -37,6 +37,14 @@ struct NewTaskSheet: View {
                 }
             }
         }
+        .task {
+            // Opened from an account: its default repo, else a local project named like it, when there is one.
+            guard let name = nav.composeAccount else { return }
+            let a = store.board?.accounts.first { $0.name == name }
+            let locals = await store.projects()
+            project = a?.settings?.defaultRepo.flatMap { locals.contains($0) ? $0 : nil } ?? locals.first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? ""
+        }
+        .onDisappear { nav.composeAccount = nil }
         .padding(20)
         .frame(width: 520)
         .background(skin.ink.bg)

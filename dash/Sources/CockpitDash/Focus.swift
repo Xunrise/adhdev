@@ -310,7 +310,7 @@ private struct ClientMinutesChart: View {
 
     var body: some View {
         Chart(clients) { c in
-            BarMark(x: .value("Minutes", c.minutes), y: .value("Client", c.name), height: 14)
+            BarMark(x: .value("Minutes", c.minutes), y: .value("Client", store.title(account: c.name)), height: 14)
                 .foregroundStyle(skin.account(store.hex(account: c.name))).cornerRadius(3)
                 .annotation(position: .trailing) { Text("\(c.minutes)m").font(skin.font(.label, 9)).opacity(skin.dim(0.6)) }
         }
