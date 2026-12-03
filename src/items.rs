@@ -238,22 +238,42 @@ fn linked(conn: &Connection, it: &Item) -> Result<Option<tickets::Ticket>> {
 /// Mirrors an external item as a ticket in `project`, linked both ways, in one transaction. Idempotent: an item
 /// that already has a ticket returns it. `repo` defaults to the project's repo.
 pub fn mirror(conn: &Connection, r: &str, project: &str, repo: Option<&str>) -> Result<String> {
+    let tx = conn.unchecked_transaction()?;
+    let key = mirror_in(&tx, r, project, repo)?;
+    tx.commit()?;
+    Ok(key)
+}
+
+/// Mirrors several items in one transaction (all or nothing); returns `(ref, ticket key)` in the order given.
+pub fn mirror_many(
+    conn: &Connection,
+    refs: &[String],
+    project: &str,
+    repo: Option<&str>,
+) -> Result<Vec<(String, String)>> {
+    let tx = conn.unchecked_transaction()?;
+    let out = refs.iter().map(|r| Ok((r.clone(), mirror_in(&tx, r, project, repo)?))).collect::<Result<Vec<_>>>()?;
+    tx.commit()?;
+    Ok(out)
+}
+
+/// `mirror` inside the caller's transaction.
+fn mirror_in(tx: &Connection, r: &str, project: &str, repo: Option<&str>) -> Result<String> {
     let (src, ext) = split_ref(r)?;
     if src == "cockpit" {
         bail!("{r} is already a ticket");
     }
-    let tx = conn.unchecked_transaction()?;
-    let it = item(&tx, r)?;
-    if let Some(t) = linked(&tx, &it)? {
+    let it = item(tx, r)?;
+    if let Some(t) = linked(tx, &it)? {
         return Ok(t.key);
     }
-    if !projects::exists(&tx, project)? {
+    if !projects::exists(tx, project)? {
         return Err(NotFound(format!("no project {project}")).into());
     }
     let repo = match repo {
         Some(r) => r.to_string(),
         None => {
-            projects::main_repo(&tx, project)?.ok_or_else(|| anyhow!("project {project} has no repo: pass \"repo\""))?
+            projects::main_repo(tx, project)?.ok_or_else(|| anyhow!("project {project} has no repo: pass \"repo\""))?
         }
     };
     let body = format!(
@@ -263,13 +283,12 @@ pub fn mirror(conn: &Connection, r: &str, project: &str, repo: Option<&str>) -> 
         it.url.as_ref().map(|u| format!("\nSource: {u}")).unwrap_or_default()
     );
     let key = tickets::create(
-        &tx,
+        tx,
         tickets::NewTicket { repo, title: it.title.clone(), body, project: Some(project.into()), ..Default::default() },
     )?;
-    tickets::add_link(&tx, &key, src, ext, &it.title, it.url.as_deref().unwrap_or(""), "mirrors this item")?;
+    tickets::add_link(tx, &key, src, ext, &it.title, it.url.as_deref().unwrap_or(""), "mirrors this item")?;
     tx.execute("UPDATE items SET ticket=? WHERE source=? AND ext_id=?", params![key, src, ext])?;
-    push(&tx, &crate::util::now_iso(), src, ext, "mirror", json!({"ticket": key}))?;
-    tx.commit()?;
+    push(tx, &crate::util::now_iso(), src, ext, "mirror", json!({"ticket": key}))?;
     Ok(key)
 }
 
@@ -771,5 +790,29 @@ mod tests {
         assert_eq!(due_cols(&c, "n2"), (None, Some("2026-12-31".into())));
         assert_eq!(tdue(&c, &k).as_deref(), Some("2026-12-11"));
         assert!(ops(&c).iter().all(|o| o.1 == "mirror"));
+    }
+
+    #[test]
+    fn mirror_many_is_one_idempotent_transaction() {
+        let (_d, c) = temp_db();
+        project(&c);
+        for id in ["a", "b"] {
+            one(&c, T0, json!({"ext_id": id, "title": id})).unwrap();
+        }
+        let refs: Vec<String> = ["secretary:a", "secretary:b"].map(String::from).into();
+        let first = mirror_many(&c, &refs, "P", None).unwrap();
+        assert_eq!(first.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["secretary:a", "secretary:b"]);
+        assert_ne!(first[0].1, first[1].1);
+        assert_eq!(mirror_many(&c, &refs, "P", None).unwrap(), first, "idempotent");
+        assert_eq!(ops(&c).len(), 2);
+        // one bad ref rolls the others back
+        one(&c, T0, json!({"ext_id": "c", "title": "c"})).unwrap();
+        let bad: Vec<String> = ["secretary:c", "secretary:nope"].map(String::from).into();
+        assert!(mirror_many(&c, &bad, "P", None).unwrap_err().downcast_ref::<NotFound>().is_some());
+        let linked: i64 = c.query_row("SELECT count(*) FROM items WHERE ticket IS NOT NULL", [], |r| r.get(0)).unwrap();
+        let n: i64 = c.query_row("SELECT count(*) FROM tickets", [], |r| r.get(0)).unwrap();
+        assert_eq!((linked, n, ops(&c).len()), (2, 2, 2));
+        assert!(mirror_many(&c, &refs, "Nope", None).is_ok(), "already mirrored: nothing to look up");
+        assert!(mirror_many(&c, &bad[..1], "Nope", None).is_err());
     }
 }

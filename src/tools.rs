@@ -401,12 +401,18 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "item.mirror",
-        desc: "Mirror an external item as a ticket in a cockpit project (idempotent); returns the ticket key",
-        params: &[("ref", "external item ref, e.g. secretary:abc"), ("project", "cockpit project"), ("repo", "optional repo; defaults to the project's repo")],
+        desc: "Mirror an external item (ref) or several in one transaction (refs) as tickets in a cockpit project (idempotent). Returns {ref, ticket}, or [{ref, ticket}] for refs",
+        params: &[("ref", "external item ref, e.g. secretary:abc"), ("refs", "or a list of refs, all or nothing"), ("project", "cockpit project"), ("repo", "optional repo; defaults to the project's repo")],
         run: |c, a| {
-            let r = str_arg(&a, "ref")?;
-            let key = items::mirror(&c.db()?, &r, &str_arg(&a, "project")?, opt_str(&a, "repo").as_deref())?;
-            Ok(json!({"ref": r, "ticket": key}))
+            let (conn, project, repo) = (c.db()?, str_arg(&a, "project")?, opt_str(&a, "repo"));
+            if let Some(r) = opt_str(&a, "ref") {
+                let key = items::mirror(&conn, &r, &project, repo.as_deref())?;
+                return Ok(json!({"ref": r, "ticket": key}));
+            }
+            let refs: Option<Vec<String>> = a["refs"].as_array().and_then(|l| l.iter().map(|r| r.as_str().map(String::from)).collect());
+            let refs = refs.filter(|r| !r.is_empty()).ok_or_else(|| anyhow!("ref or refs (a non-empty list of item refs) required"))?;
+            let done = items::mirror_many(&conn, &refs, &project, repo.as_deref())?;
+            Ok(Value::Array(done.into_iter().map(|(r, t)| json!({"ref": r, "ticket": t})).collect()))
         },
     },
     Tool {
@@ -747,6 +753,13 @@ mod tests {
         assert_eq!(crate::xp::total(&conn).unwrap(), 10);
         assert!(call(&c, "item.done", json!({})).is_err());
         assert!(call(&c, "item.mirror", json!({"ref": "secretary:n1"})).is_err(), "project is required");
+        assert!(call(&c, "item.mirror", json!({"project": "P"})).is_err(), "ref or refs is required");
+        assert!(call(&c, "item.mirror", json!({"refs": [], "project": "P"})).is_err());
+        crate::items::ingest(&conn, c.now(), "secretary", &[json!({"ext_id": "n3", "title": "x"})]).unwrap();
+        let v = t(&c, "item.mirror", json!({"refs": ["secretary:n3", "secretary:n1"], "project": "P"}));
+        assert_eq!(v[1], json!({"ref": "secretary:n1", "ticket": k}));
+        assert_eq!(v[0]["ref"], "secretary:n3");
+        assert!(call(&c, "item.mirror", json!({"refs": ["secretary:n3", "secretary:zz"], "project": "P"})).is_err());
     }
 
     #[test]
