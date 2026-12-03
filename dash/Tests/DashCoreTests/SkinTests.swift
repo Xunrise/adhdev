@@ -65,6 +65,12 @@ struct SkinTests {
         #expect(n.popLift == Tuning.Juice.popExtraLift && n.popDamping == Tuning.Juice.popDamping && n.pressDamping == Tuning.Juice.pressDamping)
     }
 
+    @Test func manageMotionIsSkinAware() {
+        let c = Motion.cozy, n = Motion.neon
+        #expect(n.manageResponse == Tuning.Manage.response && n.manageDamping == Tuning.Manage.damping && n.manageGlow)
+        #expect(c.manageDamping == 1 && c.manageResponse > n.manageResponse && c.manageStagger > n.manageStagger && !c.manageGlow)
+    }
+
     /// Every phrase of a table, parameterised ones called with sample arguments.
     private func phrases(_ w: Wording) -> [(String, String)] {
         var out = Mirror(reflecting: w).children.compactMap { c in (c.value as? String).map { (c.label ?? "?", $0) } }
@@ -75,6 +81,7 @@ struct SkinTests {
             ("estimateBase", w.estimateBase(1, 2, 3, 4)), ("estimateMultipliers", w.estimateMultipliers("1.50", 3)),
             ("estimateTotal", w.estimateTotal(1, 2)), ("acceptQuests", w.acceptQuests(2)), ("oneRound", w.oneRound(3)),
             ("breakAndPrep", w.breakAndPrep(5)), ("breakMinutes", w.breakMinutes(5)),
+            ("manageUnsaved", w.manageUnsaved(3)), ("manageSave", w.manageSave(3)), ("manageWas", w.manageWas("x")),
             ("startWill", w.startWill(2, 1, 25)), ("wholeLineup", w.wholeLineup(3)), ("defeatedCount", w.defeatedCount(1, 3)),
         ]
         out += SoundGroup.allCases.map { ("soundGroup.\($0)", w.soundGroup($0)) }

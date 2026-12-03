@@ -73,4 +73,10 @@ struct ManageTests {
         #expect(!Flat.isSingle(account(projects: [])))
         #expect(!Flat.isSingle(account(projects: [Project(name: "a", items: []), Project(name: "b", items: [])])))
     }
+
+    @Test func theColourPaletteMatchesTheDaemons() throws {
+        #expect(SettingKey.palette.count == 10 && Set(SettingKey.palette).count == 10)
+        let rust = try String(contentsOfFile: #filePath.replacingOccurrences(of: "dash/Tests/DashCoreTests/ManageTests.swift", with: "src/projects.rs"), encoding: .utf8)
+        for hex in SettingKey.palette { #expect(rust.contains("\"\(hex)\"")) }
+    }
 }

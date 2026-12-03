@@ -46,6 +46,8 @@ final class Navigator {
     var composing = false
     /// The ⌘K quick picker.
     var picking = false
+    /// A Manage overlay is open: the normal-mode keys stay off so typing and esc reach it.
+    var managing = false
     /// The `?` key card.
     var showKeys = false
     /// Which half the keyboard drives: Tab switches. In the sidebar, j/k move `sidebarPick` and ⏎ opens it.
