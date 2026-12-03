@@ -7,7 +7,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 name="Cockpit Dash"
 dest="${DASH_INSTALL_DIR:-$HOME/Applications}"
 
-cd "$root/dash"
+cd "$root/app"
 swift build -c release
 bin="$(swift build -c release --show-bin-path)/CockpitDash"
 

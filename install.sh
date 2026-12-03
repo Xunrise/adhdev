@@ -22,7 +22,7 @@ else
   git clone --depth 1 "$repo" "$src"
 fi
 
-cargo install --path "$src" --locked --force
+cargo install --path "$src/backend" --locked --force
 "${CARGO_HOME:-$HOME/.cargo}/bin/cockpit" install
 
 if command -v swift >/dev/null; then
