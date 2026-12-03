@@ -18,12 +18,12 @@ struct CatPose {
 
 /// The Cozy boss: a cat drawn in code, in a 170 x 150 box (curled up: 170 x 110) that `draw` centres on the origin.
 /// Purring (working, your turn) has happy closed eyes; "wants you" sits up with open eyes, an ear twitch every
-/// `Tuning.Cozy.twitchEvery` seconds and a cushion glow; "waking up" is lavender and blinks; asleep is curled up with "z z".
+/// `Tuning.Cozy.twitchEvery` seconds and a rose cushion glow; "waking up" blinks; each cat keeps its own coat; asleep is curled up with "z z".
 enum CatArt {
     static let curlAt = 0.55
 
-    static func draw(_ ctx: inout GraphicsContext, skin: Skin, look: BossLook, pose p: CatPose, scale k: CGFloat) {
-        let ink = skin.ink, fur = skin.fur(look)
+    static func draw(_ ctx: inout GraphicsContext, skin: Skin, key: String, among: [String] = [], look: BossLook, pose p: CatPose, scale k: CGFloat) {
+        let ink = skin.ink, fur = skin.fur(key: key, among: among)
         let curled = look.pill == .off || p.tuck > curlAt
         let needs = look.pill == .needs
         var l = ctx
@@ -39,7 +39,7 @@ enum CatArt {
         if !p.mini {
             if needs {
                 let glow = 0.35 + 0.15 * sin(p.t * 1.6)
-                l.fill(Path(ellipseIn: CGRect(x: 0, y: feetY - 22, width: 170, height: 40)), with: .color(fur.opacity(glow)))
+                l.fill(Path(ellipseIn: CGRect(x: 0, y: feetY - 22, width: 170, height: 40)), with: .color(ink.wantsGlow.opacity(glow)))
             }
             l.fill(Path(ellipseIn: CGRect(x: 5, y: feetY, width: 160, height: 20)), with: .color(ink.ink.opacity(0.10)))
         }
@@ -193,7 +193,7 @@ enum CatArt {
 enum BossArt {
     /// Battle size, around the origin of the boss's footprint. `flash` whitens a crab for a frame; `fade` is the
     /// crab's defeat fade.
-    static func draw(_ ctx: inout GraphicsContext, skin: Skin, look: BossLook, pose: CatPose, flash: Bool = false, fade: Double = 1) {
+    static func draw(_ ctx: inout GraphicsContext, skin: Skin, key: String, among: [String] = [], look: BossLook, pose: CatPose, flash: Bool = false, fade: Double = 1) {
         switch skin.id {
         case .neon:
             var l = ctx
@@ -204,12 +204,12 @@ enum BossArt {
             l.fill(p.body, with: .color(col))
             l.fill(p.eyes, with: .color(skin.ink.eye))
         case .cozy:
-            CatArt.draw(&ctx, skin: skin, look: look, pose: pose, scale: 0.8)
+            CatArt.draw(&ctx, skin: skin, key: key, among: among, look: look, pose: pose, scale: 0.8)
         }
     }
 
     /// Top bar and task view: a crab of 2 pt pixels or a small cat.
-    static func drawMini(_ ctx: inout GraphicsContext, _ size: CGSize, skin: Skin, look: BossLook, t: Double) {
+    static func drawMini(_ ctx: inout GraphicsContext, _ size: CGSize, skin: Skin, key: String, among: [String] = [], look: BossLook, t: Double) {
         switch skin.id {
         case .neon:
             var c = CGPoint(x: size.width / 2, y: size.height / 2 + 1)
@@ -222,7 +222,7 @@ enum BossArt {
         case .cozy:
             var l = ctx
             l.translateBy(x: size.width / 2, y: size.height / 2)
-            CatArt.draw(&l, skin: skin, look: look, pose: CatPose(t: t, mini: true), scale: 0.2)
+            CatArt.draw(&l, skin: skin, key: key, among: among, look: look, pose: CatPose(t: t, mini: true), scale: 0.2)
         }
     }
 }

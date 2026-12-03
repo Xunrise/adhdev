@@ -41,13 +41,16 @@ struct MiniBoss: View {
     @Environment(\.skin) private var skin
     @Environment(\.scenePhase) private var phase
     @AppStorage(Prefs.Key.crabs) private var animated = true
+    let key: String
     let state: SessionState
+    /// The other cats shown with it, so they wear different coats.
+    var among: [String] = []
 
     var body: some View {
         let look = BossLook.of(state)
         TimelineView(.animation(minimumInterval: 1 / Tuning.Battle.miniCrabFPS, paused: look.still || !animated || phase != .active)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in BossArt.drawMini(&ctx, size, skin: skin, look: look, t: t) }
+            Canvas { ctx, size in BossArt.drawMini(&ctx, size, skin: skin, key: key, among: among, look: look, t: t) }
         }
     }
 }

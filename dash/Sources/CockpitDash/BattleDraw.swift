@@ -63,7 +63,7 @@ extension Battle {
                 pose.landed = a.landedAt.map { now.timeIntervalSince($0) } ?? 9
                 pose.swish = attacks[k].map { max(0, 1 - now.timeIntervalSince($0) / 1.2) } ?? 0
                 pose.tuck = cozy && dead >= 0 ? min(1, dead / Tuning.Cozy.tuckDuration) : 0
-                BossArt.draw(&l, skin: skin, look: boss.look, pose: pose, flash: flash, fade: dead < 0 ? 1 : 1 - dead / 0.6)
+                BossArt.draw(&l, skin: skin, key: k, among: bosses.map(\.key), look: boss.look, pose: pose, flash: flash, fade: dead < 0 ? 1 : 1 - dead / 0.6)
                 if k == target, dead < 0 { reticle(&l, t) }
                 hud(&l, boss, a, on: k == target)
             }

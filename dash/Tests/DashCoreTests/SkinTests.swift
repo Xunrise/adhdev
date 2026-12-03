@@ -106,4 +106,24 @@ struct SkinTests {
         #expect(Wording.cozy.state(.needs) == "Wants you")
         #expect(Wording.cozy.combo == "Purr streak")
     }
+
+    @Test func aCatKeepsItsCoatAcrossLaunchesAndCatsDiffer() {
+        let n = CozyHex.coats.count
+        #expect(Coat.index(for: "COCK-139", count: n) == Coat.index(for: "COCK-139", count: n))
+        let picks = (100..<130).map { Coat.index(for: "COCK-\($0)", count: n) }
+        #expect(picks.allSatisfy { (0..<n).contains($0) })
+        #expect(Set(picks).count == n)
+        #expect(Coat.index(for: "X", count: 0) == 0)
+    }
+
+    @Test func catsShownTogetherNeverShareACoat() {
+        let n = CozyHex.coats.count
+        for start in stride(from: 100, to: 400, by: 7) {
+            let keys = (0..<n).map { "COCK-\(start + $0 * 3)" }
+            let coats = keys.map { Coat.index(for: $0, among: keys, count: n) }
+            #expect(Set(coats).count == n)
+            #expect(Coat.index(for: keys[0], among: keys, count: n) == Coat.index(for: keys[0], among: keys.reversed(), count: n))
+        }
+        #expect(Coat.index(for: "COCK-1", among: [], count: n) == Coat.index(for: "COCK-1", count: n))
+    }
 }
