@@ -112,6 +112,29 @@ pub fn all(conn: &Connection) -> Result<Vec<Ticket>> {
     Ok(v)
 }
 
+/// One row of `recent`: a ticket key and when it last saw activity.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Recent {
+    pub key: String,
+    pub at: String,
+}
+
+/// Open tickets (not done or canceled), newest activity first: the latest of the ticket's own update, its newest
+/// event (comment, claim, link, ...), the last time its claiming session was seen and its last ACP turn.
+pub fn recent(conn: &Connection, limit: usize) -> Result<Vec<Recent>> {
+    let mut st = conn.prepare(
+        "SELECT key, MAX(updated,
+                    COALESCE((SELECT MAX(at) FROM events e WHERE e.ticket = t.key), ''),
+                    COALESCE((SELECT last_seen FROM sessions s WHERE s.id = t.session), ''),
+                    COALESCE((SELECT MAX(ended) FROM acp_turns a WHERE a.key = t.key), '')) AS at
+         FROM tickets t WHERE status NOT IN ('done', 'canceled') ORDER BY at DESC, key LIMIT ?",
+    )?;
+    let v = st
+        .query_map([limit as i64], |r| Ok(Recent { key: r.get(0)?, at: r.get(1)? }))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(v)
+}
+
 /// All tickets, or those of one project, by rank.
 pub fn list(conn: &Connection, project: Option<&str>) -> Result<Vec<Ticket>> {
     let mut st = conn.prepare(&format!("SELECT {COLS} FROM tickets WHERE ?1 IS NULL OR project=?1 ORDER BY rank"))?;
@@ -352,6 +375,26 @@ pub mod tests {
             [key],
         )
         .unwrap();
+    }
+
+    #[test]
+    fn recent_orders_open_tickets_by_their_latest_activity() {
+        let (_d, c) = temp_db();
+        let [a, b, d, z] = ["a", "b", "done", "session"].map(|t| create(&c, new("r", t)).unwrap());
+        c.execute("DELETE FROM events", []).unwrap(); // `created` events carry today's time
+        let at = |k: &str, ts: &str| c.execute("UPDATE tickets SET updated=? WHERE key=?", [ts, k]).unwrap();
+        at(&a, "2026-12-01T10:00:00.000Z");
+        at(&b, "2026-12-01T09:00:00.000Z");
+        at(&z, "2026-12-01T08:00:00.000Z");
+        // A comment lifts b, a session seen later lifts z above both; a done ticket never shows.
+        c.execute("INSERT INTO events(ticket,kind,text,at) VALUES(?,'comment','x','2026-12-01T11:00:00.000Z')", [&b])
+            .unwrap();
+        c.execute("INSERT INTO sessions(id,last_seen) VALUES('s1','2026-12-01T12:00:00.000Z')", []).unwrap();
+        c.execute("UPDATE tickets SET session='s1' WHERE key=?", [&z]).unwrap();
+        c.execute("UPDATE tickets SET status='done', updated='2026-12-02T00:00:00.000Z' WHERE key=?", [&d]).unwrap();
+        let keys: Vec<String> = recent(&c, 10).unwrap().into_iter().map(|r| r.key).collect();
+        assert_eq!(keys, [z.clone(), b, a]);
+        assert_eq!(recent(&c, 1).unwrap(), [Recent { key: z, at: "2026-12-01T12:00:00.000Z".into() }]);
     }
 
     #[test]
