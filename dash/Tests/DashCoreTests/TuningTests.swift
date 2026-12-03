@@ -3,16 +3,19 @@ import Testing
 
 /// Snapshot of the tuned values. If this fails, a feel-defining number changed.
 struct TuningTests {
-    @Test func slider() {
-        typealias T = Tuning.Slider
-        #expect([T.width, T.knob, T.travel] == [196, 34, 158])
-        #expect(T.travel == T.width - T.knob - 4)
-        #expect([T.stick, T.stickFriction, T.resistance] == [45, 0.06, 0.35])
-        #expect([T.knobResponse, T.knobDamping, T.commitAt] == [0.42, 0.92, 0.9])
-        #expect(T.detents == 8)
+    @Test func check() {
+        typealias T = Tuning.Check
+        #expect([T.size, T.slot, T.pop, T.hoverScale] == [24, 196, 1.3, 1.08])
+        #expect([T.stroke, T.sparkDistance, T.burst] == [0.16, 30, 0.45])
+    }
+
+    @Test func hold() {
+        typealias T = Tuning.Hold
+        #expect([T.width, T.height] == [160, 34])
+        #expect([T.duration, T.firstStep, T.lastStep] == [0.8, 0.13, 0.04])
+        #expect([T.tremble, T.trembleInterval, T.squeeze, T.pop] == [3, 0.03, 0.06, 1.12])
         #expect([T.grindGainBase, T.grindGainSlope, T.grindFreqBase, T.grindFreqSlope] == [0.35, 0.65, 38, 70])
-        #expect(T.nopeAbove == 0.08)
-        #expect([T.returnResponse, T.returnDamping, T.lockResponse, T.lockDamping, T.completeDelay] == [0.5, 0.72, 0.26, 0.5, 0.12])
+        #expect([T.nopeAbove, T.drainResponse, T.drainDamping, T.burst] == [0.08, 0.4, 0.7, 0.55])
     }
 
     @Test func juice() {

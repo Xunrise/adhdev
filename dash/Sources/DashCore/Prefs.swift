@@ -7,7 +7,7 @@ public enum SoundGroup: String, CaseIterable, Sendable {
     public var label: String {
         switch self {
         case .interface: "Interface"
-        case .slider: "Complete slider"
+        case .slider: "Hold to complete"
         case .rewards: "Tasks & rewards"
         case .battle: "Battle"
         case .focus: "Focus & rounds"

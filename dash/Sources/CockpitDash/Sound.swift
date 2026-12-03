@@ -265,11 +265,11 @@ enum Sound {
             return
         }
         add(.grab, [Voice(kind: .click, f: 120, start: 0, dur: 0.06, amp: 0.8), Voice(kind: .thunk, f: 60, start: 0, dur: 0.15, amp: 0.25)]) }
-    /// The grind follows slider progress (0...1); nil stops it.
+    /// The grind follows hold progress (0...1); nil stops it.
     static func drag(_ progress: Double?) {
         let s = synth
         s.lock.lock(); defer { s.lock.unlock() }
-        let physics = SliderPhysics()
+        let physics = HoldCharge()
         s.dragFabric = skin == .cozy
         s.dragGain = progress.map { physics.grindGain(progress: $0) * Prefs.gain(.grind) } ?? 0
         s.dragFreq = physics.grindFrequency(progress: progress ?? 0)
