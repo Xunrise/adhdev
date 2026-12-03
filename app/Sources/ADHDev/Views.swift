@@ -100,7 +100,7 @@ struct Sidebar: View {
         .background(skin.ink.shade.opacity(0.3))
     }
 
-    /// Tasks opened or worked on lately; `recentVisible` rows, then it scrolls.
+    /// Tasks opened or worked on lately; up to `recentVisible` rows (fewer when the window is short), then it scrolls.
     private var recent: some View {
         let rowHeight = 34.0
         return VStack(alignment: .leading, spacing: 2) {
@@ -115,7 +115,7 @@ struct Sidebar: View {
                         }
                     }
                 }
-                .frame(height: rowHeight * Double(min(store.recent.count, Tuning.Feedback.recentVisible)))
+                .frame(maxHeight: rowHeight * Double(min(store.recent.count, Tuning.Feedback.recentVisible)))
                 .onChange(of: nav.sidebarPick) { _, pick in
                     if case .task(let ref)? = pick { withAnimation { proxy.scrollTo(ref) } }
                 }
