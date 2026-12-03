@@ -63,6 +63,26 @@ const MIGRATIONS: &[&str] = &[
        started TEXT NOT NULL, ended TEXT NOT NULL, prompt TEXT NOT NULL, reply TEXT NOT NULL,
        tools TEXT NOT NULL DEFAULT '[]', stop_reason TEXT, error TEXT);
      CREATE INDEX acp_turns_key ON acp_turns(key, id);",
+    // v9: account and board-project settings (NULL on a board project = inherit from the account), a cockpit ticket's
+    // due date, and a local due-date override of an external item (NULL = none, '' = cleared locally)
+    "ALTER TABLE accounts ADD COLUMN display_name TEXT;
+     ALTER TABLE accounts ADD COLUMN kind TEXT;
+     ALTER TABLE accounts ADD COLUMN status TEXT;
+     ALTER TABLE accounts ADD COLUMN description TEXT;
+     ALTER TABLE accounts ADD COLUMN contacts TEXT;
+     ALTER TABLE accounts ADD COLUMN palaver TEXT;
+     ALTER TABLE accounts ADD COLUMN notion_client TEXT;
+     ALTER TABLE accounts ADD COLUMN jira_mode TEXT;
+     ALTER TABLE accounts ADD COLUMN jira_site TEXT;
+     ALTER TABLE accounts ADD COLUMN due_edits TEXT;
+     ALTER TABLE accounts ADD COLUMN archive_days INTEGER;
+     ALTER TABLE accounts ADD COLUMN default_repo TEXT;
+     CREATE TABLE board_projects(account TEXT NOT NULL, name TEXT NOT NULL, description TEXT, status TEXT,
+       start TEXT, end_date TEXT, tags TEXT, contacts TEXT, palaver TEXT, notion_project TEXT, repo TEXT,
+       jira_mode TEXT, jql TEXT, due_edits TEXT, archive_days INTEGER, import_target TEXT,
+       PRIMARY KEY(account, name));
+     ALTER TABLE tickets ADD COLUMN due TEXT;
+     ALTER TABLE items ADD COLUMN due_local TEXT;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -178,6 +198,9 @@ mod tests {
         assert!(c.prepare("SELECT payload, acked FROM outbox").is_ok());
         assert!(c.prepare("SELECT reply, tools, stop_reason FROM acp_turns").is_ok());
         assert!(c.prepare("SELECT account FROM projects").is_ok() && c.prepare("SELECT ticket FROM items").is_ok());
+        assert!(c.prepare("SELECT due_edits, archive_days FROM accounts").is_ok());
+        assert!(c.prepare("SELECT import_target FROM board_projects").is_ok());
+        assert!(c.prepare("SELECT due FROM tickets").is_ok() && c.prepare("SELECT due_local FROM items").is_ok());
     }
 }
 

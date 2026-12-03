@@ -261,6 +261,31 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "account.update",
+        desc: "Change settings of an account (client); null clears a field. Fields: display_name, color (account palette), kind employer|client|personal, status active|paused|closed, description, contacts, palaver, notion_client, jira_mode ingest|daemon|off, jira_site, due_edits write_back|override|local_only, archive_days 1|7|30, default_repo",
+        params: &[("account", "account name"), ("…fields", "the settings to change, as top-level fields")],
+        run: |c, a| {
+            let (conn, name) = (c.db()?, str_arg(&a, "account")?);
+            projects::update_account(&conn, &name, &fields_arg(&a, &["account"]))?;
+            Ok(json!({"account": name}))
+        },
+    },
+    Tool {
+        name: "board_project.update",
+        desc: "Change settings of a board project (created on first write); null = inherit from the account. Fields: description, status, start, end_date (YYYY-MM-DD), tags, contacts, palaver, notion_project, repo, jira_mode, jql, due_edits, archive_days, import_target. `account_fields` are account settings written in the same transaction",
+        params: &[("account", "account name"), ("project", "board project name"), ("…fields", "the settings to change, as top-level fields"), ("account_fields", "optional object of account settings")],
+        run: |c, a| {
+            let (conn, acc, p) = (c.db()?, str_arg(&a, "account")?, str_arg(&a, "project")?);
+            let af = match &a["account_fields"] {
+                Value::Null => None,
+                Value::Object(m) => Some(m),
+                _ => bail!("account_fields must be an object"),
+            };
+            projects::update_board_project(&conn, &acc, &p, &fields_arg(&a, &["account", "project", "account_fields"]), af)?;
+            Ok(json!({"account": acc, "project": p}))
+        },
+    },
+    Tool {
         name: "focus.start",
         desc: "Start a focus (or break) block; a block already running is superseded. Returns the block with remaining_s",
         params: &[("planned_min", "minutes, 1-1440"), ("kind", "focus (default) or break"), ("ref", "optional item ref the block is for")],
@@ -507,6 +532,16 @@ fn num(a: &Value, k: &str, default: f64) -> Result<f64> {
 
 fn opt_str(a: &Value, k: &str) -> Option<String> {
     a[k].as_str().filter(|s| !s.is_empty()).map(String::from)
+}
+
+/// The arguments other than `skip`: the settings a tool writes.
+fn fields_arg(a: &Value, skip: &[&str]) -> Map<String, Value> {
+    a.as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(k, _)| !skip.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
 }
 
 /// `key` or a non-empty `keys` list.
@@ -764,6 +799,25 @@ mod tests {
     }
 
     #[test]
+    fn account_and_board_project_update_tools_write_settings() {
+        let (_d, c) = ctx();
+        crate::projects::ensure_account(&c.db().unwrap(), "A").unwrap();
+        t(&c, "account.update", json!({"account": "A", "display_name": "Acme", "due_edits": "override"}));
+        t(
+            &c,
+            "board_project.update",
+            json!({"account": "A", "project": "P", "repo": "r", "account_fields": {"archive_days": 30}}),
+        );
+        let conn = c.db().unwrap();
+        assert_eq!(crate::projects::due_mode(&conn, "A", "P").unwrap(), "override");
+        assert_eq!(crate::projects::archive_days(&conn, "A", "P").unwrap(), 30);
+        let e = call(&c, "account.update", json!({"account": "Nope", "kind": "client"})).unwrap_err();
+        assert!(e.downcast_ref::<crate::util::NotFound>().is_some());
+        assert!(call(&c, "account.update", json!({"account": "A", "bogus": 1})).is_err());
+        assert!(call(&c, "board_project.update", json!({"account": "A", "project": "P", "account_fields": 3})).is_err());
+    }
+
+    #[test]
     fn registry_has_every_documented_tool() {
         let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
         for n in [
@@ -786,6 +840,8 @@ mod tests {
             "item.undo",
             "item.mirror",
             "project.set_account",
+            "account.update",
+            "board_project.update",
             "fight.join",
             "fight.flee",
             "fight.defeat",

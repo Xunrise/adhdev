@@ -1,9 +1,11 @@
 //! Projects group tickets across repos; they carry a Palaver link and default service panes.
 use crate::tickets::{self, Ticket};
 use anyhow::{anyhow, bail, Result};
-use rusqlite::{params, Connection, OptionalExtension};
+use chrono::NaiveDate;
+use rusqlite::types::Value as Sql;
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Service {
@@ -180,6 +182,166 @@ pub fn set_account(conn: &Connection, project: &str, account: &str) -> Result<()
     Ok(tx.commit()?)
 }
 
+// Settings of accounts and board projects: typed columns, only the whitelisted ones can be written. On a board
+// project a NULL value means "inherit from the account".
+
+enum Kind {
+    Text,
+    Pick(&'static [&'static str]),
+    Date,
+    Days,
+    Color,
+}
+use Kind::*;
+
+const STATUS: &[&str] = &["active", "paused", "closed"];
+const JIRA_MODE: &[&str] = &["ingest", "daemon", "off"];
+const DUE_EDITS: &[&str] = &["write_back", "override", "local_only"];
+const ARCHIVE_DAYS: [i64; 3] = [1, 7, 30];
+const DEFAULT_ARCHIVE_DAYS: i64 = 7;
+
+const ACCOUNT_FIELDS: &[(&str, Kind)] = &[
+    ("display_name", Text),
+    ("color", Color),
+    ("kind", Pick(&["employer", "client", "personal"])),
+    ("status", Pick(STATUS)),
+    ("description", Text),
+    ("contacts", Text),
+    ("palaver", Text),
+    ("notion_client", Text),
+    ("jira_mode", Pick(JIRA_MODE)),
+    ("jira_site", Text),
+    ("due_edits", Pick(DUE_EDITS)),
+    ("archive_days", Days),
+    ("default_repo", Text),
+];
+
+const PROJECT_FIELDS: &[(&str, Kind)] = &[
+    ("description", Text),
+    ("status", Pick(STATUS)),
+    ("start", Date),
+    ("end_date", Date),
+    ("tags", Text),
+    ("contacts", Text),
+    ("palaver", Text),
+    ("notion_project", Text),
+    ("repo", Text),
+    ("jira_mode", Pick(JIRA_MODE)),
+    ("jql", Text),
+    ("due_edits", Pick(DUE_EDITS)),
+    ("archive_days", Days),
+    ("import_target", Text),
+];
+
+/// Validates one value for its column; null and an empty string clear it.
+fn column_value(field: &str, kind: &Kind, v: &Value) -> Result<Sql> {
+    if v.is_null() {
+        return Ok(Sql::Null);
+    }
+    if let Days = kind {
+        let d = v.as_i64().filter(|d| ARCHIVE_DAYS.contains(d));
+        return d.map(Sql::Integer).ok_or_else(|| anyhow!("{field} must be 1, 7 or 30"));
+    }
+    let s = v.as_str().ok_or_else(|| anyhow!("{field} must be a string"))?.trim();
+    if s.is_empty() {
+        return Ok(Sql::Null);
+    }
+    match kind {
+        Pick(opts) if !opts.contains(&s) => bail!("{field} must be one of {}", opts.join("|")),
+        Date if s.len() != 10 || s.parse::<NaiveDate>().is_err() => bail!("{field} must be YYYY-MM-DD"),
+        Color => match ACCOUNT_PALETTE.iter().find(|c| c.eq_ignore_ascii_case(s)) {
+            Some(c) => return Ok(Sql::Text(c.to_string())),
+            None => bail!("{field} must be one of the account palette colours"),
+        },
+        _ => {}
+    }
+    Ok(Sql::Text(s.to_string()))
+}
+
+fn apply(
+    conn: &Connection,
+    table: &str,
+    key_sql: &str,
+    key: &[&str],
+    allowed: &[(&str, Kind)],
+    m: &Map<String, Value>,
+) -> Result<()> {
+    let (mut sets, mut vals) = (vec![], vec![]);
+    for (k, v) in m {
+        let (_, kind) = allowed.iter().find(|(f, _)| f == k).ok_or_else(|| anyhow!("unknown field {k}"))?;
+        sets.push(format!("\"{k}\"=?")); // k is whitelisted
+        vals.push(column_value(k, kind, v)?);
+    }
+    if !sets.is_empty() {
+        vals.extend(key.iter().map(|k| Sql::Text(k.to_string())));
+        conn.execute(&format!("UPDATE {table} SET {} WHERE {key_sql}", sets.join(",")), params_from_iter(vals))?;
+    }
+    Ok(())
+}
+
+fn update_account_in(conn: &Connection, name: &str, fields: &Map<String, Value>) -> Result<()> {
+    let known: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE name=?)", [name], |r| r.get(0))?;
+    if !known {
+        return Err(crate::util::NotFound(format!("no account {name}")).into());
+    }
+    apply(conn, "accounts", "name=?", &[name], ACCOUNT_FIELDS, fields)
+}
+
+/// Writes account settings; `null` clears one. An unknown field or value rejects the whole call.
+pub fn update_account(conn: &Connection, name: &str, fields: &Map<String, Value>) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    update_account_in(&tx, name, fields)?;
+    Ok(tx.commit()?)
+}
+
+/// Writes board-project settings (the row is created on the first write), and, in the same transaction, the
+/// account's own `account_fields` (the flat mode of an account with a single project).
+pub fn update_board_project(
+    conn: &Connection,
+    account: &str,
+    name: &str,
+    fields: &Map<String, Value>,
+    account_fields: Option<&Map<String, Value>>,
+) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    update_account_in(&tx, account, account_fields.unwrap_or(&Map::new()))?;
+    tx.execute("INSERT OR IGNORE INTO board_projects(account, name) VALUES(?,?)", [account, name])?;
+    apply(&tx, "board_projects", "account=? AND name=?", &[account, name], PROJECT_FIELDS, fields)?;
+    Ok(tx.commit()?)
+}
+
+fn setting<T: rusqlite::types::FromSql>(
+    conn: &Connection,
+    col: &str,
+    account: &str,
+    project: &str,
+) -> Result<Option<T>> {
+    // col is a literal of this file
+    let p: Option<T> = conn
+        .query_row(&format!("SELECT {col} FROM board_projects WHERE account=? AND name=?"), [account, project], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .flatten();
+    if p.is_some() {
+        return Ok(p);
+    }
+    Ok(conn
+        .query_row(&format!("SELECT {col} FROM accounts WHERE name=?"), [account], |r| r.get(0))
+        .optional()?
+        .flatten())
+}
+
+/// How due-date changes of an item are handled: the project's `due_edits`, else the account's, else write_back.
+pub fn due_mode(conn: &Connection, account: &str, project: &str) -> Result<String> {
+    Ok(setting(conn, "due_edits", account, project)?.unwrap_or_else(|| "write_back".into()))
+}
+
+/// Days a done item stays on the board: the project's `archive_days`, else the account's, else 7.
+pub fn archive_days(conn: &Connection, account: &str, project: &str) -> Result<i64> {
+    Ok(setting(conn, "archive_days", account, project)?.unwrap_or(DEFAULT_ARCHIVE_DAYS))
+}
+
 /// Planned tickets by cluster (A-Z, unclustered last), then rank.
 pub fn sort_planned(v: &mut [Ticket]) {
     v.sort_by(|a, b| {
@@ -329,5 +491,97 @@ mod tests {
         assert_eq!(color("Zed"), ACCOUNT_PALETTE[2]);
         let n: i64 = c.query_row("SELECT count(*) FROM accounts", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 3);
+    }
+
+    fn m(v: Value) -> Map<String, Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn settings_reject_unknown_fields_and_bad_values() {
+        let (_d, c) = temp_db();
+        ensure_account(&c, "A").unwrap();
+        for bad in [
+            json!({"name": "x"}),
+            json!({"kind": "boss"}),
+            json!({"status": "done"}),
+            json!({"jira_mode": "on"}),
+            json!({"due_edits": "yes"}),
+            json!({"archive_days": 3}),
+            json!({"archive_days": "7"}),
+            json!({"color": "#123456"}),
+            json!({"description": 5}),
+        ] {
+            assert!(update_account(&c, "A", &m(bad.clone())).is_err(), "{bad}");
+        }
+        for bad in [
+            json!({"start": "2026-13-01"}),
+            json!({"end_date": "tomorrow"}),
+            json!({"bogus": 1}),
+            json!({"kind": "client"}),
+        ] {
+            assert!(update_board_project(&c, "A", "P", &m(bad.clone()), None).is_err(), "{bad}");
+        }
+        update_account(
+            &c,
+            "A",
+            &m(json!({"kind": "client", "status": "paused", "archive_days": 30, "color": "#FF8C26"})),
+        )
+        .unwrap();
+        update_board_project(&c, "A", "P", &m(json!({"start": "2026-12-01", "due_edits": "override"})), None).unwrap();
+        let a = &crate::db::rows(&c, "SELECT * FROM accounts WHERE name='A'", []).unwrap()[0];
+        assert_eq!(
+            (&a["kind"], &a["status"], &a["archive_days"], &a["color"]),
+            (&json!("client"), &json!("paused"), &json!(30), &json!("#ff8c26"))
+        );
+    }
+
+    #[test]
+    fn settings_of_an_unknown_account_are_not_found_and_null_clears() {
+        let (_d, c) = temp_db();
+        let nf = |e: anyhow::Error| e.downcast_ref::<crate::util::NotFound>().is_some();
+        assert!(nf(update_account(&c, "Nope", &m(json!({"kind": "client"}))).unwrap_err()));
+        assert!(nf(update_board_project(&c, "Nope", "P", &m(json!({})), None).unwrap_err()));
+        ensure_account(&c, "A").unwrap();
+        update_account(&c, "A", &m(json!({"description": " hi ", "due_edits": "override"}))).unwrap();
+        let get = |col: &str| {
+            c.query_row(&format!("SELECT {col} FROM accounts WHERE name='A'"), [], |r| r.get::<_, Option<String>>(0))
+                .unwrap()
+        };
+        assert_eq!(get("description").as_deref(), Some("hi"));
+        update_account(&c, "A", &m(json!({"description": null, "due_edits": ""}))).unwrap();
+        assert_eq!((get("description"), get("due_edits")), (None, None));
+    }
+
+    #[test]
+    fn account_fields_are_written_in_the_same_transaction() {
+        let (_d, c) = temp_db();
+        ensure_account(&c, "A").unwrap();
+        update_board_project(&c, "A", "P", &m(json!({"description": "d"})), Some(&m(json!({"archive_days": 30}))))
+            .unwrap();
+        assert_eq!(archive_days(&c, "A", "P").unwrap(), 30);
+        // a bad account field rolls the project write back, and so does a bad project field
+        assert!(update_board_project(&c, "A", "Q", &m(json!({"description": "d"})), Some(&m(json!({"kind": "x"}))))
+            .is_err());
+        assert!(
+            update_board_project(&c, "A", "R", &m(json!({"bogus": 1})), Some(&m(json!({"kind": "client"})))).is_err()
+        );
+        let n: i64 = c.query_row("SELECT count(*) FROM board_projects", [], |r| r.get(0)).unwrap();
+        let kind: Option<String> = c.query_row("SELECT kind FROM accounts WHERE name='A'", [], |r| r.get(0)).unwrap();
+        assert_eq!((n, kind), (1, None));
+    }
+
+    #[test]
+    fn due_mode_and_archive_days_inherit_project_then_account_then_default() {
+        let (_d, c) = temp_db();
+        assert_eq!((due_mode(&c, "A", "P").unwrap().as_str(), archive_days(&c, "A", "P").unwrap()), ("write_back", 7));
+        ensure_account(&c, "A").unwrap();
+        update_account(&c, "A", &m(json!({"due_edits": "local_only", "archive_days": 1}))).unwrap();
+        assert_eq!((due_mode(&c, "A", "P").unwrap().as_str(), archive_days(&c, "A", "P").unwrap()), ("local_only", 1));
+        update_board_project(&c, "A", "P", &m(json!({"due_edits": "override", "archive_days": 30})), None).unwrap();
+        assert_eq!((due_mode(&c, "A", "P").unwrap().as_str(), archive_days(&c, "A", "P").unwrap()), ("override", 30));
+        assert_eq!(due_mode(&c, "A", "Other").unwrap(), "local_only");
+        update_board_project(&c, "A", "P", &m(json!({"due_edits": null})), None).unwrap();
+        assert_eq!(due_mode(&c, "A", "P").unwrap(), "local_only");
     }
 }
