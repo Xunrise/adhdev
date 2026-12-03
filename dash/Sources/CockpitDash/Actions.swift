@@ -52,6 +52,54 @@ extension BoardStore {
 
     func update(_ u: Update) async { _ = await call("ticket.update", u, as: Ignored.self); await refresh() }
 
+    // MARK: Tickets screen
+
+    private struct Scope: Encodable { let project: String? }
+    private struct Bulk: Encodable { let keys: [String]; var status: String?; var priority: Int? }
+    private struct Move: Encodable { let keys: [String]; let project: String }
+    private struct Keys: Encodable { let keys: [String] }
+    private struct ProjectName: Encodable { let project: String }
+    private struct Rename: Encodable { let project: String; let to: String }
+    /// Accepts any JSON (array or object) for results we do not read.
+    struct AnyJSON: Decodable, Sendable { init(from decoder: Decoder) throws {} }
+    private struct Unassigned: Decodable, Sendable { let unassigned: Int }
+
+    func tickets(project: String?) async -> [TicketRow]? { await call("ticket.list", Scope(project: project), as: [TicketRow].self) }
+
+    func updateTickets(_ keys: [String], status: String? = nil, priority: Int? = nil) async {
+        _ = await call("ticket.update", Bulk(keys: keys, status: status, priority: priority), as: AnyJSON.self)
+        await refresh()
+    }
+
+    func moveTickets(_ keys: [String], to project: String) async {
+        _ = await call("ticket.set_project", Move(keys: keys, project: project), as: AnyJSON.self)
+        await refresh()
+    }
+
+    func deleteTickets(_ keys: [String]) async {
+        _ = await call("ticket.delete", Keys(keys: keys), as: AnyJSON.self)
+        await refresh()
+    }
+
+    func createProject(_ name: String) async -> Bool {
+        let ok = await call("project.create", ProjectName(project: name), as: AnyJSON.self) != nil
+        await refresh()
+        return ok
+    }
+
+    func renameProject(_ name: String, to new: String) async -> Bool {
+        let ok = await call("project.rename", Rename(project: name, to: new), as: AnyJSON.self) != nil
+        await refresh()
+        return ok
+    }
+
+    /// Returns how many tickets lost their project; nil when the daemon refused.
+    func deleteProject(_ name: String) async -> Int? {
+        let r = await call("project.delete", ProjectName(project: name), as: Unassigned.self)
+        await refresh()
+        return r?.unassigned
+    }
+
     func comment(_ key: String, _ text: String) async -> TicketDetail? { await call("ticket.comment", Comment(key: key, text: text), as: TicketDetail.self) }
 
     func projects() async -> [String] { (await call("project.list", as: [ProjectInfo].self) ?? []).map(\.name) }

@@ -37,6 +37,7 @@ enum DebugHooks {
         case "history": return .history
         case "focus": return .focus
         case "now": return .now
+        case "tickets": return .tickets
         case "prep": return .prep
         case "settings": return .settings
         case "day": return .day(arg ?? Self.today)

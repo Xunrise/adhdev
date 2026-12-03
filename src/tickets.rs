@@ -112,6 +112,32 @@ pub fn all(conn: &Connection) -> Result<Vec<Ticket>> {
     Ok(v)
 }
 
+/// All tickets, or those of one project, by rank.
+pub fn list(conn: &Connection, project: Option<&str>) -> Result<Vec<Ticket>> {
+    let mut st = conn.prepare(&format!("SELECT {COLS} FROM tickets WHERE ?1 IS NULL OR project=?1 ORDER BY rank"))?;
+    let v = st.query_map([project], Ticket::from_row)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(v)
+}
+
+/// Deletes a ticket with its activity and links and clears blockers pointing at it.
+/// Refused while it is a boss in an open fight. Callers wrap several in one transaction.
+pub fn delete(conn: &Connection, key: &str) -> Result<()> {
+    get(conn, key)?;
+    let fighting: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM bosses b JOIN fights f ON f.id=b.fight WHERE b.ticket=? AND f.ended IS NULL)",
+        [key],
+        |r| r.get(0),
+    )?;
+    if fighting {
+        bail!("{key} is in a fight: flee or defeat it first");
+    }
+    conn.execute("DELETE FROM events WHERE ticket=?", [key])?;
+    conn.execute("DELETE FROM links WHERE ticket=?", [key])?;
+    conn.execute("UPDATE tickets SET blocked_by=NULL WHERE blocked_by=?", [key])?;
+    conn.execute("DELETE FROM tickets WHERE key=?", [key])?;
+    Ok(())
+}
+
 pub fn ensure_project(conn: &Connection, name: &str) -> Result<()> {
     conn.execute("INSERT OR IGNORE INTO projects(name) VALUES(?)", [name])?;
     Ok(())
@@ -397,6 +423,26 @@ pub mod tests {
         assert_eq!(n, 1);
         let t = update(&c, &k, json!({"cluster":""}).as_object().unwrap(), None).unwrap();
         assert_eq!(t.cluster, None);
+    }
+
+    #[test]
+    fn delete_cleans_up_and_spares_fighting_tickets() {
+        let (_d, c) = temp_db();
+        let a = create(&c, NewTicket { project: Some("P".into()), ..new("r", "a") }).unwrap();
+        let b = create(&c, NewTicket { blocked_by: Some(a.clone()), ..new("r", "b") }).unwrap();
+        add_link(&c, &a, "file", "x", "x", "", "").unwrap();
+        assert_eq!(list(&c, Some("P")).unwrap().len(), 1);
+        assert_eq!(list(&c, None).unwrap().len(), 2);
+        delete(&c, &a).unwrap();
+        assert!(find(&c, &a).unwrap().is_none());
+        assert!(events(&c, &a).unwrap().is_empty() && links(&c, &a).unwrap().is_empty());
+        assert_eq!(get(&c, &b).unwrap().blocked_by, None);
+        c.execute("INSERT INTO fights(id,created) VALUES(1,'t')", []).unwrap();
+        c.execute("INSERT INTO bosses(fight,ticket,joined) VALUES(1,?,'t')", [&b]).unwrap();
+        assert!(delete(&c, &b).unwrap_err().to_string().contains("in a fight"));
+        c.execute("UPDATE fights SET ended='t'", []).unwrap();
+        delete(&c, &b).unwrap();
+        assert!(delete(&c, &b).is_err());
     }
 
     fn git_in(dir: &Path, args: &[&str]) {

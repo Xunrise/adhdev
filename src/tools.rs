@@ -83,7 +83,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "ticket.get", desc: "A ticket with its links and sessions", params: &[("key", "ticket key")], run: |c, a| ticket_view(c, &c.db()?, &tickets::get(&c.db()?, &str_arg(&a, "key")?)?) },
     Tool {
         name: "ticket.add",
-        desc: "Add a planned ticket to a project (for later or parallel work)",
+        desc: "Add a planned ticket to a project (for later or parallel work); a project that does not exist yet is created",
         params: &[
             ("project", "project name"),
             ("title", "short title"),
@@ -94,51 +94,105 @@ pub const TOOLS: &[Tool] = &[
         ],
         run: |c, a| {
             let conn = c.db()?;
-            let project = str_arg(&a, "project")?;
-            if !projects::exists(&conn, &project)? {
-                bail!("no project {project}");
-            }
+            let project = str_arg(&a, "project")?.trim().to_string();
             let session = opt_str(&a, "session");
-            let repo = opt_str(&a, "repo")
-                .or_else(|| session.as_deref().and_then(|s| conn.query_row("SELECT repo FROM sessions WHERE id=?", [s], |r| r.get(0)).optional().ok().flatten()))
-                .or_else(|| {
-                    let pane = opt_str(&a, "caller_pane")?;
-                    let pane = format!("cockpit:{}", pane.trim_start_matches("cockpit:"));
-                    conn.query_row("SELECT repo FROM sessions WHERE tmux_pane=? ORDER BY started DESC", [pane], |r| r.get(0)).optional().ok().flatten()
-                })
+            let repo = caller_repo(&conn, &a)
                 .or_else(|| projects::main_repo(&conn, &project).ok().flatten())
                 .ok_or_else(|| anyhow!("no repo: pass \"repo\""))?;
             let title = str_arg(&a, "title")?;
+            let tx = conn.unchecked_transaction()?;
+            let new_project = !projects::exists(&tx, &project)?;
+            if new_project {
+                projects::create(&tx, &project, Some(&repo))?;
+            }
             let key = tickets::create(
-                &conn,
+                &tx,
                 NewTicket { repo, title: title.clone(), body: opt_str(&a, "body").unwrap_or_default(), project: Some(project.clone()), cluster: opt_str(&a, "cluster"), ..Default::default() },
             )?;
             if let Some(s) = &session {
-                tickets::event(&conn, &key, Some(s), "comment", "added from a Claude session")?;
+                tickets::event(&tx, &key, Some(s), "comment", "added from a Claude session")?;
             }
-            Ok(json!({"key": key, "project": project, "title": title}))
+            tx.commit()?;
+            Ok(json!({"key": key, "project": project, "title": title, "new_project": new_project}))
         },
     },
     Tool {
+        name: "ticket.list",
+        desc: "All tickets, or those of one project, by rank",
+        params: &[("project", "optional project name")],
+        run: |c, a| Ok(serde_json::to_value(tickets::list(&c.db()?, opt_str(&a, "project").as_deref())?)?),
+    },
+    Tool {
         name: "ticket.update",
-        desc: "Change a ticket: title, body, status (backlog|todo|doing|done|canceled), priority, cluster, project",
-        params: &[("key", "ticket key"), ("...", "fields to change")],
+        desc: "Change tickets: title, body, status (backlog|todo|doing|done|canceled), priority, cluster, project. `keys` changes several at once, all or none",
+        params: &[("key", "ticket key (or keys: list of keys)"), ("...", "fields to change")],
         run: |c, a| {
+            let keys = keys_arg(&a)?;
             let mut fields = a.as_object().cloned().unwrap_or_default();
-            let key = fields.remove("key").and_then(|k| k.as_str().map(String::from)).ok_or_else(|| anyhow!("key required"))?;
-            fields.remove("caller_pane");
-            Ok(serde_json::to_value(tickets::update(&c.db()?, &key, &fields, None)?)?)
+            for k in ["key", "keys", "caller_pane"] {
+                fields.remove(k);
+            }
+            let conn = c.db()?;
+            let tx = conn.unchecked_transaction()?;
+            let out = keys.iter().map(|k| tickets::update(&tx, k, &fields, None)).collect::<Result<Vec<Ticket>>>()?;
+            tx.commit()?;
+            Ok(if a.get("keys").is_some() { serde_json::to_value(out)? } else { serde_json::to_value(&out[0])? })
         },
     },
     Tool {
         name: "ticket.set_project",
-        desc: "Assign a ticket to a cockpit project (created if new)",
-        params: &[("key", "ticket key"), ("project", "project name")],
+        desc: "Assign tickets to a cockpit project (created if new)",
+        params: &[("key", "ticket key (or keys: list of keys)"), ("project", "project name")],
         run: |c, a| {
-            let (key, project) = (str_arg(&a, "key")?, str_arg(&a, "project")?);
+            let (keys, project) = (keys_arg(&a)?, str_arg(&a, "project")?);
             let fields = json!({"project": project}).as_object().cloned().unwrap_or_default();
-            tickets::update(&c.db()?, &key, &fields, None)?;
-            Ok(json!({"key": key, "project": project}))
+            let conn = c.db()?;
+            let tx = conn.unchecked_transaction()?;
+            for k in &keys {
+                tickets::update(&tx, k, &fields, None)?;
+            }
+            tx.commit()?;
+            Ok(json!({"keys": keys, "project": project}))
+        },
+    },
+    Tool {
+        name: "ticket.delete",
+        desc: "Delete tickets with their activity and links (not while in a fight); all or none",
+        params: &[("key", "ticket key (or keys: list of keys)")],
+        run: |c, a| {
+            let keys = keys_arg(&a)?;
+            let conn = c.db()?;
+            let tx = conn.unchecked_transaction()?;
+            for k in &keys {
+                tickets::delete(&tx, k)?;
+            }
+            tx.commit()?;
+            Ok(json!({"deleted": keys}))
+        },
+    },
+    Tool {
+        name: "project.create",
+        desc: "Create an empty project",
+        params: &[("project", "project name"), ("repo", "optional home repo for its tickets; defaults to the caller session's repo")],
+        run: |c, a| {
+            let conn = c.db()?;
+            let repo = caller_repo(&conn, &a);
+            Ok(json!({"project": projects::create(&conn, &str_arg(&a, "project")?, repo.as_deref())?, "repo": repo}))
+        },
+    },
+    Tool {
+        name: "project.rename",
+        desc: "Rename a project; its tickets follow. Refuses a name that is taken",
+        params: &[("project", "current name"), ("to", "new name")],
+        run: |c, a| Ok(json!({"project": projects::rename(&c.db()?, &str_arg(&a, "project")?, &str_arg(&a, "to")?)?})),
+    },
+    Tool {
+        name: "project.delete",
+        desc: "Delete a project; its tickets stay, without a project",
+        params: &[("project", "project name")],
+        run: |c, a| {
+            let p = str_arg(&a, "project")?;
+            Ok(json!({"project": p, "unassigned": projects::delete(&c.db()?, &p)?}))
         },
     },
     Tool { name: "ticket.links", desc: "Context linked to a ticket", params: &[("key", "ticket key")], run: |c, a| tickets::links(&c.db()?, &str_arg(&a, "key")?).map(Value::Array) },
@@ -453,6 +507,33 @@ fn num(a: &Value, k: &str, default: f64) -> Result<f64> {
 
 fn opt_str(a: &Value, k: &str) -> Option<String> {
     a[k].as_str().filter(|s| !s.is_empty()).map(String::from)
+}
+
+/// `key` or a non-empty `keys` list.
+fn keys_arg(a: &Value) -> Result<Vec<String>> {
+    if let Some(k) = opt_str(a, "key") {
+        return Ok(vec![k]);
+    }
+    let keys: Option<Vec<String>> =
+        a["keys"].as_array().and_then(|l| l.iter().map(|k| k.as_str().map(String::from)).collect());
+    keys.filter(|k| !k.is_empty()).ok_or_else(|| anyhow!("key or keys (a non-empty list of ticket keys) required"))
+}
+
+/// The repo a call is about: explicit `repo`, else the calling session's, else the caller pane's session's.
+fn caller_repo(conn: &Connection, a: &Value) -> Option<String> {
+    opt_str(a, "repo")
+        .or_else(|| {
+            let s = opt_str(a, "session")?;
+            conn.query_row("SELECT repo FROM sessions WHERE id=?", [s], |r| r.get(0)).optional().ok().flatten()
+        })
+        .or_else(|| {
+            let pane = opt_str(a, "caller_pane")?;
+            let pane = format!("cockpit:{}", pane.trim_start_matches("cockpit:"));
+            conn.query_row("SELECT repo FROM sessions WHERE tmux_pane=? ORDER BY started DESC", [pane], |r| r.get(0))
+                .optional()
+                .ok()
+                .flatten()
+        })
 }
 
 /// An explicit ticket key wins over the caller's own pane.
@@ -831,11 +912,51 @@ mod tests {
             "session-repo"
         );
         assert_eq!(repo_of(&t(&c, "ticket.add", json!({"project": "P", "title": "d"}))), "main-repo");
+        // a new project is created, homed in the caller's repo; without any repo it stays uncreated
         assert!(call(&c, "ticket.add", json!({"project": "missing", "title": "x"})).is_err());
+        assert!(!projects::exists(&conn, "missing").unwrap());
+        let r = t(&c, "ticket.add", json!({"project": "New one", "title": "x", "session": "s9"}));
+        assert_eq!(r["new_project"], true);
+        assert_eq!(projects::main_repo(&conn, "New one").unwrap().as_deref(), Some("session-repo"));
+        assert_eq!(t(&c, "ticket.add", json!({"project": "New one", "title": "y"}))["new_project"], false);
         let r = t(&c, "ticket.add", json!({"project": "P", "title": "e", "cluster": "ui", "session": "s9"}));
         let tk = tickets::get(&conn, r["key"].as_str().unwrap()).unwrap();
         assert_eq!(tk.cluster.as_deref(), Some("ui"));
         assert!(tickets::events(&conn, &tk.key).unwrap().iter().any(|e| e["text"] == "added from a Claude session"));
+    }
+
+    #[test]
+    fn bulk_ticket_tools_are_all_or_nothing() {
+        let (_d, c) = ctx();
+        let conn = c.db().unwrap();
+        let (a, b) = (mk(&c, "r", Some("P")), mk(&c, "r", Some("P")));
+        let status = |k: &str| tickets::get(&conn, k).unwrap().status;
+        assert_eq!(t(&c, "ticket.update", json!({"key": a, "priority": 1}))["priority"], 1);
+        assert!(call(&c, "ticket.update", json!({"keys": [a, "NOPE-1"], "status": "backlog"})).is_err());
+        assert_eq!(status(&a), "todo");
+        assert_eq!(t(&c, "ticket.update", json!({"keys": [a, b], "status": "backlog"})).as_array().unwrap().len(), 2);
+        assert_eq!((status(&a), status(&b)), ("backlog".into(), "backlog".into()));
+        assert!(call(&c, "ticket.update", json!({"keys": [], "status": "todo"})).is_err());
+        t(&c, "ticket.set_project", json!({"keys": [a, b], "project": "Q"}));
+        assert_eq!(tickets::list(&conn, Some("Q")).unwrap().len(), 2);
+        assert_eq!(t(&c, "ticket.list", json!({"project": "Q"})).as_array().unwrap().len(), 2);
+        assert!(call(&c, "ticket.delete", json!({"keys": [a, "NOPE-1"]})).is_err());
+        assert!(tickets::find(&conn, &a).unwrap().is_some());
+        assert_eq!(t(&c, "ticket.delete", json!({"keys": [a, b]}))["deleted"], json!([a, b]));
+        assert!(tickets::list(&conn, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn project_tools_create_rename_and_delete() {
+        let (_d, c) = ctx();
+        let conn = c.db().unwrap();
+        assert_eq!(t(&c, "project.create", json!({"project": "Fresh", "repo": "r"}))["project"], "Fresh");
+        assert_eq!(projects::main_repo(&conn, "Fresh").unwrap().as_deref(), Some("r"));
+        let k = mk(&c, "r", Some("Fresh"));
+        t(&c, "project.rename", json!({"project": "Fresh", "to": "Ripe"}));
+        assert_eq!(tickets::get(&conn, &k).unwrap().project.as_deref(), Some("Ripe"));
+        assert_eq!(t(&c, "project.delete", json!({"project": "Ripe"}))["unassigned"], 1);
+        assert!(call(&c, "project.delete", json!({"project": "Ripe"})).is_err());
     }
 
     #[test]

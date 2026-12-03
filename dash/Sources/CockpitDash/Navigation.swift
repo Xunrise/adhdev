@@ -5,6 +5,8 @@ import SwiftUI
 
 enum Screen: Hashable {
     case home, focus, now, history
+    /// Manage tickets and projects: board and list.
+    case tickets
     /// Prep the next round: pick bosses, quest giver, round length.
     case prep
     /// One local day, `YYYY-MM-DD`.

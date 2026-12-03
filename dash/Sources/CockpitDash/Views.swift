@@ -55,6 +55,7 @@ struct Dash: View {
         case .now: ListScreen(sections: store.nowSections, showWhere: true)
         case .client(let name): ListScreen(sections: store.clientSections[name] ?? [], showWhere: false)
         case .task(let ref): TaskScreen(ref: ref)
+        case .tickets: TicketsScreen()
         case .settings: SettingsScreen()
         case .battle: EmptyView()  // shown by `body`
         }
@@ -71,6 +72,7 @@ struct Sidebar: View {
             entry(.home, skin.cased("Home"), skin.ink.primary, symbol: "square.grid.2x2.fill")
             entry(.focus, skin.cased("Focus"), skin.ink.good, symbol: "timer")
             entry(.now, skin.cased("Now"), skin.ink.ink, open: store.nowOpen, late: store.nowOverdue)
+            entry(.tickets, skin.cased("Tickets"), skin.ink.ink, symbol: "rectangle.split.3x1.fill")
             Divider().overlay(skin.ink.ink.opacity(0.1)).padding(.vertical, 6)
             ForEach(store.board?.accounts ?? []) { a in
                 entry(.client(a.name), a.name, skin.account(a.color), open: a.counts.open, late: a.counts.overdue)

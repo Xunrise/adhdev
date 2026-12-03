@@ -228,7 +228,7 @@ fn session_start(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Re
 pub fn context_text(env: &HookEnv, sid: &str, issue: Option<&tickets::Ticket>, on_cockpit: bool) -> String {
     let x = &env.exe;
     let mut t = format!(
-        "Local ticket tracker (cockpit). Session id: {sid}. Commands: `{x} ready`, `{x} show KEY`, `{x} add \"title\" \"body\"`,\n`{x} claim KEY --session {sid}`, `{x} comment KEY \"text\" --session {sid}`, `{x} close KEY --summary \"...\" --session {sid}`.\nWhen you work on a ticket, claim it first and close it with a short summary when done."
+        "Local ticket tracker (cockpit). Session id: {sid}. Commands: `{x} ready`, `{x} show KEY`, `{x} add \"title\" \"body\"`,\n`{x} claim KEY --session {sid}`, `{x} comment KEY \"text\" --session {sid}`, `{x} close KEY --summary \"...\" --session {sid}`.\nWhen you work on a ticket, claim it first and close it with a short summary when done.\nProjects: `{x} tool project.list`; `{x} tool ticket.add '{{\"project\":\"…\",\"title\":\"…\",\"session\":\"{sid}\"}}'` files a ticket and creates the project if it is new (say so in one line); `project.create`, `project.rename`, `project.delete`, and `ticket.update` / `ticket.set_project` / `ticket.delete` with `\"keys\":[…]` for several tickets at once."
     );
     if let Some(i) = issue {
         t += &format!("\nThis session was started for ticket {} (already claimed): {}\n{}", i.key, i.title, i.body);
@@ -474,7 +474,11 @@ mod tests {
         // no ticket, outside the cockpit: just the tracker paragraph
         let out = start(&c, &t, &env());
         assert!(out.contains("Session id: s1") && out.contains("cockpit ready"));
-        assert!(!out.contains("project") && !out.contains("named pane"));
+        assert!(
+            !out.contains("belongs to the cockpit project")
+                && out.contains("project.create")
+                && !out.contains("named pane")
+        );
 
         // ticket without a project
         let e = HookEnv { tk_issue: Some(plain.clone()), ..env() };
