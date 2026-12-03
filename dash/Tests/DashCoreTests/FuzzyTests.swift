@@ -14,9 +14,11 @@ struct FuzzyTests {
     @Test func prefersWordStartsAndRuns() throws {
         let start = try #require(Fuzzy.score("har", "Harvest"))
         let inside = try #require(Fuzzy.score("har", "Sharp"))
-        let spread = try #require(Fuzzy.score("har", "xhxxaxxr"))
         #expect(start > inside)
-        #expect(inside > spread)
+        #expect(Fuzzy.score("har", "xhxxaxxr") == nil, "letters scattered mid-word are not a match")
+        #expect(Fuzzy.score("fact", "Book all of September (and keep October current)") == nil)
+        #expect(Fuzzy.score("fact", "Set up the Factory") != nil)
+        #expect(Fuzzy.score("hrv", "Book September in Harvest Report View") != nil, "word starts still match")
     }
 
     @Test func everyTokenMustMatchSomeField() {
