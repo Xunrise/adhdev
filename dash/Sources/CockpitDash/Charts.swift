@@ -149,9 +149,13 @@ struct ClientChart: View {
     private struct Part: Identifiable { let account: String; let status: String; let n: Int; var id: String { account + status } }
 
     var body: some View {
-        let parts = bars.flatMap { [Part(account: $0.account, status: "Overdue", n: $0.overdue), Part(account: $0.account, status: "Open", n: $0.open),
-                                    Part(account: $0.account, status: "Waiting", n: $0.waiting)] }
-        let totals = Dictionary(uniqueKeysWithValues: bars.map { ($0.account, $0.total) })
+        // The chart's categories are the titles the user reads; `named` maps one back to its account.
+        let named = Dictionary(bars.map { (store.title(account: $0.account), $0.account) }, uniquingKeysWith: { a, _ in a })
+        let parts = bars.flatMap { b -> [Part] in
+            let t = store.title(account: b.account)
+            return [Part(account: t, status: "Overdue", n: b.overdue), Part(account: t, status: "Open", n: b.open), Part(account: t, status: "Waiting", n: b.waiting)]
+        }
+        let totals = Dictionary(bars.map { (store.title(account: $0.account), $0.total) }, uniquingKeysWith: { a, _ in a })
         Chart(parts) {
             BarMark(x: .value("Items", $0.n), y: .value("Client", $0.account), height: 14)
                 .foregroundStyle(by: .value("Status", $0.status)).cornerRadius(3)
@@ -166,12 +170,12 @@ struct ClientChart: View {
                 GeometryReader { g in
                     let o = proxy.plotFrame.map { g[$0].origin } ?? .zero
                     if let a = hit ?? sel, let y = proxy.position(forY: a), let w = proxy.position(forX: totals[a] ?? 0) {
-                        highlight(color: skin.account(store.hex(account: a)), width: max(w, 4) + 8, origin: CGPoint(x: o.x - 4, y: o.y + y), filling: hit == a)
+                        highlight(color: skin.account(store.hex(account: named[a] ?? a)), width: max(w, 4) + 8, origin: CGPoint(x: o.x - 4, y: o.y + y), filling: hit == a)
                     }
                 }
                 .allowsHitTesting(false)
                 ChartPointer(proxy: proxy, onMove: { p in sel = p.flatMap { proxy.value(atY: $0.y, as: String.self) } },
-                             onTap: { p in if let a: String = proxy.value(atY: p.y) { click(a) } })
+                             onTap: { p in if let a: String = proxy.value(atY: p.y) { click(a, account: named[a] ?? a) } })
             }
         }
         .onChange(of: sel) { _, v in if v != nil { Sound.hover(0.5) } }
@@ -208,9 +212,9 @@ struct ClientChart: View {
         }
     }
 
-    private func click(_ account: String) {
+    private func click(_ title: String, account: String) {
         guard hit == nil else { return }
-        hit = account; fill = 0; relief = 0; reliefOn = false
+        hit = title; fill = 0; relief = 0; reliefOn = false
         Sound.press(); Sound.drag(0.6); Haptics.tap()
         withAnimation(.easeIn(duration: T.barFill)) { fill = 1 }
         Task { @MainActor in

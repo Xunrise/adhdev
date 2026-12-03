@@ -26,9 +26,12 @@ struct AccountScreen: View {
                               onSave: { await store.save($0, account: a.name, project: nil) }, onClose: { managing = false })
             }
         }
-        .onAppear {
-            if nav.manageOnOpen, let a = acc { nav.manageOnOpen = false; open(a) }
-        }
+        .onAppear { openIfAsked() }
+        .onChange(of: nav.manageOnOpen) { openIfAsked() }
+    }
+
+    private func openIfAsked() {
+        if nav.manageOnOpen, let a = acc { nav.manageOnOpen = false; open(a) }
     }
 
     private func open(_ a: Account) { draft = .account(a); managing = true }

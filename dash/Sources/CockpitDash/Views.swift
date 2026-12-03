@@ -1,3 +1,4 @@
+import AppKit
 import DashCore
 import SwiftUI
 
@@ -76,6 +77,10 @@ struct Sidebar: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
+    /// The account being renamed inline, and the name typed so far.
+    @State private var renaming: String?
+    @State private var nameDraft = ""
+    @FocusState private var renameFocus: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -84,15 +89,82 @@ struct Sidebar: View {
             entry(.now, skin.cased("Now"), skin.ink.ink, open: store.nowOpen, late: store.nowOverdue)
             entry(.tickets, skin.cased("Tickets"), skin.ink.ink, symbol: "rectangle.split.3x1.fill")
             Divider().overlay(skin.ink.ink.opacity(0.1)).padding(.vertical, 6)
-            ForEach(store.board?.accounts ?? []) { a in
-                entry(.client(a.name), a.name, skin.account(a.color), open: a.counts.open, late: a.counts.overdue)
-            }
+            ForEach(store.board?.accounts ?? []) { accountRow($0) }
             Spacer()
             entry(.settings, skin.cased("Settings"), skin.ink.ink, symbol: "gearshape.fill")
             NavButton(label: "+ New task") { nav.composing = true }.frame(maxWidth: .infinity)
         }
         .padding(10)
         .background(skin.ink.shade.opacity(0.3))
+    }
+
+    // MARK: Accounts
+
+    @ViewBuilder private func accountRow(_ a: Account) -> some View {
+        if renaming == a.name {
+            renameField(a)
+        } else {
+            entry(.client(a.name), a.title, skin.account(a.color), open: a.counts.open, late: a.counts.overdue)
+                .simultaneousGesture(TapGesture(count: 2).onEnded { startRename(a) })
+                .contextMenu { menu(a) }
+        }
+    }
+
+    @ViewBuilder private func menu(_ a: Account) -> some View {
+        Button("Open") { nav.go(.client(a.name)) }
+        Button("Manage…") { nav.manageOnOpen = true; nav.go(.client(a.name)) }
+        Divider()
+        Button("Rename") { startRename(a) }
+        Menu("Colour") {
+            ForEach(Array(zip(SettingKey.palette, SettingKey.paletteNames)), id: \.0) { hex, name in
+                let on = a.color?.lowercased() == hex
+                Button { Task { _ = await store.updateAccount(a.name, ["color": .string(hex)]) } } label: {
+                    Label { Text((on ? "✓ " : "") + name) } icon: { Image(nsImage: Self.swatch(hex)) }
+                }
+            }
+        }
+        Divider()
+        Button("New task in account…") { nav.composeAccount = a.name; nav.composing = true }
+        Button("Copy name") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(a.title, forType: .string) }
+    }
+
+    /// A small round swatch of an account colour for the menu (not a template, so the menu keeps its colour).
+    private static func swatch(_ hex: String) -> NSImage {
+        let img = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
+            (NSColor(Color(hex: hex) ?? .clear)).setFill()
+            NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)).fill()
+            return true
+        }
+        img.isTemplate = false
+        return img
+    }
+
+    private func startRename(_ a: Account) {
+        nameDraft = a.title
+        renaming = a.name
+        Task { renameFocus = true }
+    }
+
+    /// Enter or losing focus commits; esc cancels. Empty (or the original name) clears the display name.
+    private func commitRename(_ a: Account) {
+        guard renaming == a.name else { return }
+        renaming = nil
+        let v = nameDraft.trimmingCharacters(in: .whitespaces)
+        let new: String? = v.isEmpty || v == a.name ? nil : v
+        guard new != (a.displayName.flatMap { $0.isEmpty ? nil : $0 }) else { return }
+        Task { _ = await store.updateAccount(a.name, ["display_name": new.map(JSONValue.string) ?? .null]) }
+    }
+
+    private func renameField(_ a: Account) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(skin.account(a.color)).frame(width: 8, height: 8)
+            TextField("Name", text: $nameDraft).textFieldStyle(.plain).font(skin.font(.label, 12, .heavy)).focused($renameFocus)
+                .onSubmit { commitRename(a) }
+                .onKeyPress(.escape) { renaming = nil; return .handled }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(skin.ink.primary.opacity(0.6))))
+        .onChange(of: renameFocus) { _, f in if !f { commitRename(a) } }
     }
 
     private func entry(_ target: Screen, _ label: String, _ color: Color, symbol: String? = nil, open: Int? = nil, late: Int = 0) -> some View {

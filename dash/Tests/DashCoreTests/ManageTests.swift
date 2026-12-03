@@ -75,6 +75,7 @@ struct ManageTests {
     }
 
     @Test func theColourPaletteMatchesTheDaemons() throws {
+        #expect(SettingKey.paletteNames.count == SettingKey.palette.count)
         #expect(SettingKey.palette.count == 10 && Set(SettingKey.palette).count == 10)
         let rust = try String(contentsOfFile: #filePath.replacingOccurrences(of: "dash/Tests/DashCoreTests/ManageTests.swift", with: "src/projects.rs"), encoding: .utf8)
         for hex in SettingKey.palette { #expect(rust.contains("\"\(hex)\"")) }

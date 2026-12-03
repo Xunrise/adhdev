@@ -72,7 +72,7 @@ struct QuickLook: View {
                 Text(it.title).font(skin.font(.title, 17, .bold)).lineLimit(1)
                 HStack(spacing: 6) {
                     if let t = it.ticket { Text(t).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat) }
-                    Text("\(entry.account) · \(entry.project)").foregroundColor(color)
+                    Text("\(store.title(account: entry.account)) · \(entry.project)").foregroundColor(color)
                     if let p = detail?.priority ?? it.priority { Text("P\(p)") }
                     Text(detail?.status ?? it.status.raw)
                     if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink) }

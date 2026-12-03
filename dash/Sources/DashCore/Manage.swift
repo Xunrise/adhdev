@@ -67,6 +67,8 @@ public struct SettingKey: Hashable, Sendable {
     public static let jiraModes = ["ingest", "daemon", "off"]
     public static let dueModes = ["write_back", "override", "local_only"]
     public static let archiveChoices = [1, 7, 30]
+    /// What the colours are called, in the same order as `palette`.
+    public static let paletteNames = ["Cyan", "Orange", "Green", "Purple", "Pink", "Blue", "Teal", "Red", "Slate", "Yellow"]
     /// The account colours the daemon accepts (`ACCOUNT_PALETTE`).
     public static let palette = ["#33d9ff", "#ff8c26", "#4dff80", "#bf66ff", "#ff59b3", "#4da6ff", "#26d9a6", "#ff5a5a", "#b3bfd9", "#e6e64d"]
 }

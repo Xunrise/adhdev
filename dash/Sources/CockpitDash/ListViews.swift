@@ -70,7 +70,7 @@ struct ItemRow: View {
                 Text(it.title).font(skin.font(.body, 13, .medium)).strikethrough(it.isDone).opacity(it.isDone ? 0.4 : 1)
                     .underline(hover, color: color.opacity(0.6))
                 HStack(spacing: 8) {
-                    if showWhere { Text("\(entry.account) · \(entry.project)").foregroundColor(color.opacity(0.8)) }
+                    if showWhere { Text("\(store.title(account: entry.account)) · \(entry.project)").foregroundColor(color.opacity(0.8)) }
                     if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(skin.dim(0.5))) }
                     if waiting { Text("waiting on them").foregroundColor(skin.ink.warn) }
                     Text(it.source).opacity(skin.dim(0.3))

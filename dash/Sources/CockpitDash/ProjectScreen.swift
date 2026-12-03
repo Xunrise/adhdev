@@ -37,8 +37,13 @@ struct ProjectScreen: View {
                 }
             }
         }
-        .onAppear { if nav.manageOnOpen, let a = acc, let p = proj { nav.manageOnOpen = false; open(a, p) } }
+        .onAppear { openIfAsked() }
+        .onChange(of: nav.manageOnOpen) { openIfAsked() }
         .onChange(of: store.board?.rev) { selection.formIntersection(Set(proj?.items.map(\.ref) ?? [])) }
+    }
+
+    private func openIfAsked() {
+        if nav.manageOnOpen, let a = acc, let p = proj { nav.manageOnOpen = false; open(a, p) }
     }
 
     private func open(_ a: Account, _ p: Project) { draft = flat ? .flat(a) : .project(p); managing = true }

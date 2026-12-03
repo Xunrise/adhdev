@@ -31,14 +31,18 @@ public enum Picker {
     public static func items(board: Board?, now: [ListSection], activeDays: [String], fights: [(id: Int, title: String)]) -> [PickerItem] {
         var out = screens.map { PickerItem(kind: .screen, title: $0.title, subtitle: "screen", target: .screen($0.name)) }
         out += fights.map { PickerItem(kind: .fight, title: $0.title, subtitle: "fight", target: .fight($0.id)) }
+        let titles = Dictionary(uniqueKeysWithValues: (board?.accounts ?? []).map { ($0.name, $0.title) })
         let open = (board.map(Lists.entries) ?? []).filter { !$0.item.isDone }
         let first = now.flatMap(\.entries)
         let seen = Set(first.map(\.id))
         out += (first + open.filter { !seen.contains($0.id) }).map { e in
-            let where_ = "\(e.account) · \(e.project)"
+            let where_ = "\(titles[e.account] ?? e.account) · \(e.project)"
             return PickerItem(kind: .task, title: e.item.title, subtitle: e.item.ticket.map { "\($0) · \(where_)" } ?? where_, target: .task(e.item.ref))
         }
-        out += (board?.accounts ?? []).map { PickerItem(kind: .client, title: $0.name, subtitle: "client", target: .client($0.name)) }
+        out += (board?.accounts ?? []).map {
+            // The display name is shown; the ingest's name stays searchable.
+            PickerItem(kind: .client, title: $0.title, subtitle: $0.title == $0.name ? "client" : "client · \($0.name)", target: .client($0.name))
+        }
         out += activeDays.map { PickerItem(kind: .day, title: $0, subtitle: "day", target: .day($0)) }
         return out
     }

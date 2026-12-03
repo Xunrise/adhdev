@@ -31,6 +31,7 @@ final class BoardStore {
     /// The length the next block starts with (presets and +/-5 before starting).
     var focusLength = FocusTimer.clamp(Prefs.int(Prefs.Key.focusLength))
     private var accountHex: [String: String] = [:]
+    private var accountTitles: [String: String] = [:]
     /// The latest completion, offered for undo for the undo-toast setting's seconds.
     var undoOffer: UndoOffer?
     /// The round's tier step (1...4) that pitches the completion chord; 1 outside a round.
@@ -100,6 +101,7 @@ final class BoardStore {
         nowOverdue = b.accounts.reduce(0) { $0 + $1.counts.overdue }
         nowSections = Lists.now(b)
         entries = Dictionary(Lists.entries(b).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        accountTitles = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, $0.title) })
         accountHex = Dictionary(uniqueKeysWithValues: b.accounts.compactMap { a in a.color.map { (a.name, $0) } })
         charts = ChartAggregates(board: b, blocks: blocks)
         board = b
@@ -109,6 +111,9 @@ final class BoardStore {
         dismissedBreak = focus?.last?.id
         breakOffer = nil
     }
+
+    /// What the UI calls an account: its display name, else the name the ingest gave it.
+    func title(account: String) -> String { accountTitles[account] ?? account }
 
     /// The board's `#rrggbb` for an account; the skin turns it into a colour.
     func hex(account: String) -> String? { accountHex[account] }

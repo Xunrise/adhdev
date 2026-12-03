@@ -16,9 +16,9 @@ struct TaskScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
-                    NavButton(label: "← \(entry?.account ?? "Home")") { nav.go(entry.map { .client($0.account) } ?? .home) }
+                    NavButton(label: "← \(entry.map { store.title(account: $0.account) } ?? "Home")") { nav.go(entry.map { .client($0.account) } ?? .home) }
                     if let e = entry {
-                        Text("\(e.account) · \(e.project)").font(skin.font(.label, 11, .semibold)).foregroundColor(color)
+                        Text("\(store.title(account: e.account)) · \(e.project)").font(skin.font(.label, 11, .semibold)).foregroundColor(color)
                     }
                     Spacer()
                     if let e = entry, !e.item.isDone { StartFocusButton(ref: ref) }

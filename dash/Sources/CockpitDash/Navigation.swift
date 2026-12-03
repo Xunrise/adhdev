@@ -53,6 +53,8 @@ final class Navigator {
     var managing = false
     /// The next account or project view opens with Manage up (the sidebar's "Manage…").
     var manageOnOpen = false
+    /// The account the new-task sheet was opened for (its menu's "New task in account…").
+    var composeAccount: String?
     /// The `?` key card.
     var showKeys = false
     /// Which half the keyboard drives: Tab switches. In the sidebar, j/k move `sidebarPick` and ⏎ opens it.
