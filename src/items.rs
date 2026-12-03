@@ -97,18 +97,20 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
 
 // Outbox: local changes to external items that the Cowork job writes back to the source. Rows are written in the
 // transaction of the change itself. `done` and `undo` of one item collapse: an opposite pending row is deleted
-// instead of adding a new one (net effect on the source is nil), a repeat of the pending op is dropped.
+// instead of adding a new one (net effect on the source is nil), a repeat of the pending op is dropped. Other ops
+// (`mirror`, `due`) never touch the `done`/`undo` rows.
 
+/// A status change the source has not seen yet: only `done` and `undo` carry one.
 fn has_pending(conn: &Connection, source: &str, ext: &str) -> Result<bool> {
     Ok(conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM outbox WHERE source=? AND ext_id=? AND acked IS NULL)",
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE source=? AND ext_id=? AND acked IS NULL AND op IN ('done','undo'))",
         [source, ext],
         |r| r.get(0),
     )?)
 }
 
 fn push(conn: &Connection, at: &str, source: &str, ext: &str, op: &str, payload: Value) -> Result<()> {
-    if op != "mirror" {
+    if matches!(op, "done" | "undo") {
         let last: Option<(i64, String)> = conn
             .query_row(
                 "SELECT id, op FROM outbox WHERE source=? AND ext_id=? AND acked IS NULL AND op IN ('done','undo')
@@ -563,5 +565,24 @@ mod tests {
         done(&c, T0, "secretary:n2").unwrap();
         one(&c, T0, json!({"ext_id":"n1","title":"new","status":"todo"})).unwrap();
         assert_eq!(status(&c, "n1").0, "todo");
+    }
+
+    #[test]
+    fn only_done_and_undo_collapse_and_guard_the_status() {
+        let (_d, c) = temp_db();
+        one(&c, T0, json!({"ext_id":"n1","title":"t"})).unwrap();
+        done(&c, T0, "secretary:n1").unwrap();
+        // a `due` or `mirror` row next to a pending `done` leaves it alone, and is not collapsed by it
+        push(&c, "x", "secretary", "n1", "due", json!({"due": "2026-12-09", "previous": null})).unwrap();
+        push(&c, "x", "secretary", "n1", "mirror", json!({"ticket": "K-1"})).unwrap();
+        let o: Vec<String> = ops(&c).into_iter().map(|o| o.1).collect();
+        assert_eq!(o, ["done", "due", "mirror"]);
+        // ... and an undo still cancels the done, whatever lies between them
+        undo(&c, "secretary:n1").unwrap();
+        let o: Vec<String> = ops(&c).into_iter().map(|o| o.1).collect();
+        assert_eq!(o, ["due", "mirror"]);
+        // pending due/mirror rows alone do not freeze the status
+        one(&c, T0 + 1000, json!({"ext_id":"n1","title":"t","status":"waiting"})).unwrap();
+        assert_eq!(status(&c, "n1").0, "waiting");
     }
 }
