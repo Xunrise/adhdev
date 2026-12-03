@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// XP for finishing an item (a ticket or an external commitment).
 pub const ITEM_XP: i64 = 10;
+/// Extra XP for closing a quick task: a ticket worked with Claude outside any round. Kept below a round's bounty.
+pub const QUICK_XP: i64 = 15;
 /// XP for a flat focus block (blocks fought as rounds are scored by the round instead).
 pub const FOCUS_BLOCK_XP: i64 = 25;
 
@@ -292,6 +294,11 @@ mod tests {
 
     fn d(s: &str) -> NaiveDate {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn a_quick_task_pays_less_than_a_round_boss() {
+        assert!(((ITEM_XP + QUICK_XP) as f64) < BOUNTY_CLAUDE);
     }
 
     #[test]

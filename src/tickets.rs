@@ -252,7 +252,9 @@ pub fn close(conn: &Connection, key: &str, session: Option<&str>, summary: &str)
         parts.push(format!("commits:\n{commits}"));
     }
     event(conn, key, session, "closed", &parts.join("\n\n"))?;
-    crate::xp::award_item(conn, &now_iso(), &format!("cockpit:{key}"), &ticket.title)?;
+    let at = now_iso();
+    crate::xp::award_item(conn, &at, &format!("cockpit:{key}"), &ticket.title)?;
+    crate::xp::award_quick(conn, &at, key, &ticket.title)?;
     crate::items::outbox_ticket(conn, key, "done")
 }
 
@@ -311,10 +313,45 @@ pub fn ticket_of_session(conn: &Connection, session: &str) -> Result<Option<Tick
 pub mod tests {
     use super::*;
     use crate::db::temp_db;
+    use crate::score::{ITEM_XP, QUICK_XP};
     use serde_json::json;
 
     pub fn new(repo: &str, title: &str) -> NewTicket {
         NewTicket { repo: repo.into(), title: title.into(), ..Default::default() }
+    }
+
+    fn session(c: &Connection, key: &str) {
+        c.execute(
+            "INSERT INTO acp_sessions(key,cwd,kind,started) VALUES(?,'/tmp','claude','2026-12-03T09:00:00Z')",
+            [key],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_quick_task_pays_a_bonus_once_and_undo_takes_it_back() {
+        let (_d, c) = temp_db();
+        let k = create(&c, new("r", "between meetings")).unwrap();
+        session(&c, &k);
+        close(&c, &k, None, "").unwrap();
+        assert_eq!(crate::xp::total(&c).unwrap(), ITEM_XP + QUICK_XP);
+        close(&c, &k, None, "").unwrap();
+        assert_eq!(crate::xp::total(&c).unwrap(), ITEM_XP + QUICK_XP);
+        reopen(&c, &k).unwrap();
+        assert_eq!(crate::xp::total(&c).unwrap(), 0);
+    }
+
+    #[test]
+    fn no_quick_bonus_without_claude_or_for_a_round_boss() {
+        let (_d, c) = temp_db();
+        let solo = create(&c, new("r", "by hand")).unwrap();
+        let boss = create(&c, new("r", "planned")).unwrap();
+        session(&c, &boss);
+        let lineup = crate::focus::parse_lineup(&json!([boss])).unwrap();
+        crate::focus::start_round(&c, 0, 25, &lineup, None, None).unwrap();
+        close(&c, &solo, None, "").unwrap();
+        close(&c, &boss, None, "").unwrap();
+        assert_eq!(crate::xp::total(&c).unwrap(), 2 * ITEM_XP);
     }
 
     #[test]

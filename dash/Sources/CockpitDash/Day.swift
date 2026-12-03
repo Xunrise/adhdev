@@ -59,7 +59,7 @@ private struct TimelineRow: View {
     /// The board item the row is about, when it is still listed (items older than the board window are not).
     private var target: String? {
         switch entry.kind {
-        case "item": store.entries[entry.ref] != nil ? entry.ref : nil
+        case "item", "quick": store.entries[entry.ref] != nil ? entry.ref : nil
         case "focus": store.entries[entry.title] != nil ? entry.title : nil
         default: nil
         }
@@ -70,6 +70,7 @@ private struct TimelineRow: View {
         case "focus": ("timer", skin.ink.good)
         case "round": ("flag.checkered", skin.ink.xp)
         case "prep": ("list.bullet.clipboard", skin.ink.warn)
+        case "quick": ("bolt.fill", skin.ink.xp)
         default: ("checkmark.circle.fill", skin.ink.primary)
         }
         let name = target.flatMap { store.entries[$0]?.item.title } ?? (entry.title.contains(":") ? entry.ref : entry.title)
