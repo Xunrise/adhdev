@@ -105,6 +105,15 @@ enum Sound {
         s.voices += new.map { Voice(kind: $0.kind, f: $0.f, start: s.t + $0.start, dur: $0.dur, amp: $0.amp * gain) }
     }
 
+    /// ⌘M: flips the master switch (the one in Settings) and says so. Clicks when the sound comes back.
+    static func toggleMaster() -> Flash {
+        let key = Prefs.onKey(Prefs.masterKey)
+        let on = !Prefs.level(Prefs.masterKey).on
+        UserDefaults.standard.set(on, forKey: key)
+        if on { click() }
+        return on ? Flash(symbol: "speaker.wave.2.fill", text: "Sound on") : Flash(symbol: "speaker.slash.fill", text: "Muted")
+    }
+
     /// A representative call per sound, for the settings screen's ▶ buttons.
     static func preview(_ id: SoundID) {
         switch id {

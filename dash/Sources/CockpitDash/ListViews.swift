@@ -6,8 +6,10 @@ import SwiftUI
 struct ListScreen: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
+    @Environment(Navigator.self) private var nav
     let sections: [ListSection]
     let showWhere: Bool
+    @State private var selected: String?
 
     var body: some View {
         ScrollView {
@@ -20,12 +22,13 @@ struct ListScreen: View {
                 ForEach(sections) { s in
                     Text("\(skin.id == .cozy ? s.plain : s.title) · \(s.entries.count)").font(skin.font(.label, 11, .heavy))
                         .foregroundColor(color(s)).padding(.leading, 4).padding(.top, 16)
-                    ForEach(s.entries) { ItemRow(entry: $0, showWhere: showWhere) }
+                    ForEach(s.entries) { e in ItemRow(entry: e, showWhere: showWhere).keySelected(selected == e.id).id(e.id) }
                 }
             }
             .padding(20)
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.board?.rev)
         }
+        .keyList(sections.flatMap(\.entries).map(\.id), selected: $selected) { nav.go(.task($0)) }
     }
 
     private func color(_ s: ListSection) -> Color {

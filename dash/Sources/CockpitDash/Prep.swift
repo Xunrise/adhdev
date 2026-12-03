@@ -8,6 +8,7 @@ struct PrepScreen: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(RoundStore.self) private var rounds
+    @Environment(Navigator.self) private var nav
     /// Where external items are mirrored, new goals are invented and the quest giver works.
     @AppStorage("prepProject") private var project = ""
     @State private var query = ""
@@ -46,6 +47,11 @@ struct PrepScreen: View {
         .animation(.easeOut(duration: 0.15), value: look)
         .focusable().focused($focus, equals: .keys).focusEffectDisabled()
         .onKeyPress(phases: .down) { key($0, list) }
+        .onChange(of: nav.listCommand) { _, c in
+            // ⏎ reaches `key` itself; j/k/gg/G/⌃d/⌃u arrive here.
+            guard !nav.picking, case .move(let m) = c.action else { return }
+            if case .by(let n) = m { step(n, list) } else { selected = ListNav.apply(m, from: selected, in: list.map(\.id)); if look != nil { look = selected } }
+        }
         .onAppear { focus = .keys }
         .task { await rounds.reportPrep(readOnly: true) }
         .onDisappear { Task { await rounds.reportPrep() } }

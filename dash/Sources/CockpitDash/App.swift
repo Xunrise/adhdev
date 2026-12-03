@@ -41,11 +41,24 @@ struct CockpitDashApp: App {
                     Swipe.install { dir in
                         if case .battle = nav.screen { fights.cycleTarget(by: -dir) } else { nav.swipe(dir) }
                     }
+                    Keys.install(nav: nav, clients: { store.board?.accounts.map(\.name) ?? [] },
+                                 today: { store.charts?.today ?? store.board?.today ?? "" })
                 }
         }
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { nav.go(.settings) }.keyboardShortcut(",")
+            }
+            CommandGroup(after: .sidebar) {
+                Button("Quick Open…") { nav.composing = false; nav.picking.toggle() }.keyboardShortcut("k")
+                Button("Keyboard Shortcuts") { nav.showKeys.toggle() }
+            }
+            // ⌘M mutes instead of minimizing; Minimize and Zoom stay in the Window menu without a shortcut.
+            CommandGroup(replacing: .windowSize) {
+                Button("Minimize") { NSApp.keyWindow?.miniaturize(nil) }
+                Button("Zoom") { NSApp.keyWindow?.zoom(nil) }
+                Divider()
+                Button("Mute Sounds") { nav.flash = Sound.toggleMaster() }.keyboardShortcut("m")
             }
         }
     }
