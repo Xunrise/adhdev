@@ -388,6 +388,18 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "item.set_due",
+        desc: "Set or clear due dates of items (source:ext_id) and tickets (cockpit:KEY), all or nothing. The project's due_edits decides: write_back queues a `due` outbox row, override and local_only keep the date in the cockpit (local_only refuses an unmirrored external item)",
+        params: &[("dues", "object {ref: \"YYYY-MM-DD\" or null}, one date per ref")],
+        run: |c, a| {
+            let dues: Option<Vec<(String, Option<String>)>> = a["dues"].as_object().and_then(|m| {
+                m.iter().map(|(r, v)| (v.is_null() || v.is_string()).then(|| (r.clone(), v.as_str().map(String::from)))).collect()
+            });
+            let dues = dues.filter(|d| !d.is_empty()).ok_or_else(|| anyhow!("dues must be a non-empty object {{ref: \"YYYY-MM-DD\" or null}}"))?;
+            Ok(json!({"set": items::set_due(&c.db()?, c.now(), &dues)?}))
+        },
+    },
+    Tool {
         name: "item.mirror",
         desc: "Mirror an external item as a ticket in a cockpit project (idempotent); returns the ticket key",
         params: &[("ref", "external item ref, e.g. secretary:abc"), ("project", "cockpit project"), ("repo", "optional repo; defaults to the project's repo")],
@@ -818,6 +830,37 @@ mod tests {
     }
 
     #[test]
+    fn item_set_due_takes_one_date_per_ref() {
+        let (_d, mut c) = ctx();
+        c.clock = std::sync::Arc::new(|| 1_796_000_000_000);
+        let conn = c.db().unwrap();
+        items::ingest(
+            &conn,
+            c.now(),
+            "secretary",
+            &[json!({"ext_id": "n1", "title": "a"}), json!({"ext_id": "n2", "title": "b"})],
+        )
+        .unwrap();
+        let k = mk(&c, "r", None);
+        let v = t(
+            &c,
+            "item.set_due",
+            json!({"dues": {"secretary:n1": "2026-12-05", "secretary:n2": null, format!("cockpit:{k}"): "2026-12-06"}}),
+        );
+        assert_eq!(v["set"], 3);
+        let due: Option<String> = conn.query_row("SELECT due FROM items WHERE ext_id='n1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(due.as_deref(), Some("2026-12-05"));
+        assert!(call(&c, "item.set_due", json!({})).is_err());
+        assert!(call(&c, "item.set_due", json!({"dues": {}})).is_err());
+        assert!(call(&c, "item.set_due", json!({"dues": {"secretary:n1": 5}})).is_err());
+        assert!(
+            call(&c, "item.set_due", json!({"dues": {"secretary:n1": "2026-12-07", "secretary:zz": null}})).is_err()
+        );
+        let due: Option<String> = conn.query_row("SELECT due FROM items WHERE ext_id='n1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(due.as_deref(), Some("2026-12-05"), "all or nothing");
+    }
+
+    #[test]
     fn registry_has_every_documented_tool() {
         let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
         for n in [
@@ -839,6 +882,7 @@ mod tests {
             "item.done",
             "item.undo",
             "item.mirror",
+            "item.set_due",
             "project.set_account",
             "account.update",
             "board_project.update",

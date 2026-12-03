@@ -1,6 +1,6 @@
 //! Accounts and external items: ingest from a source (the Secretary job), mirroring an item as a local
 //! ticket, and finishing or undoing items.
-use crate::util::{iso_from_ms, ms_from_iso, NotFound};
+use crate::util::{iso_from_ms, ms_from_iso, Conflict, NotFound};
 use crate::{projects, tickets, xp};
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::NaiveDate;
@@ -61,13 +61,21 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
         d => d,
     };
     let account = opt(it, "account")?;
-    let before: Option<String> = conn
-        .query_row("SELECT status FROM items WHERE source=? AND ext_id=?", params![source, ext], |r| r.get(0))
+    let stored: Option<(String, Option<String>)> = conn
+        .query_row("SELECT status, due FROM items WHERE source=? AND ext_id=?", params![source, ext], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
         .optional()?;
-    // a local change the source has not seen yet wins: keep the local status (and its done_at) until it is acked
+    let before = stored.as_ref().map(|s| s.0.clone());
+    // a local change the source has not seen yet wins: keep the local status (and its done_at) until it is acked,
+    // and the local due date while a `due` row is pending. `due_local` is not in the upsert: ingest never touches it.
     let status = match before.clone() {
-        Some(b) if has_pending(conn, source, &ext)? => b,
+        Some(b) if has_pending(conn, source, &ext, "done", "undo")? => b,
         _ => status,
+    };
+    let due = match stored {
+        Some((_, d)) if has_pending(conn, source, &ext, "due", "due")? => d,
+        _ => due,
     };
     let done_at = (status == "done").then(|| done_at.unwrap_or_else(|| iso_from_ms(now_ms)));
     conn.execute(
@@ -100,11 +108,11 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
 // instead of adding a new one (net effect on the source is nil), a repeat of the pending op is dropped. Other ops
 // (`mirror`, `due`) never touch the `done`/`undo` rows.
 
-/// A status change the source has not seen yet: only `done` and `undo` carry one.
-fn has_pending(conn: &Connection, source: &str, ext: &str) -> Result<bool> {
+/// A change of op `a` or `b` the source has not seen yet. For the status that is `done`/`undo`, for the due date `due`.
+fn has_pending(conn: &Connection, source: &str, ext: &str, a: &str, b: &str) -> Result<bool> {
     Ok(conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM outbox WHERE source=? AND ext_id=? AND acked IS NULL AND op IN ('done','undo'))",
-        [source, ext],
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE source=? AND ext_id=? AND acked IS NULL AND op IN (?3,?4))",
+        [source, ext, a, b],
         |r| r.get(0),
     )?)
 }
@@ -197,13 +205,27 @@ struct Item {
     url: Option<String>,
     status: String,
     ticket: Option<String>,
+    account: Option<String>,
+    project: Option<String>,
 }
 
 fn item(conn: &Connection, r: &str) -> Result<Item> {
     let (src, ext) = split_ref(r)?;
-    conn.query_row("SELECT title,due,url,status,ticket FROM items WHERE source=? AND ext_id=?", [src, ext], |x| {
-        Ok(Item { title: x.get(0)?, due: x.get(1)?, url: x.get(2)?, status: x.get(3)?, ticket: x.get(4)? })
-    })
+    conn.query_row(
+        "SELECT title,due,url,status,ticket,account,project FROM items WHERE source=? AND ext_id=?",
+        [src, ext],
+        |x| {
+            Ok(Item {
+                title: x.get(0)?,
+                due: x.get(1)?,
+                url: x.get(2)?,
+                status: x.get(3)?,
+                ticket: x.get(4)?,
+                account: x.get(5)?,
+                project: x.get(6)?,
+            })
+        },
+    )
     .optional()?
     .ok_or_else(|| NotFound(format!("no item {r}")).into())
 }
@@ -249,6 +271,59 @@ pub fn mirror(conn: &Connection, r: &str, project: &str, repo: Option<&str>) -> 
     push(&tx, &crate::util::now_iso(), src, ext, "mirror", json!({"ticket": key}))?;
     tx.commit()?;
     Ok(key)
+}
+
+/// Sets or clears (`None`) the due date of items and cockpit tickets, `(ref, date)` each, all or nothing. What it
+/// changes depends on the due-date mode of the item's project (see `projects::due_mode`):
+/// `write_back` sets `items.due` and queues a `due` outbox row (a pending one of the item is replaced), `override`
+/// sets `due_local`, `local_only` sets `due_local` of a mirrored item and refuses an unmirrored one. A ticket
+/// always takes `tickets.due`. Returns how many refs it set.
+pub fn set_due(conn: &Connection, now_ms: i64, dues: &[(String, Option<String>)]) -> Result<usize> {
+    let tx = conn.unchecked_transaction()?;
+    let at = iso_from_ms(now_ms);
+    for (r, date) in dues {
+        let (src, key) = split_ref(r)?;
+        if date.as_deref().is_some_and(|d| d.len() != 10 || d.parse::<NaiveDate>().is_err()) {
+            bail!("due of {r} must be YYYY-MM-DD or null");
+        }
+        if src == "cockpit" {
+            if tx.execute("UPDATE tickets SET due=? WHERE key=?", params![date, key])? == 0 {
+                return Err(NotFound(format!("no ticket {key}")).into());
+            }
+            continue;
+        }
+        let it = item(&tx, r)?;
+        let mode = projects::due_mode(
+            &tx,
+            it.account.as_deref().unwrap_or_default(),
+            it.project.as_deref().unwrap_or_default(),
+        )?;
+        let local = |tx: &Connection| -> Result<()> {
+            let v = Some(date.clone().unwrap_or_default());
+            tx.execute("UPDATE items SET due_local=? WHERE source=? AND ext_id=?", params![v, src, key])?;
+            Ok(())
+        };
+        match mode.as_str() {
+            "override" => local(&tx)?,
+            "local_only" if it.ticket.is_some() => local(&tx)?,
+            "local_only" => {
+                bail!(Conflict(format!("{r} is not mirrored: its due date is read-only in local_only mode")))
+            }
+            _ => {
+                tx.execute(
+                    "UPDATE items SET due=?, due_local=NULL, updated=? WHERE source=? AND ext_id=?",
+                    params![date, at, src, key],
+                )?;
+                tx.execute(
+                    "DELETE FROM outbox WHERE source=? AND ext_id=? AND op='due' AND acked IS NULL",
+                    [src, key],
+                )?;
+                push(&tx, &at, src, key, "due", json!({"due": date, "previous": it.due}))?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(dues.len())
 }
 
 /// Finishes an item or a cockpit ticket (`cockpit:KEY`) and returns the XP it earned (0 when already done).
@@ -584,5 +659,117 @@ mod tests {
         // pending due/mirror rows alone do not freeze the status
         one(&c, T0 + 1000, json!({"ext_id":"n1","title":"t","status":"waiting"})).unwrap();
         assert_eq!(status(&c, "n1").0, "waiting");
+    }
+
+    fn set_mode(c: &Connection, mode: &str) {
+        projects::ensure_account(c, "PSA").unwrap();
+        let f = json!({"due_edits": mode});
+        projects::update_account(c, "PSA", f.as_object().unwrap()).unwrap();
+    }
+
+    fn due_cols(c: &Connection, ext: &str) -> (Option<String>, Option<String>) {
+        c.query_row("SELECT due, due_local FROM items WHERE ext_id=?", [ext], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
+    }
+
+    fn tdue(c: &Connection, key: &str) -> Option<String> {
+        c.query_row("SELECT due FROM tickets WHERE key=?", [key], |r| r.get(0)).unwrap()
+    }
+
+    fn d(r: &str, v: Option<&str>) -> (String, Option<String>) {
+        (r.into(), v.map(Into::into))
+    }
+
+    const ITEM: &str = r#"{"ext_id":"n1","title":"t","account":"PSA","project":"X","due":"2026-12-05"}"#;
+
+    #[test]
+    fn write_back_sets_the_due_queues_a_row_and_the_last_one_wins() {
+        let (_d, c) = temp_db();
+        one(&c, T0, serde_json::from_str(ITEM).unwrap()).unwrap();
+        set_due(&c, T0, &[d("secretary:n1", Some("2026-12-09"))]).unwrap();
+        assert_eq!(due_cols(&c, "n1"), (Some("2026-12-09".into()), None));
+        set_due(&c, T0, &[d("secretary:n1", None)]).unwrap();
+        assert_eq!(due_cols(&c, "n1").0, None);
+        assert_eq!(
+            ops(&c),
+            vec![("n1".into(), "due".into(), json!({"due": null, "previous": "2026-12-09"}))],
+            "one pending due row, the last write"
+        );
+        assert!(set_due(&c, T0, &[d("secretary:n1", Some("2026-12-1"))]).is_err());
+        assert!(set_due(&c, T0, &[d("secretary:nope", None)]).unwrap_err().downcast_ref::<NotFound>().is_some());
+    }
+
+    #[test]
+    fn a_pending_due_survives_a_done_and_a_pending_done_survives_a_due() {
+        let (_d, c) = temp_db();
+        one(&c, T0, serde_json::from_str(ITEM).unwrap()).unwrap();
+        done(&c, T0, "secretary:n1").unwrap();
+        set_due(&c, T0, &[d("secretary:n1", Some("2026-12-09"))]).unwrap();
+        let o: Vec<String> = ops(&c).into_iter().map(|o| o.1).collect();
+        assert_eq!(o, ["done", "due"]);
+        undo(&c, "secretary:n1").unwrap();
+        let o: Vec<String> = ops(&c).into_iter().map(|o| o.1).collect();
+        assert_eq!(o, ["due"], "undo cancels the done, not the due");
+    }
+
+    #[test]
+    fn ingest_keeps_the_due_while_a_due_row_is_pending_and_never_touches_due_local() {
+        let (_d, c) = temp_db();
+        one(&c, T0, serde_json::from_str(ITEM).unwrap()).unwrap();
+        set_due(&c, T0, &[d("secretary:n1", Some("2026-12-09"))]).unwrap();
+        one(&c, T0 + 1000, json!({"ext_id":"n1","title":"new","account":"PSA","project":"X","due":"2026-12-05"}))
+            .unwrap();
+        assert_eq!(due_cols(&c, "n1").0.as_deref(), Some("2026-12-09"), "the stored due wins while pending");
+        let t: String = c.query_row("SELECT title FROM items", [], |r| r.get(0)).unwrap();
+        assert_eq!(t, "new", "other fields still update");
+        let ids: Vec<i64> = pending(&c, None).unwrap().iter().map(|r| r["id"].as_i64().unwrap()).collect();
+        ack(&c, T0, &ids).unwrap();
+        one(&c, T0 + 2000, json!({"ext_id":"n1","title":"new","account":"PSA","project":"X","due":"2026-12-05"}))
+            .unwrap();
+        assert_eq!(due_cols(&c, "n1").0.as_deref(), Some("2026-12-05"), "after the ack Notion's date wins");
+        // the override is stored apart and every ingest, with or without a due, leaves it alone
+        c.execute("UPDATE items SET due_local='2026-12-20'", []).unwrap();
+        one(&c, T0 + 3000, json!({"ext_id":"n1","title":"new","account":"PSA","project":"X"})).unwrap();
+        assert_eq!(due_cols(&c, "n1"), (None, Some("2026-12-20".into())));
+    }
+
+    #[test]
+    fn override_and_local_only_keep_the_date_local() {
+        let (_d, c) = temp_db();
+        project(&c);
+        set_mode(&c, "override");
+        one(&c, T0, serde_json::from_str(ITEM).unwrap()).unwrap();
+        set_due(&c, T0, &[d("secretary:n1", Some("2026-12-09"))]).unwrap();
+        assert_eq!(due_cols(&c, "n1"), (Some("2026-12-05".into()), Some("2026-12-09".into())));
+        set_due(&c, T0, &[d("secretary:n1", None)]).unwrap();
+        assert_eq!(due_cols(&c, "n1").1.as_deref(), Some(""), "cleared locally");
+        assert!(ops(&c).is_empty(), "nothing is written back");
+        // local_only: an unmirrored item is refused and the whole batch rolls back
+        set_mode(&c, "local_only");
+        one(&c, T0, json!({"ext_id":"n2","title":"t2","account":"PSA","project":"X"})).unwrap();
+        let k = tickets::create(
+            &c,
+            tickets::NewTicket {
+                repo: "r".into(),
+                title: "mine".into(),
+                project: Some("P".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let both = [
+            d(&format!("cockpit:{k}"), Some("2026-12-11")),
+            d("secretary:n1", Some("2026-12-30")),
+            d("secretary:n2", Some("2026-12-31")),
+        ];
+        let e = set_due(&c, T0, &both).unwrap_err();
+        assert!(e.downcast_ref::<Conflict>().is_some(), "{e:#}");
+        assert_eq!(due_cols(&c, "n1").1.as_deref(), Some(""), "rolled back");
+        assert_eq!(tdue(&c, &k), None, "rolled back");
+        // a mirrored item counts as local
+        mirror(&c, "secretary:n2", "P", None).unwrap();
+        set_due(&c, T0, &[both[0].clone(), both[2].clone()]).unwrap();
+        assert_eq!(due_cols(&c, "n2"), (None, Some("2026-12-31".into())));
+        assert_eq!(tdue(&c, &k).as_deref(), Some("2026-12-11"));
+        assert!(ops(&c).iter().all(|o| o.1 == "mirror"));
     }
 }
