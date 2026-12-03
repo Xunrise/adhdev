@@ -37,20 +37,14 @@ public enum PrepPick {
 
     public static func flat(_ groups: [Group]) -> [Entry] { groups.flatMap(\.entries) }
 
-    /// The ref the selection lands on after ↑ (`-1`) or ↓ (`+1`): the ends hold, and no selection starts at the
-    /// nearest end.
+    /// The ref the selection lands on after ↑ (`-1`) or ↓ (`+1`); see `ListNav.move`.
     public static func move(from ref: String?, in list: [Entry], by step: Int) -> String? {
-        guard !list.isEmpty else { return nil }
-        guard let ref, let i = list.firstIndex(where: { $0.item.ref == ref }) else { return (step < 0 ? list.last : list.first)?.item.ref }
-        return list[min(list.count - 1, max(0, i + step))].item.ref
+        ListNav.move(from: ref, in: list.map(\.item.ref), by: step)
     }
 
-    /// Where the selection goes when `ref` leaves the list (added, say): the item that takes its place, else the one
-    /// before it.
+    /// Where the selection goes when `ref` leaves the list; see `ListNav.after`.
     public static func after(removing ref: String, in list: [Entry]) -> String? {
-        guard let i = list.firstIndex(where: { $0.item.ref == ref }) else { return nil }
-        if i + 1 < list.count { return list[i + 1].item.ref }
-        return i > 0 ? list[i - 1].item.ref : nil
+        ListNav.after(removing: ref, in: list.map(\.item.ref))
     }
 
     /// `keys` with `key` moved in front of `target` (to the end when `target` is nil or unknown).

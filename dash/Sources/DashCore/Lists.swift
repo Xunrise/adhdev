@@ -71,3 +71,35 @@ public enum Lists {
         es.enumerated().sorted { less($0.element, $1.element) || (!less($1.element, $0.element) && $0.offset < $1.offset) }.map(\.element)
     }
 }
+
+/// Keyboard selection over a list of row ids, shared by every list screen and Prep's Pick column.
+public enum ListNav {
+    /// A selection step: by n rows (negative is up), or to either end.
+    public enum Move: Equatable, Sendable {
+        case by(Int), first, last
+    }
+
+    public static func apply(_ m: Move, from ref: String?, in list: [String]) -> String? {
+        switch m {
+        case .by(let n): move(from: ref, in: list, by: n)
+        case .first: list.first
+        case .last: list.last
+        }
+    }
+
+    /// The id the selection lands on after moving `step` rows: the ends hold, and no selection starts at the
+    /// nearest end.
+    public static func move(from ref: String?, in list: [String], by step: Int) -> String? {
+        guard !list.isEmpty else { return nil }
+        guard let ref, let i = list.firstIndex(of: ref) else { return step < 0 ? list.last : list.first }
+        return list[min(list.count - 1, max(0, i + step))]
+    }
+
+    /// Where the selection goes when `ref` leaves the list (added, say): the row that takes its place, else the
+    /// one before it.
+    public static func after(removing ref: String, in list: [String]) -> String? {
+        guard let i = list.firstIndex(of: ref) else { return nil }
+        if i + 1 < list.count { return list[i + 1] }
+        return i > 0 ? list[i - 1] : nil
+    }
+}

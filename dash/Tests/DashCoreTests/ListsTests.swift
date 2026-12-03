@@ -94,3 +94,14 @@ struct TolerantDecodingTests {
         #expect(!t.isClosed)
     }
 }
+
+struct ListNavTests {
+    @Test func movesAndJumps() {
+        let l = ["a", "b", "c"]
+        #expect(ListNav.apply(.by(10), from: "a", in: l) == "c")
+        #expect(ListNav.apply(.by(-10), from: "c", in: l) == "a")
+        #expect(ListNav.apply(.first, from: "b", in: l) == "a")
+        #expect(ListNav.apply(.last, from: nil, in: l) == "c")
+        #expect(ListNav.apply(.last, from: nil, in: []) == nil)
+    }
+}
