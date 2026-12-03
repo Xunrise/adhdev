@@ -3,7 +3,7 @@ import SwiftUI
 
 private typealias B = Tuning.Battle
 
-/// The bottom bar, full width: the answer pin, then target chip, input, Interrupt, Flee and the defeat slider, then a
+/// The bottom bar, full width: the answer pin, then target chip, input, Interrupt, Flee and the defeat hold-release, then a
 /// hint row. The real field is invisible; its letters are drawn so each can pop. Enter charges the text and fires it
 /// letter by letter (with the answer pin set, as an answer to that question), Shift+Enter adds a line.
 struct BottomBar: View {
@@ -29,7 +29,7 @@ struct BottomBar: View {
                 NavButton(label: skin.wording.flee) { fleeing = true }
                     .popover(isPresented: $fleeing) { fleeMenu }
                 Text(skin.cased(skin.wording.defeat) + " \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.5))
-                CompleteSlider(color: skin.ink.boss) { await victory() }.id(target)
+                HoldRelease(color: skin.ink.boss, doneLabel: skin.cased(skin.wording.defeat)) { await victory() }.id(target)
             }
             hints
         }
@@ -82,7 +82,7 @@ struct BottomBar: View {
         .padding(14)
     }
 
-    /// The heavy slider: the boss bursts, then the daemon closes the ticket and removes it from the fight.
+    /// Hold-release fired: the boss bursts, then the daemon closes the ticket and removes it from the fight.
     private func victory() async -> Bool {
         guard let k = target, let a = battle.anim[k] else { return false }
         let look = BossLook.of(fights.session(k)?.view?.state ?? fights.boss(k)?.boss.session.state ?? .none)

@@ -3,24 +3,28 @@ import Testing
 
 /// Snapshot of the tuned values. If this fails, a feel-defining number changed.
 struct TuningTests {
-    @Test func slider() {
-        typealias T = Tuning.Slider
-        #expect([T.width, T.knob, T.travel] == [196, 34, 158])
-        #expect(T.travel == T.width - T.knob - 4)
-        #expect([T.stick, T.stickFriction, T.resistance] == [45, 0.06, 0.35])
-        #expect([T.knobResponse, T.knobDamping, T.commitAt] == [0.42, 0.92, 0.9])
-        #expect(T.detents == 8)
+    @Test func check() {
+        typealias T = Tuning.Check
+        #expect([T.size, T.slot, T.pop, T.hoverScale] == [24, 196, 1.3, 1.08])
+        #expect([T.stroke, T.sparkDistance, T.burst] == [0.16, 30, 0.45])
+    }
+
+    @Test func hold() {
+        typealias T = Tuning.Hold
+        #expect([T.width, T.height] == [160, 34])
+        #expect([T.duration, T.firstStep, T.lastStep] == [0.8, 0.13, 0.04])
+        #expect([T.tremble, T.trembleInterval, T.squeeze, T.pop] == [3, 0.03, 0.06, 1.12])
         #expect([T.grindGainBase, T.grindGainSlope, T.grindFreqBase, T.grindFreqSlope] == [0.35, 0.65, 38, 70])
-        #expect(T.nopeAbove == 0.08)
-        #expect([T.returnResponse, T.returnDamping, T.lockResponse, T.lockDamping, T.completeDelay] == [0.5, 0.72, 0.26, 0.5, 0.12])
+        #expect([T.nopeAbove, T.drainResponse, T.drainDamping, T.burst] == [0.08, 0.4, 0.7, 0.55])
     }
 
     @Test func juice() {
         typealias T = Tuning.Juice
         #expect([T.hoverResponse, T.hoverDamping, T.hoverLift] == [0.22, 0.5, 1.03])
         #expect([T.pressResponse, T.pressDamping, T.pressScale] == [0.16, 0.45, 0.95])
-        #expect([T.chargeCompletion, T.actionDelay, T.clickSlop, T.rippleDuration] == [0.07, 0.16, 6, 0.55])
+        #expect([T.chargeCompletion, T.afterglow, T.afterglowPop, T.clickSlop, T.rippleDuration] == [0.07, 0.35, 0.09, 6, 0.55])
         #expect(T.sparks == 14)
+        #expect([T.selectionResponse, T.selectionDamping] == [0.22, 0.75])
         #expect([T.screenResponse, T.screenDamping, T.barFill, T.barDrain, T.barNavigationDelay] == [0.38, 0.8, 0.4, 0.15, 0.09])
         #expect(T.barFillSteps == 8)
     }

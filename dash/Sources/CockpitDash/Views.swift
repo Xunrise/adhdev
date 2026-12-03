@@ -66,6 +66,7 @@ struct Sidebar: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
+    @Namespace private var selection
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -114,7 +115,7 @@ struct Sidebar: View {
         var on = nav.screen == target
         if target == .home, case .day = nav.screen { on = true }
         if target == .home, nav.screen == .history { on = true }
-        return JuicyButton(color: color, lift: 1.04, radius: 8, action: { nav.go(target) }) {
+        return JuicyButton(color: color, lift: 1.04, radius: 8, fireOnPress: true, action: { nav.go(target) }) {
             HStack {
                 if let symbol {
                     Image(systemName: symbol).font(skin.font(.body, 10)).foregroundColor(color).glow(color, on ? 6 : 0)
@@ -127,7 +128,11 @@ struct Sidebar: View {
                 if let open { Text("\(open)").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(on ? color.opacity(0.15) : .clear))
+            .background {
+                // One highlight that springs from the old entry to the new one.
+                if on { RoundedRectangle(cornerRadius: skin.r(8)).fill(color.opacity(0.15)).matchedGeometryEffect(id: "selection", in: selection) }
+            }
+            .animation(.spring(response: Tuning.Juice.selectionResponse, dampingFraction: Tuning.Juice.selectionDamping), value: on)
             .contentShape(Rectangle())
         }
         .keySelected(nav.pane == .sidebar && nav.sidebarPick == target, radius: 8)

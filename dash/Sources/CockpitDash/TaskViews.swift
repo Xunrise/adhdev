@@ -151,7 +151,7 @@ struct TicketPanel: View {
                 HStack(spacing: 14) {
                     TextField("Summary (optional): what got done?", text: $summary).textFieldStyle(.plain)
                         .padding(10).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05)))
-                    CompleteSlider(color: color) {
+                    HoldRelease(color: color) {
                         let ok = await store.close(ticket: key, summary: summary)
                         await load()
                         return ok
@@ -255,9 +255,9 @@ struct ItemPanel: View {
                             Spacer()
                             NavButton(label: "↺ Reopen") { Task { await store.undo(item.ref) } }
                         } else {
-                            Text("Slide when it's done.").font(skin.font(.label, 12)).opacity(skin.dim(0.5))
+                            Text("Hold, then release when it's done.").font(skin.font(.label, 12)).opacity(skin.dim(0.5))
                             Spacer()
-                            CompleteSlider(color: color) { await store.complete(item.ref) }
+                            HoldRelease(color: color) { await store.complete(item.ref) }
                         }
                     }
                 }

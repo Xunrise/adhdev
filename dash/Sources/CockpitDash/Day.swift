@@ -39,7 +39,7 @@ struct DayScreen: View {
                     }
                     Panel("Timeline") {
                         if entries.isEmpty {
-                            Text(isToday ? "Nothing yet. Slide something to done." : "A quiet day.")
+                            Text(isToday ? "Nothing yet. Check something off." : "A quiet day.")
                                 .font(skin.font(.label, 12)).opacity(skin.dim(0.5)).padding(.vertical, 20)
                         }
                         LazyVStack(spacing: 6) {

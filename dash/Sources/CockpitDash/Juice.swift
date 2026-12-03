@@ -5,7 +5,7 @@ import SwiftUI
 private typealias J = Tuning.Juice
 
 /// Hover predicts: lift, glow, a tick and the pointing hand. Use it directly on elements that own their press
-/// (rows with a slider); everything clickable goes through `JuicyButton`.
+/// (rows with their own controls); everything clickable goes through `JuicyButton`.
 extension View {
     func juicyHover(_ color: Color? = nil, lift: Double? = nil) -> some View {
         modifier(JuicyHover(color: color, lift: lift))
@@ -32,9 +32,10 @@ private struct JuicyHover: ViewModifier {
     }
 }
 
-/// The app's button. Hover predicts, press anticipates (squish, thunk, the element charges up), release relieves:
-/// the charge completes, the element pops, a shockwave and sparks burst out with a chime, and `action` runs
-/// `Tuning.Juice.actionDelay` after the click while that plays. Released outside the element: ripple and blip only.
+/// The app's button. Hover predicts, press anticipates (squish, thunk, the element charges up), release acts:
+/// `action` runs at once, then the element pops and a shockwave and sparks burst out with a chime. Juice never
+/// delays the action. With `fireOnPress` the action runs on mouse-down instead (the sidebar, like native macOS
+/// sidebars) and the afterglow plays from there. Released outside the element: ripple and blip only.
 ///
 /// Built on `Button` (press state from `isPressed`, pointer position from `onContinuousHover`), so there is no
 /// per-element drag gesture or GeometryReader; the burst mounts its own GeometryReader only while it plays.
@@ -43,6 +44,7 @@ struct JuicyButton<Label: View>: View {
     var color: Color?
     var lift: Double?
     var radius: CGFloat = 12
+    var fireOnPress = false
     let action: () -> Void
     @ViewBuilder let label: () -> Label
 
@@ -100,7 +102,7 @@ struct JuicyButton<Label: View>: View {
                 switch phase {
                 case .active(let p):
                     pointer.location = p
-                    if !hover { hover = true; Sound.hover(); NSCursor.pointingHand.push() }
+                    if !hover { hover = true; Sound.hover(); Haptics.align(); NSCursor.pointingHand.push() }
                 case .ended:
                     hover = false; NSCursor.pop()
                 }
@@ -110,11 +112,13 @@ struct JuicyButton<Label: View>: View {
 
     private func pressDown() {
         Sound.press(); Haptics.tap()
+        if fireOnPress { action(); afterglow(); return }
         ripple = false
         withAnimation(.easeOut(duration: J.chargeHoldDuration)) { charge = J.chargeHold }
     }
 
     private func pressUp() {
+        if fireOnPress { released = false; return }  // already acted on press; no cancel feedback
         // The button's action and isPressed settle in either order; look after both have.
         Task { @MainActor in
             await Task.yield()
@@ -127,19 +131,22 @@ struct JuicyButton<Label: View>: View {
         }
     }
 
-    /// Charge completes, then the burst; the action fires while the burst plays out.
+    /// Acts first, then the afterglow plays on the result.
     private func release() {
         released = true
-        withAnimation(.easeIn(duration: J.chargeCompletion)) { charge = 1 }
+        guard !fireOnPress else { return }
+        action()
         Haptics.thud()
+        afterglow()
+    }
+
+    private func afterglow() {
+        Sound.relief()
+        bursting = true; burst = 0; white = 0.35; pop = true
+        withAnimation(.easeOut(duration: J.afterglow)) { burst = 1; white = 0; charge = 0 } completion: { bursting = false }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(J.chargeCompletion))
-            Sound.relief()
-            bursting = true; burst = 0; white = 0.55; pop = true
-            withAnimation(.easeOut(duration: J.burstDuration)) { burst = 1; white = 0; charge = 0 } completion: { bursting = false }
-            try? await Task.sleep(for: .seconds(J.actionDelay - J.chargeCompletion))
+            try? await Task.sleep(for: .seconds(J.afterglowPop))
             pop = false
-            action()
         }
     }
 }

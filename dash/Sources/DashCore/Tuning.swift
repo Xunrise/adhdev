@@ -9,32 +9,41 @@ public enum Tuning {
         public static let fights: TimeInterval = 1
     }
 
-    /// The heavy slide-to-complete control.
-    public enum Slider {
-        public static let width = 196.0
-        public static let knob = 34.0
-        public static let travel = 158.0  // width - knob - 4
-        /// Raw drag below this only strains the knob.
-        public static let stick = 45.0
-        public static let stickFriction = 0.06
-        /// Resistance curve: travel * (1 - e^(-eff / (resistance * travel))).
-        public static let resistance = 0.35
-        public static let knobResponse = 0.42
-        public static let knobDamping = 0.92
-        public static let commitAt = 0.9
-        public static let detents = 8
+    /// The one-click check that completes list rows.
+    public enum Check {
+        public static let size = 24.0
+        /// Width the check (and a done row's undo) occupies in a row.
+        public static let slot = 196.0
+        public static let pop = 1.3
+        public static let hoverScale = 1.08
+        public static let stroke = 0.16
+        public static let sparkDistance = 30.0
+        public static let burst = 0.45
+    }
+
+    /// Press-hold-release for heavy completions (defeat a boss, close from the task view).
+    public enum Hold {
+        public static let width = 160.0
+        public static let height = 34.0
+        /// Seconds of holding to arm; the steps shorten from `firstStep` to `lastStep` on the way.
+        public static let duration = 0.8
+        public static let firstStep = 0.13
+        public static let lastStep = 0.04
+        /// Tremble in points at full charge, and how often it moves while armed.
+        public static let tremble = 3.0
+        public static let trembleInterval = 0.03
+        /// The squeeze at full charge (scale 1 - squeeze), and the pop on release.
+        public static let squeeze = 0.06
+        public static let pop = 1.12
         public static let grindGainBase = 0.35
         public static let grindGainSlope = 0.65
         public static let grindFreqBase = 38.0
         public static let grindFreqSlope = 70.0
-        /// "Nope" plays when released above this progress without committing.
+        /// "Nope" plays when released above this charge without arming.
         public static let nopeAbove = 0.08
-        public static let returnResponse = 0.5
-        public static let returnDamping = 0.72
-        public static let lockResponse = 0.26
-        public static let lockDamping = 0.5
-        /// `onComplete` runs this long after the lock.
-        public static let completeDelay = 0.12
+        public static let drainResponse = 0.4
+        public static let drainDamping = 0.7
+        public static let burst = 0.55
     }
 
     public enum Juice {
@@ -47,19 +56,24 @@ public enum Tuning {
         public static let popResponse = 0.2
         public static let popDamping = 0.35
         public static let popExtraLift = 0.05
-        /// The charge fills to this while held, then to 1 over `chargeCompletion`.
+        /// The charge fills to this while held; the action runs on release (or press), never after a delay.
         public static let chargeHold = 0.7
         public static let chargeHoldDuration = 0.6
+        /// A chart bar's fill completes over this on release.
         public static let chargeCompletion = 0.07
-        /// The action runs this long after the click.
-        public static let actionDelay = 0.16
         public static let burstDuration = 0.5
+        /// The pop, flash and sparks that follow an action.
+        public static let afterglow = 0.35
+        public static let afterglowPop = 0.09
         public static let rippleDuration = 0.55
         public static let sparks = 14
         /// A drag shorter than this still counts as a click.
         public static let clickSlop = 6.0
         public static let screenResponse = 0.38
         public static let screenDamping = 0.8
+        /// The sidebar's selection highlight moving to the picked entry.
+        public static let selectionResponse = 0.22
+        public static let selectionDamping = 0.75
         /// Bar glow-fill while the press is held, in `barFillSteps` ticks (one haptic and sound each). Steps closer
         /// than about 20 ms blur into one buzz on the trackpad.
         public static let barFill = 0.4

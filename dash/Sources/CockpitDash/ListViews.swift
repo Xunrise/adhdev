@@ -50,7 +50,7 @@ struct ListScreen: View {
     }
 }
 
-/// One list row: title (opens the task view), due, and the slide-to-complete control. Done rows are dimmed and
+/// One list row: title (opens the task view), due, and the one-click check. Done rows are dimmed and
 /// offer undo on hover.
 struct ItemRow: View {
     @Environment(\.skin) private var skin
@@ -85,9 +85,9 @@ struct ItemRow: View {
                     Button("↺ undo") { Task { await store.undo(it.ref) } }.buttonStyle(.plain)
                         .font(skin.font(.label, 10, .semibold)).foregroundColor(skin.ink.ink.opacity(skin.dim(0.7)))
                         .opacity(hover ? 1 : 0)
-                }.frame(width: Tuning.Slider.width)
+                }.frame(width: Tuning.Check.slot)
             } else {
-                CompleteSlider(color: color) { await store.complete(it.ref) }
+                CompleteCheck(color: color) { await store.complete(it.ref) }
             }
         }
         .padding(.vertical, 8).padding(.horizontal, 10)
