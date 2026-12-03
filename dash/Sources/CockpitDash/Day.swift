@@ -11,6 +11,7 @@ struct DayScreen: View {
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     let day: String
+    @State private var selected: String?
 
     var body: some View {
         if let c = store.charts {
@@ -41,10 +42,15 @@ struct DayScreen: View {
                             Text(isToday ? "Nothing yet. Slide something to done." : "A quiet day.")
                                 .font(skin.font(.label, 12)).opacity(skin.dim(0.5)).padding(.vertical, 20)
                         }
-                        LazyVStack(spacing: 6) { ForEach(entries) { TimelineRow(entry: $0) } }
+                        LazyVStack(spacing: 6) {
+                            ForEach(entries) { e in TimelineRow(entry: e).keySelected(selected == String(e.id)).id(String(e.id)) }
+                        }
                     }
                 }
                 .padding(20)
+            }
+            .keyList(entries.filter { TimelineRow.target(of: $0, in: store) != nil }.map { String($0.id) }, selected: $selected) { id in
+                if let e = entries.first(where: { String($0.id) == id }), let t = TimelineRow.target(of: e, in: store) { nav.go(.task(t)) }
             }
         }
     }
@@ -57,13 +63,15 @@ private struct TimelineRow: View {
     let entry: ChartAggregates.TimelineEntry
 
     /// The board item the row is about, when it is still listed (items older than the board window are not).
-    private var target: String? {
+    static func target(of entry: ChartAggregates.TimelineEntry, in store: BoardStore) -> String? {
         switch entry.kind {
         case "item", "quick": store.entries[entry.ref] != nil ? entry.ref : nil
         case "focus": store.entries[entry.title] != nil ? entry.title : nil
         default: nil
         }
     }
+
+    private var target: String? { Self.target(of: entry, in: store) }
 
     var body: some View {
         let (icon, color): (String, Color) = switch entry.kind {
@@ -100,6 +108,7 @@ struct HistoryScreen: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
+    @State private var selected: String?
 
     var body: some View {
         if let s = store.board?.stats, let c = store.charts {
@@ -122,13 +131,14 @@ struct HistoryScreen: View {
                         LazyVStack(spacing: 6) {
                             ForEach(c.activeDays, id: \.self) { d in
                                 let t = c.totals(d)
-                                HistoryRow(day: d, totals: t, fraction: Double(t.xp) / top) { nav.go(.day(d)) }
+                                HistoryRow(day: d, totals: t, fraction: Double(t.xp) / top) { nav.go(.day(d)) }.keySelected(selected == d).id(d)
                             }
                         }
                     }
                 }
                 .padding(20)
             }
+            .keyList(c.activeDays, selected: $selected) { nav.go(.day($0)) }
         }
     }
 }

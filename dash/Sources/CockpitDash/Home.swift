@@ -7,6 +7,7 @@ struct HomeView: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
+    @State private var selected: String?
 
     var body: some View {
         if let s = store.board?.stats, let c = store.charts {
@@ -35,11 +36,17 @@ struct HomeView: View {
                     Panel("Open projects") {
                         if c.projects.isEmpty { Text("Nothing open.").font(skin.font(.label, 12)).opacity(skin.dim(0.5)) }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
-                            ForEach(c.projects) { p in ProjectCardView(card: p, color: skin.account(store.hex(account: p.account))) { nav.go(.client(p.account)) } }
+                            ForEach(c.projects) { p in
+                                ProjectCardView(card: p, color: skin.account(store.hex(account: p.account))) { nav.go(.client(p.account)) }
+                                    .keySelected(selected == p.id, radius: 12).id(p.id)
+                            }
                         }
                     }
                 }
                 .padding(20)
+            }
+            .keyList(c.projects.map(\.id), selected: $selected) { id in
+                if let p = c.projects.first(where: { $0.id == id }) { nav.go(.client(p.account)) }
             }
         } else {
             Text("Loading").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(skin.dim(0.35)).frame(maxWidth: .infinity, maxHeight: .infinity)
