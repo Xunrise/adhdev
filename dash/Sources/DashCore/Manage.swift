@@ -3,6 +3,7 @@ import Foundation
 /// A value sent to a settings tool: text, a number or null (clears the setting).
 public enum JSONValue: Encodable, Equatable, Sendable {
     case string(String), int(Int), null
+    indirect case object([String: JSONValue])
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.singleValueContainer()
@@ -10,6 +11,7 @@ public enum JSONValue: Encodable, Equatable, Sendable {
         case .string(let s): try c.encode(s)
         case .int(let i): try c.encode(i)
         case .null: try c.encodeNil()
+        case .object(let o): try c.encode(o)
         }
     }
 }
@@ -100,6 +102,9 @@ public struct ManageDraft: Equatable, Sendable {
         saved = values.mapValues(Self.norm)
         draft = saved
     }
+
+    /// Nothing to edit; the placeholder before an overlay is opened.
+    public static let empty = ManageDraft(mode: .account, values: [:])
 
     public static func account(_ a: Account) -> ManageDraft {
         let s = a.settings ?? AccountSettings()

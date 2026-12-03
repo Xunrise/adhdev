@@ -45,6 +45,15 @@ struct Dash: View {
         .transition(.opacity)
     }
 
+    /// A single-project account is one entity: its click opens the project.
+    @ViewBuilder private func clientScreen(_ name: String) -> some View {
+        if let a = store.board?.accounts.first(where: { $0.name == name }), Flat.isSingle(a) {
+            ProjectScreen(account: a.name, project: a.projects[0].name, flat: true)
+        } else {
+            AccountScreen(account: name)
+        }
+    }
+
     @ViewBuilder private var content: some View {
         switch nav.screen {
         case .home: HomeView()
@@ -53,7 +62,8 @@ struct Dash: View {
         case .focus: FocusPage()
         case .prep: PrepScreen()
         case .now: ListScreen(sections: store.nowSections, showWhere: true)
-        case .client(let name): ListScreen(sections: store.clientSections[name] ?? [], showWhere: false)
+        case .client(let name): clientScreen(name)
+        case .project(let a, let p): ProjectScreen(account: a, project: p, flat: false)
         case .task(let ref): TaskScreen(ref: ref)
         case .tickets: TicketsScreen()
         case .settings: SettingsScreen()
@@ -90,6 +100,7 @@ struct Sidebar: View {
         var on = nav.screen == target
         if target == .home, case .day = nav.screen { on = true }
         if target == .home, nav.screen == .history { on = true }
+        if case .client(let a) = target, case .project(let b, _) = nav.screen, a == b { on = true }
         return JuicyButton(color: color, lift: 1.04, radius: 8, action: { nav.go(target) }) {
             HStack {
                 if let symbol {

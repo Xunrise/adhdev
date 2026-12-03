@@ -16,7 +16,6 @@ final class BoardStore {
     private(set) var nowOverdue = 0
     /// List sections, computed once per board `rev` (never in a view body).
     private(set) var nowSections: [ListSection] = []
-    private(set) var clientSections: [String: [ListSection]] = [:]
     private(set) var entries: [String: Entry] = [:]
     /// Everything HOME, Day and History draw, computed once per board rev (and when the ended focus blocks change).
     private(set) var charts: ChartAggregates?
@@ -100,7 +99,6 @@ final class BoardStore {
         nowOpen = b.accounts.reduce(0) { $0 + $1.counts.open }
         nowOverdue = b.accounts.reduce(0) { $0 + $1.counts.overdue }
         nowSections = Lists.now(b)
-        clientSections = Dictionary(uniqueKeysWithValues: b.accounts.map { ($0.name, Lists.client($0)) })
         entries = Dictionary(Lists.entries(b).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         accountHex = Dictionary(uniqueKeysWithValues: b.accounts.compactMap { a in a.color.map { (a.name, $0) } })
         charts = ChartAggregates(board: b, blocks: blocks)

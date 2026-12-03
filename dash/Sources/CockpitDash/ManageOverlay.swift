@@ -98,12 +98,10 @@ struct ManageOverlay<Extra: View>: View {
         VStack(spacing: 0) {
             header
             Divider().overlay(skin.ink.ink.opacity(0.1))
-            ScrollView {
-                HStack(alignment: .top, spacing: 22) {
-                    ForEach(Array(columns.enumerated()), id: \.element.id) { i, c in column(c).rise(risen, index: i) }
-                    if extraTitle != nil { extraColumn.rise(risen, index: columns.count) }
-                }
-                .padding(20)
+            // Only as tall as the columns; scrolls when they do not fit.
+            ViewThatFits(in: .vertical) {
+                columnsRow
+                ScrollView { columnsRow }
             }
         }
         .frame(maxWidth: Tuning.Manage.width, maxHeight: 620)
@@ -112,6 +110,14 @@ struct ManageOverlay<Extra: View>: View {
             .glow(skin.ink.primary.opacity(glow), Tuning.Manage.glowRadius * glow))
         .shadow(color: skin.ink.shade.opacity(0.5), radius: 30, y: 10)
         .padding(30)
+    }
+
+    private var columnsRow: some View {
+        HStack(alignment: .top, spacing: 22) {
+            ForEach(Array(columns.enumerated()), id: \.element.id) { i, c in column(c).rise(risen, index: i) }
+            if extraTitle != nil { extraColumn.rise(risen, index: columns.count) }
+        }
+        .padding(20)
     }
 
     private var header: some View {

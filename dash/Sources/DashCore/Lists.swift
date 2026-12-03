@@ -6,6 +6,7 @@ public struct Entry: Equatable, Identifiable, Sendable {
     public let account: String
     public let project: String
     public var id: String { item.ref }
+    public init(item: Item, account: String, project: String) { self.item = item; self.account = account; self.project = project }
 }
 
 public struct ListSection: Equatable, Identifiable, Sendable {

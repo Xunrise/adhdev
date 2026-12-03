@@ -38,6 +38,7 @@ public struct AccountSettings: Codable, Equatable, Sendable {
     public var archiveDays: Int?
     public var defaultRepo: String?
 }
+extension AccountSettings { public static let empty = AccountSettings() }
 
 /// `settings` of a board project. Nil means "inherit from the account" where the field can inherit.
 public struct ProjectSettings: Codable, Equatable, Sendable {
@@ -45,6 +46,7 @@ public struct ProjectSettings: Codable, Equatable, Sendable {
     public var archiveDays: Int?
     public var importTarget: String?
 }
+extension ProjectSettings { public static let empty = ProjectSettings() }
 
 public struct Counts: Codable, Equatable, Sendable {
     public let open: Int

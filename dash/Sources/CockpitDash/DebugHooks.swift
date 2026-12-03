@@ -4,8 +4,8 @@ import DashCore
 import SwiftUI
 
 /// Debug builds only, for checking screens without screen-recording permission (`screencapture` needs it):
-/// - `COCKPIT_SCREEN=<home|day|day:YYYY-MM-DD|history|focus|now|prep|settings|client:<name>|task:<ref>|battle:<id>>`
-///   opens that screen on launch;
+/// - `COCKPIT_SCREEN=<home|day|day:YYYY-MM-DD|history|focus|now|prep|settings|client:<name>|project:<account>/<project>|task:<ref>|battle:<id>>`
+///   opens that screen on launch, and `COCKPIT_MANAGE=1` opens its Manage overlay;
 /// - `COCKPIT_SIZE=<w>x<h>` sizes the window's content and pins its origin;
 /// - `COCKPIT_SNAP=<png>` writes the key window's contents to that file every 2 s;
 /// - `COCKPIT_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, a space waits 1.5 s.
@@ -15,6 +15,7 @@ enum DebugHooks {
 
     static func install(nav: Navigator) {
         let env = ProcessInfo.processInfo.environment
+        if env["COCKPIT_MANAGE"] == "1" { nav.manageOnOpen = true }
         if let s = env["COCKPIT_SCREEN"].flatMap(screen) { nav.go(s) }
         if let size = env["COCKPIT_SIZE"].flatMap(parseSize), let w = window() {
             // A fixed origin as well: a restored fractional frame shifts text by half a point between launches.
@@ -42,6 +43,9 @@ enum DebugHooks {
         case "settings": return .settings
         case "day": return .day(arg ?? Self.today)
         case "client": return arg.map(Screen.client)
+        case "project":
+            let p = (arg ?? "").split(separator: "/", maxSplits: 1).map(String.init)
+            return p.count == 2 ? .project(p[0], p[1]) : nil
         case "task": return arg.map(Screen.task)
         case "battle": return arg.flatMap(Int.init).map(Screen.battle)
         default: return nil

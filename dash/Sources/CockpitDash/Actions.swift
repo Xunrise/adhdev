@@ -120,6 +120,37 @@ extension BoardStore {
         return r?.ticket
     }
 
+    // MARK: Account and project settings
+
+    /// `account.update`; null values clear. False when the daemon refused (the message shows in the top bar).
+    func updateAccount(_ name: String, _ fields: [String: JSONValue]) async -> Bool {
+        guard !fields.isEmpty else { return true }
+        var args = fields
+        args["account"] = .string(name)
+        let ok = await call("account.update", args, as: AnyJSON.self) != nil
+        await refresh()
+        return ok
+    }
+
+    /// `board_project.update`; the payload's account fields travel in the same transaction.
+    func updateProject(_ account: String, _ project: String, _ p: ManagePayload) async -> Bool {
+        guard !p.project.isEmpty || !p.account.isEmpty else { return true }
+        var args = p.project
+        args["account"] = .string(account)
+        args["project"] = .string(project)
+        if !p.account.isEmpty { args["account_fields"] = .object(p.account) }
+        let ok = await call("board_project.update", args, as: AnyJSON.self) != nil
+        await refresh()
+        return ok
+    }
+
+    /// Saves a Manage draft at the right level.
+    func save(_ draft: ManageDraft, account: String, project: String?) async -> Bool {
+        let p = draft.payload()
+        guard let project, draft.mode != .account else { return await updateAccount(account, p.account) }
+        return await updateProject(account, project, p)
+    }
+
     private func offerUndo(_ ref: String, fallback: String? = nil) {
         undoOffer = UndoOffer(ref: ref, title: entries[ref]?.item.title ?? fallback ?? ref)
     }
