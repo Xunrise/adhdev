@@ -47,19 +47,24 @@ public enum Tuning {
         public static let popResponse = 0.2
         public static let popDamping = 0.35
         public static let popExtraLift = 0.05
-        /// The charge fills to this while held, then to 1 over `chargeCompletion`.
+        /// The charge fills to this while held; the action runs on release (or press), never after a delay.
         public static let chargeHold = 0.7
         public static let chargeHoldDuration = 0.6
+        /// A chart bar's fill completes over this on release.
         public static let chargeCompletion = 0.07
-        /// The action runs this long after the click.
-        public static let actionDelay = 0.16
         public static let burstDuration = 0.5
+        /// The pop, flash and sparks that follow an action.
+        public static let afterglow = 0.35
+        public static let afterglowPop = 0.09
         public static let rippleDuration = 0.55
         public static let sparks = 14
         /// A drag shorter than this still counts as a click.
         public static let clickSlop = 6.0
         public static let screenResponse = 0.38
         public static let screenDamping = 0.8
+        /// The sidebar's selection highlight moving to the picked entry.
+        public static let selectionResponse = 0.22
+        public static let selectionDamping = 0.75
         /// Bar glow-fill while the press is held, in `barFillSteps` ticks (one haptic and sound each). Steps closer
         /// than about 20 ms blur into one buzz on the trackpad.
         public static let barFill = 0.4
