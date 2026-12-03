@@ -38,6 +38,13 @@ struct ProjectScreen: View {
             }
         }
         .onAppear { openIfAsked() }
+        #if DEBUG
+        .task { // COCKPIT_SELECT=n ticks the first n open rows, for snapshots
+            guard let n = ProcessInfo.processInfo.environment["COCKPIT_SELECT"].flatMap(Int.init) else { return }
+            while proj == nil { try? await Task.sleep(for: .milliseconds(200)) }
+            if let p = proj { selection = Set(ProjectTable.items(p, tab: .open).prefix(n).map(\.ref)) }
+        }
+        #endif
         .onChange(of: nav.manageOnOpen) { openIfAsked() }
         .onChange(of: store.board?.rev) { selection.formIntersection(Set(proj?.items.map(\.ref) ?? [])) }
     }
@@ -74,8 +81,11 @@ struct ProjectScreen: View {
                 ListFilter(query: $query).frame(maxWidth: 380).padding(.top, -14)
                 Spacer()
             }
-            if !selection.isEmpty { selectionBar(a, p, mode: mode) }
             list(a, p, shown, color: color, mode: mode)
+                .overlay(alignment: .bottom) {
+                    if !selection.isEmpty { selectionBar(a, p, mode: mode).padding(.bottom, 12).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                }
+                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selection.isEmpty)
         }
         .padding(20)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -114,6 +124,7 @@ struct ProjectScreen: View {
                 }
             }
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.board?.rev)
+            Color.clear.frame(height: selection.isEmpty ? 0 : 56) // room to scroll the last row clear of the floating bar
         }
         .keyList(items.map(\.ref), selected: $selected) { nav.go(.task($0)) }
     }
@@ -132,7 +143,7 @@ struct ProjectScreen: View {
                 if await store.setDues(dues), editable.count < chosen.count { store.report("Local tasks only: \(chosen.count - editable.count) not changed") }
             }
         }
-        return SelectionBarShell {
+        return SelectionBarShell(floating: true) {
             Text("\(selection.count) selected").font(skin.font(.label, 12, .heavy))
             NavButton(label: "Complete", enabled: !live.isEmpty) { Task { await store.complete(many: live); selection = [] } }
             NavButton(label: "Due +1d", enabled: !editable.isEmpty, cased: false) { setDue { QuickDue.shifted($0.due, by: 1, today: today) } }

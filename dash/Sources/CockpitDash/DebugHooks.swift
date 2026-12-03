@@ -6,6 +6,7 @@ import SwiftUI
 /// Debug builds only, for checking screens without screen-recording permission (`screencapture` needs it):
 /// - `COCKPIT_SCREEN=<home|day|day:YYYY-MM-DD|history|focus|now|prep|settings|client:<name>|project:<account>/<project>|task:<ref>|battle:<id>>`
 ///   opens that screen on launch, and `COCKPIT_MANAGE=1` opens its Manage overlay;
+/// - `COCKPIT_SELECT=<n>` ticks the first n open rows of a project screen;
 /// - `COCKPIT_SIZE=<w>x<h>` sizes the window's content and pins its origin;
 /// - `COCKPIT_SNAP=<png>` writes the key window's contents to that file every 2 s;
 /// - `COCKPIT_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, a space waits 1.5 s.

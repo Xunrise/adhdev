@@ -113,11 +113,20 @@ struct Tile: View {
 /// The bar above a list while rows are selected: the container the Tickets and the project screens fill with actions.
 struct SelectionBarShell<C: View>: View {
     @Environment(\.skin) private var skin
+    /// A capsule over the content instead of a strip above it.
+    var floating = false
     @ViewBuilder let content: C
     var body: some View {
         HStack(spacing: 10) { content }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.primary.opacity(0.1)))
+            .background {
+                if floating {
+                    Capsule().fill(skin.ink.bg).overlay(Capsule().fill(skin.ink.primary.opacity(0.14))).overlay(Capsule().stroke(skin.ink.primary.opacity(0.4)))
+                        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+                } else {
+                    RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.primary.opacity(0.1))
+                }
+            }
     }
 }
 
