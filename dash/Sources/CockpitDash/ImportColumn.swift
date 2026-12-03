@@ -54,7 +54,8 @@ struct ImportColumn: View {
                 Button(refs.count == items.count ? "Select none" : "Select all") { picked = refs.count == items.count ? [] : Set(items.map(\.ref)) }
                     .buttonStyle(.plain).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary)
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
+                    // Not lazy: inside the overlay's own scroll view a lazy stack mis-sizes and clips the first row.
+                    VStack(alignment: .leading, spacing: 6) {
                         ForEach(items) { i in
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: picked.contains(i.ref) ? "checkmark.square.fill" : "square").foregroundColor(skin.ink.primary)
@@ -64,6 +65,7 @@ struct ImportColumn: View {
                             .onTapGesture { if picked.contains(i.ref) { picked.remove(i.ref) } else { picked.insert(i.ref) } }
                         }
                     }
+                    .padding(.vertical, 2)
                 }
                 .frame(maxHeight: 200)
             }
