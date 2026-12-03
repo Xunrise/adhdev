@@ -14,6 +14,7 @@ struct CockpitDashApp: App {
         Prefs.register()
         let board = BoardStore(), nav = Navigator()
         let fights = FightStore(board: board)
+        nav.onOpen = { [weak board] in board?.opened($0) }
         _store = State(initialValue: board)
         _fights = State(initialValue: fights)
         _nav = State(initialValue: nav)

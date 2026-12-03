@@ -77,12 +77,36 @@ struct Sidebar: View {
             ForEach(store.board?.accounts ?? []) { a in
                 entry(.client(a.name), a.name, skin.account(a.color), open: a.counts.open, late: a.counts.overdue)
             }
+            if !store.recent.isEmpty { recent }
             Spacer()
             entry(.settings, skin.cased("Settings"), skin.ink.ink, symbol: "gearshape.fill")
             NavButton(label: "+ New task") { nav.composing = true }.frame(maxWidth: .infinity)
         }
         .padding(10)
         .background(skin.ink.shade.opacity(0.3))
+    }
+
+    /// Tasks opened or worked on lately; `recentVisible` rows, then it scrolls.
+    private var recent: some View {
+        let rowHeight = 34.0
+        return VStack(alignment: .leading, spacing: 2) {
+            Divider().overlay(skin.ink.ink.opacity(0.1)).padding(.vertical, 6)
+            Text(skin.cased("Recent")).font(skin.font(.label, 10, .bold)).opacity(skin.dim(0.5)).padding(.horizontal, 10).padding(.bottom, 2)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(store.recent) { e in
+                            entry(.task(e.id), e.item.title, skin.account(store.hex(account: e.account)), symbol: "clock.arrow.circlepath")
+                                .id(e.id)
+                        }
+                    }
+                }
+                .frame(height: rowHeight * Double(min(store.recent.count, Tuning.Feedback.recentVisible)))
+                .onChange(of: nav.sidebarPick) { _, pick in
+                    if case .task(let ref)? = pick { withAnimation { proxy.scrollTo(ref) } }
+                }
+            }
+        }
     }
 
     private func entry(_ target: Screen, _ label: String, _ color: Color, symbol: String? = nil, open: Int? = nil, late: Int = 0) -> some View {
@@ -97,7 +121,7 @@ struct Sidebar: View {
                 } else {
                     Circle().fill(color).frame(width: 8, height: 8).glow(color, on ? 6 : 0)
                 }
-                Text(label).font(skin.font(.label, 12, on ? .heavy : .medium))
+                Text(label).font(skin.font(.label, 12, on ? .heavy : .medium)).lineLimit(1)
                 Spacer()
                 if late > 0 { Text("\(late)").font(skin.font(.label, 10, .bold)).foregroundColor(skin.ink.danger) }
                 if let open { Text("\(open)").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }

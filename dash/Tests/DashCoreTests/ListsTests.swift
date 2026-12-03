@@ -125,4 +125,17 @@ struct ListFilterTests {
         #expect(TicketBoard.filter(rows, query: "auth").map(\.key) == ["R-2"])
         #expect(TicketBoard.filter(rows, query: " ").count == 2)
     }
+
+    @Test func recentMergesOpensWithDaemonActivity() {
+        let e = ["cockpit:A", "cockpit:B", "cockpit:C", "cockpit:D", "src:x"]
+            .reduce(into: [String: Entry]()) { $0[$1] = Entry(item: item($1, $1 == "cockpit:D" ? "done" : "todo"), account: "A", project: "P") }
+        let t = { (s: Double) in Date(timeIntervalSince1970: 1_764_000_000 + s) }
+        let opened = ["src:x": t(30), "cockpit:A": t(10), "cockpit:D": t(50), "gone:1": t(60)]
+        // B only from the daemon; A opened earlier but touched later; D is done; gone:1 is not on the board.
+        let activity = [RecentTicket(key: "A", at: "2025-11-24T16:00:40.000Z"), RecentTicket(key: "B", at: "2025-11-24T16:00:20Z"),
+                        RecentTicket(key: "C", at: "not a date")]
+        let refs = Lists.recent(entries: e, opened: opened, activity: activity).map(\.item.ref)
+        #expect(refs == ["cockpit:A", "src:x", "cockpit:B"])
+        #expect(Lists.recent(entries: e, opened: opened, activity: activity, limit: 1).map(\.item.ref) == ["cockpit:A"])
+    }
 }

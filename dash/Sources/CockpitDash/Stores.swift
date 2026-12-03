@@ -18,6 +18,10 @@ final class BoardStore {
     private(set) var nowSections: [ListSection] = []
     private(set) var clientSections: [String: [ListSection]] = [:]
     private(set) var entries: [String: Entry] = [:]
+    /// The sidebar's Recent section: opened here or touched by Claude or the CLI, newest first.
+    private(set) var recent: [Entry] = []
+    private var openedAt: [String: Date] = BoardStore.loadOpened()
+    private var activity: [RecentTicket] = []
     /// Everything HOME, Day and History draw, computed once per board rev (and when the ended focus blocks change).
     private(set) var charts: ChartAggregates?
     private var blocks: [FocusBlock] = []
@@ -60,6 +64,9 @@ final class BoardStore {
             let p = try await api.poll()
             let blocksMoved = applyLive(p.live)
             if let b = p.board { apply(b) }
+            // A daemon without `ticket.recent` (older build) leaves only the tasks opened here.
+            let fresh = (try? await api.recentTickets()) ?? activity
+            if p.board != nil || fresh != activity { activity = fresh; updateRecent() }
             // Focus minutes come from the block history. It is refetched when the board changes or a block starts or
             // ends (an abandoned block earns no XP, so the rev alone would miss it). A missing route or a failure
             // keeps the last blocks.
@@ -105,6 +112,26 @@ final class BoardStore {
         accountHex = Dictionary(uniqueKeysWithValues: b.accounts.compactMap { a in a.color.map { (a.name, $0) } })
         charts = ChartAggregates(board: b, blocks: blocks)
         board = b
+    }
+
+    /// Remembers a task opened in the app (the newest `openedLimit`, across launches).
+    func opened(_ ref: String) {
+        openedAt[ref] = Date()
+        if openedAt.count > Tuning.Feedback.openedLimit {
+            openedAt = Dictionary(uniqueKeysWithValues: openedAt.sorted { $0.value > $1.value }.prefix(Tuning.Feedback.openedLimit).map { ($0.key, $0.value) })
+        }
+        UserDefaults.standard.set(openedAt.mapValues(\.timeIntervalSince1970), forKey: Prefs.Key.opened)
+        updateRecent()
+    }
+
+    private static func loadOpened() -> [String: Date] {
+        let raw = UserDefaults.standard.dictionary(forKey: Prefs.Key.opened) as? [String: Double] ?? [:]
+        return raw.mapValues(Date.init(timeIntervalSince1970:))
+    }
+
+    private func updateRecent() {
+        let r = Lists.recent(entries: entries, opened: openedAt, activity: activity)
+        if r != recent { recent = r }
     }
 
     func skipBreak() {

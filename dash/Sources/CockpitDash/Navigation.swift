@@ -60,12 +60,15 @@ final class Navigator {
     private(set) var listCommand = ListCommand(action: .open, seq: 0)
 
     func list(_ action: ListCommand.Action) { listCommand = ListCommand(action: action, seq: listCommand.seq + 1) }
+    /// Called with the board ref of every task screen opened; the board store keeps it for the Recent section.
+    @ObservationIgnored var onOpen: ((String) -> Void)?
     private var back: [Screen] = []
     private var forward: [Screen] = []
 
     func go(_ s: Screen) {
         pane = .main
         prepColumn = .pick
+        if case .task(let ref) = s { onOpen?(ref) }
         guard s != screen else { return }
         back.append(screen)
         if back.count > Tuning.Feedback.historyLimit { back.removeFirst() }
