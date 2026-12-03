@@ -8,7 +8,7 @@ import SwiftUI
 ///   opens that screen on launch;
 /// - `COCKPIT_SIZE=<w>x<h>` sizes the window's content and pins its origin;
 /// - `COCKPIT_SNAP=<png>` writes the key window's contents to that file every 2 s;
-/// - `COCKPIT_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, a space waits 1.5 s.
+/// - `COCKPIT_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, a space waits 1.5 s.
 @MainActor
 enum DebugHooks {
     private static var timer: Timer?
@@ -82,7 +82,7 @@ extension DebugHooks {
                     switch c {
                     case "^": flags = .control
                     case "@": flags = .command
-                    default: (code, s) = k == "r" ? (36, "\r") : (53, "\u{1b}")
+                    default: (code, s) = k == "r" ? (36, "\r") : k == "t" ? (48, "\t") : (53, "\u{1b}")
                     }
                 }
                 if s.first?.isUppercase == true { flags.insert(.shift) }

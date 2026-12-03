@@ -49,7 +49,7 @@ struct PrepScreen: View {
         .onKeyPress(phases: .down) { key($0, list) }
         .onChange(of: nav.listCommand) { _, c in
             // ⏎ reaches `key` itself; j/k/gg/G/⌃d/⌃u arrive here.
-            guard !nav.picking, case .move(let m) = c.action else { return }
+            guard !nav.picking, nav.pane == .main, case .move(let m) = c.action else { return }
             if case .by(let n) = m { step(n, list) } else { selected = ListNav.apply(m, from: selected, in: list.map(\.id)); if look != nil { look = selected } }
         }
         .onAppear { focus = .keys }

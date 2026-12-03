@@ -28,6 +28,12 @@ public enum TicketBoard {
         (a.priority, a.rank, a.key) < (b.priority, b.rank, b.key)
     }
 
+    /// The rows that fuzzy-match `query` (title, key, project, cluster), in their order.
+    public static func filter(_ rows: [TicketRow], query: String) -> [TicketRow] {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return rows }
+        return rows.filter { Fuzzy.score(query, fields: [$0.title, $0.key, $0.project ?? "", $0.cluster ?? ""]) != nil }
+    }
+
     public static func columns(_ rows: [TicketRow]) -> [Column] {
         TicketDetail.statuses.map { status in
             let mine = rows.filter { $0.status == status }

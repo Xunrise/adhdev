@@ -14,6 +14,9 @@ final class TicketsModel {
     /// Keys waiting for the delete confirmation.
     var pendingDelete: [String]?
     var showProject = true
+    /// The `/` filter.
+    var query = ""
+    var shown: [TicketRow] { TicketBoard.filter(rows, query: query) }
     let store: BoardStore
     let nav: Navigator
 
@@ -71,6 +74,7 @@ struct TicketsScreen: View {
     private func content(_ m: TicketsModel) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             header(m)
+            ListFilter(query: Bindable(m).query)
             if !m.selection.isEmpty { SelectionBar(model: m) }
             Group {
                 if mode == "list" { TicketListView(model: m) } else { TicketBoardView(model: m) }

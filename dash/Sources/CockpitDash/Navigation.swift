@@ -20,10 +20,13 @@ enum Screen: Hashable {
 }
 
 struct ListCommand: Equatable {
-    enum Action: Equatable { case move(ListNav.Move), open }
+    /// `search` is `/` (focus the list's filter), `cancel` is esc (drop it).
+    enum Action: Equatable { case move(ListNav.Move), open, search, cancel }
     let action: Action
     let seq: Int
 }
+
+enum Pane { case sidebar, main }
 
 struct Flash: Equatable {
     let symbol: String
@@ -42,6 +45,9 @@ final class Navigator {
     var picking = false
     /// The `?` key card.
     var showKeys = false
+    /// Which half the keyboard drives: Tab switches. In the sidebar, j/k move `sidebarPick` and ⏎ opens it.
+    var pane: Pane = .main
+    var sidebarPick: Screen?
     /// A short confirmation toast (mute).
     var flash: Flash?
     /// The last list key (j/k, gg/G, ⌃d/⌃u, ⏎); the list on screen applies it. A new value per press, so a repeat
@@ -53,6 +59,7 @@ final class Navigator {
     private var forward: [Screen] = []
 
     func go(_ s: Screen) {
+        pane = .main
         guard s != screen else { return }
         back.append(screen)
         if back.count > Tuning.Feedback.historyLimit { back.removeFirst() }
