@@ -19,11 +19,13 @@ struct Callout: View {
 }
 
 /// Transparent layer over a chart's plot area reporting the pointer in plot coordinates (nil when it leaves),
-/// and optionally clicks.
+/// and optionally press and release.
 private struct ChartPointer: View {
     let proxy: ChartProxy
     let onMove: (CGPoint?) -> Void
-    var onTap: ((CGPoint) -> Void)?
+    var onPress: ((CGPoint) -> Void)?
+    var onRelease: ((CGPoint) -> Void)?
+    @State private var down = false
 
     var body: some View {
         GeometryReader { g in
@@ -32,7 +34,9 @@ private struct ChartPointer: View {
                 .onContinuousHover { phase in
                     if case .active(let p) = phase { onMove(CGPoint(x: p.x - o.x, y: p.y - o.y)) } else { onMove(nil) }
                 }
-                .onTapGesture { p in onTap?(CGPoint(x: p.x - o.x, y: p.y - o.y)) }
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in if !down { down = true; onPress?(CGPoint(x: v.location.x - o.x, y: v.location.y - o.y)) } }
+                    .onEnded { v in down = false; onRelease?(CGPoint(x: v.location.x - o.x, y: v.location.y - o.y)) })
         }
     }
 }
@@ -133,8 +137,9 @@ struct DayChart: View {
     }
 }
 
-/// Stacked overdue / open / waiting bar per client. Hover outlines the client's bar in its colour; a click
-/// glow-fills it (`Tuning.Juice.barFill`), then relief, and the list opens `barNavigationDelay` later.
+/// Stacked overdue / open / waiting bar per client. Hover outlines the client's bar in its colour; a press
+/// glow-fills it (`Tuning.Juice.barFill`); release on the same bar finishes the fill, then relief, and the list
+/// opens `barNavigationDelay` later. Released elsewhere, the fill drains.
 struct ClientChart: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
@@ -145,6 +150,7 @@ struct ClientChart: View {
     @State private var fill: CGFloat = 0
     @State private var relief: CGFloat = 0
     @State private var reliefOn = false
+    @State private var releasing = false
 
     private struct Part: Identifiable { let account: String; let status: String; let n: Int; var id: String { account + status } }
 
@@ -171,7 +177,8 @@ struct ClientChart: View {
                 }
                 .allowsHitTesting(false)
                 ChartPointer(proxy: proxy, onMove: { p in sel = p.flatMap { proxy.value(atY: $0.y, as: String.self) } },
-                             onTap: { p in if let a: String = proxy.value(atY: p.y) { click(a) } })
+                             onPress: { p in if let a: String = proxy.value(atY: p.y) { press(a) } },
+                             onRelease: { p in release(proxy.value(atY: p.y)) })
             }
         }
         .onChange(of: sel) { _, v in if v != nil { Sound.hover(0.5); Haptics.align() } }
@@ -208,13 +215,26 @@ struct ClientChart: View {
         }
     }
 
-    private func click(_ account: String) {
+    /// Press: the bar fills while held. Release on the same bar finishes the fill, bursts and opens the list;
+    /// released elsewhere, the fill drains away.
+    private func press(_ account: String) {
         guard hit == nil else { return }
-        hit = account; fill = 0; relief = 0; reliefOn = false
+        hit = account; fill = 0; relief = 0; reliefOn = false; releasing = false
         Sound.press(); Sound.drag(0.6); Haptics.tap()
         withAnimation(.easeIn(duration: T.barFill)) { fill = 1 }
+    }
+
+    private func release(_ at: String?) {
+        guard let account = hit, !releasing else { return }
+        guard at == account else {
+            Sound.drag(nil); Haptics.align()
+            withAnimation(.easeOut(duration: T.barDrain)) { fill = 0 } completion: { hit = nil }
+            return
+        }
+        releasing = true
+        withAnimation(.easeOut(duration: T.chargeCompletion)) { fill = 1 }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(T.barFill))
+            try? await Task.sleep(for: .seconds(T.chargeCompletion))
             Sound.drag(nil); Sound.relief(); Haptics.thud()
             reliefOn = true
             withAnimation(.easeOut(duration: T.burstDuration)) { relief = 1 }
