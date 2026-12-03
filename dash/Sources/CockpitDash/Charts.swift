@@ -151,6 +151,7 @@ struct ClientChart: View {
     @State private var relief: CGFloat = 0
     @State private var reliefOn = false
     @State private var releasing = false
+    @State private var filling: Task<Void, Never>?
 
     private struct Part: Identifiable { let account: String; let status: String; let n: Int; var id: String { account + status } }
 
@@ -215,19 +216,28 @@ struct ClientChart: View {
         }
     }
 
-    /// Press: the bar fills while held. Release on the same bar finishes the fill, bursts and opens the list;
-    /// released elsewhere, the fill drains away.
+    /// Press: the bar fills in ticks while held, like a progress bar. Release on the same bar finishes the fill,
+    /// bursts and opens the list; released elsewhere, the fill drains away.
     private func press(_ account: String) {
         guard hit == nil else { return }
         hit = account; fill = 0; relief = 0; reliefOn = false; releasing = false
-        Sound.press(); Sound.drag(0.6); Haptics.tap()
-        withAnimation(.easeIn(duration: T.barFill)) { fill = 1 }
+        Sound.press(); Haptics.tap()
+        let steps = T.barFillSteps, step = T.barFill / Double(steps)
+        filling = Task { @MainActor in
+            for i in 1...steps {
+                try? await Task.sleep(for: .seconds(step))
+                guard !Task.isCancelled else { return }
+                withAnimation(.linear(duration: step)) { fill = CGFloat(i) / CGFloat(steps) }
+                Haptics.align(); Sound.tick(.detent, Double(i) / Double(steps))
+            }
+        }
     }
 
     private func release(_ at: String?) {
         guard let account = hit, !releasing else { return }
+        filling?.cancel()
         guard at == account else {
-            Sound.drag(nil); Haptics.align()
+            Haptics.align()
             withAnimation(.easeOut(duration: T.barDrain)) { fill = 0 } completion: { hit = nil }
             return
         }
@@ -235,7 +245,7 @@ struct ClientChart: View {
         withAnimation(.easeOut(duration: T.chargeCompletion)) { fill = 1 }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(T.chargeCompletion))
-            Sound.drag(nil); Sound.relief(); Haptics.thud()
+            Sound.relief(); Haptics.thud()
             reliefOn = true
             withAnimation(.easeOut(duration: T.burstDuration)) { relief = 1 }
             try? await Task.sleep(for: .seconds(T.barNavigationDelay))
