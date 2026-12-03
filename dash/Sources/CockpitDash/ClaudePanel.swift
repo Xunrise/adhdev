@@ -11,6 +11,7 @@ struct ClaudePanel: View {
     @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
+    @Environment(BoardStore.self) private var board
     let key: String
     var title: String?
     var fightButtons = true
@@ -87,7 +88,8 @@ struct ClaudePanel: View {
             HStack {
                 Text(skin.wording.soloBossHint).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
                 Spacer()
-                NavButton(label: "Start Claude") { Task { await fights.start(key) } }
+                // Outside a round, a Claude session is a quick task: it pays a smaller bonus when the ticket closes.
+                NavButton(label: board.round == nil ? skin.wording.quickTask : "Start Claude") { Task { await fights.start(key) } }
             }
         } else {
             replyRow(state == .ended ? "Reply to resume Claude…" : "Reply to Claude…", interruptible: state == .working)

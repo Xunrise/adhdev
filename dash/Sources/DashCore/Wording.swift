@@ -39,7 +39,7 @@ public struct Wording: Sendable {
     public let wantsTo: String
 
     // MARK: Claude panel
-    public let noSessionHint, soloBossHint, enterFight, newFight: String
+    public let noSessionHint, soloBossHint, quickTask, enterFight, newFight: String
 
     // MARK: Prep screen
     public let prepTheRound, pickBosses, breakPrep, startRound, adventure, pickBossesHint, pickProjectToAccept: String
@@ -127,6 +127,7 @@ public extension Wording {
         answering: "answering", ammo: { "\($0) rounds" }, wantsTo: "wants to:",
         noSessionHint: "No session yet. A fight starts Claude on this ticket.",
         soloBossHint: "Solo boss: no Claude on it.",
+        quickTask: "⚡ Quick task",
         enterFight: "⚔ Enter fight", newFight: "⚔ New fight",
         prepTheRound: "⚔ Prep the round", pickBosses: "Pick bosses",
         breakPrep: "BREAK · prep the next round while you rest",
@@ -187,6 +188,7 @@ public extension Wording {
         answering: "answering", ammo: { _ in "" }, wantsTo: "would like to:",
         noSessionHint: "No session yet. A visit wakes Claude up on this ticket.",
         soloBossHint: "Solo cat: no Claude on it.",
+        quickTask: "☕ Quick visit",
         enterFight: "🍵 Join the visit", newFight: "🍵 New visit",
         prepTheRound: "🍵 Who's coming over?", pickBosses: "Pick cats",
         breakPrep: "Stretch & refill · plan the next tea break while you rest",
