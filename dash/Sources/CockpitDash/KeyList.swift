@@ -28,7 +28,7 @@ private struct KeyList: ViewModifier {
                     if let s = selected { Sound.hover(0); withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(s) } }
                 case .open:
                     if let s = selected, refs.contains(s) { Sound.press(); Sound.relief(); open(s) }
-                case .search, .cancel: break
+                default: break
                 }
             }
         }

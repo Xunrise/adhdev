@@ -21,12 +21,15 @@ enum Screen: Hashable {
 
 struct ListCommand: Equatable {
     /// `search` is `/` (focus the list's filter), `cancel` is esc (drop it).
-    enum Action: Equatable { case move(ListNav.Move), open, search, cancel }
+    /// `local` is a key meant for the Prep column that has the keyboard (see `Keys`).
+    enum Action: Equatable { case move(ListNav.Move), open, search, cancel, local(String) }
     let action: Action
     let seq: Int
 }
 
 enum Pane { case sidebar, main }
+
+enum PrepColumn: CaseIterable { case pick, lineup, round }
 
 struct Flash: Equatable {
     let symbol: String
@@ -48,6 +51,8 @@ final class Navigator {
     /// Which half the keyboard drives: Tab switches. In the sidebar, j/k move `sidebarPick` and ⏎ opens it.
     var pane: Pane = .main
     var sidebarPick: Screen?
+    /// On Prep, the column the keyboard drives; Tab walks sidebar → pick → lineup → round.
+    var prepColumn: PrepColumn = .pick
     /// A short confirmation toast (mute).
     var flash: Flash?
     /// The last list key (j/k, gg/G, ⌃d/⌃u, ⏎); the list on screen applies it. A new value per press, so a repeat
@@ -60,6 +65,7 @@ final class Navigator {
 
     func go(_ s: Screen) {
         pane = .main
+        prepColumn = .pick
         guard s != screen else { return }
         back.append(screen)
         if back.count > Tuning.Feedback.historyLimit { back.removeFirst() }

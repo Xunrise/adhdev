@@ -15,8 +15,11 @@ struct ClaudePanel: View {
     let key: String
     var title: String?
     var fightButtons = true
+    /// A change puts the cursor in the reply field.
+    var focusTick = 0
     var begin: ((String) async -> Void)?
     @State private var reply = ""
+    @FocusState private var replyFocused: Bool
 
     var body: some View {
         // Read first so the panel redraws when the ticket enters or leaves a fight.
@@ -98,7 +101,8 @@ struct ClaudePanel: View {
 
     private func replyRow(_ placeholder: String, interruptible: Bool = false) -> some View {
         HStack {
-            TextField(placeholder, text: $reply).textFieldStyle(.plain).onSubmit(send)
+            TextField(placeholder, text: $reply).textFieldStyle(.plain).onSubmit(send).focused($replyFocused)
+                .onChange(of: focusTick) { replyFocused = true }
                 .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05)))
             NavButton(label: "Send", enabled: !reply.isEmpty, action: send)
             if interruptible { Chip(label: skin.wording.interrupt, on: false, color: skin.ink.danger) { Task { await fights.cancel(key) } } }
