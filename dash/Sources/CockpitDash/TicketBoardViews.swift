@@ -31,7 +31,7 @@ struct TicketBoardView: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 12) {
-                ForEach(TicketBoard.columns(model.rows), id: \.status) { TicketColumn(model: model, column: $0) }
+                ForEach(TicketBoard.columns(model.shown), id: \.status) { TicketColumn(model: model, column: $0) }
             }
             .padding(.bottom, 8)
         }
@@ -127,7 +127,7 @@ struct TicketListView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
-                ForEach(TicketBoard.listSections(model.rows), id: \.status) { s in
+                ForEach(TicketBoard.listSections(model.shown), id: \.status) { s in
                     let expanded = !s.collapsible || open.contains(s.status)
                     Button {
                         if s.collapsible { if open.contains(s.status) { open.remove(s.status) } else { open.insert(s.status) } }

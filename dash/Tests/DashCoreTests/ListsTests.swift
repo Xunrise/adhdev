@@ -105,3 +105,24 @@ struct ListNavTests {
         #expect(ListNav.apply(.last, from: nil, in: []) == nil)
     }
 }
+
+struct ListFilterTests {
+    private func board() throws -> Board { try Board.decoder.decode(Board.self, from: fixture("board-sample")) }
+
+    @Test func filterKeepsMatchingEntriesAndDropsEmptySections() throws {
+        let b = try board()
+        let all = Lists.client(try #require(b.accounts.first { $0.name == "PSA" }))
+        #expect(Lists.filter(all, query: "") == all)
+        let hit = Lists.filter(all, query: "workshop")
+        #expect(hit.flatMap(\.entries).map(\.id) == ["secretary:n2"])
+        #expect(Lists.filter(all, query: "nothing like this").isEmpty)
+    }
+
+    @Test func ticketFilterMatchesKeyAndCluster() {
+        let rows = [TicketRow(key: "R-2", status: "todo", priority: 2, cluster: "auth", rank: 0, updated: ""),
+                    TicketRow(key: "R-3", status: "todo", priority: 2, cluster: nil, rank: 0, updated: "")]
+        #expect(TicketBoard.filter(rows, query: "r-3").map(\.key) == ["R-3"])
+        #expect(TicketBoard.filter(rows, query: "auth").map(\.key) == ["R-2"])
+        #expect(TicketBoard.filter(rows, query: " ").count == 2)
+    }
+}

@@ -57,6 +57,7 @@ struct QuickPicker: View {
                         if let s = selected { proxy.scrollTo(s) }
                     case .open:
                         if let current { go(current) }
+                    case .search, .cancel: break
                     }
                 }
                 .onChange(of: query) { selected = nil }

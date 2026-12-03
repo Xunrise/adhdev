@@ -103,3 +103,15 @@ public enum ListNav {
         return i > 0 ? list[i - 1] : nil
     }
 }
+
+extension Lists {
+    /// The sections with only the entries that fuzzy-match `query` (title, ticket key, account, project); empty
+    /// sections go. An empty query keeps everything.
+    public static func filter(_ sections: [ListSection], query: String) -> [ListSection] {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return sections }
+        return sections.compactMap { s in
+            let es = s.entries.filter { Fuzzy.score(query, fields: [$0.item.title, $0.item.ticket ?? "", $0.account, $0.project]) != nil }
+            return es.isEmpty ? nil : ListSection(title: s.title, plain: s.plain, kind: s.kind, entries: es)
+        }
+    }
+}

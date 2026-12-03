@@ -3,7 +3,8 @@ import Foundation
 /// Subsequence matching for the quick picker: every query character must appear in order. Matches at word starts,
 /// runs of consecutive characters and a match at the very start rank higher; long gaps rank lower.
 public enum Fuzzy {
-    /// Score of one query token against `text`; nil when it does not match. Case and diacritics are ignored.
+    /// Score of one query token against `text`; nil when it does not match, or matches only as letters scattered
+    /// through the middle of words (below `minPerChar` a character). Case and diacritics are ignored.
     public static func score(_ query: String, _ text: String) -> Int? {
         let q = Array(fold(query)), t = Array(fold(text))
         guard !q.isEmpty else { return 0 }
@@ -13,8 +14,11 @@ public enum Fuzzy {
         for start in t.indices where t[start] == q[0] {
             if let s = run(q, t, from: start), s > (best ?? .min) { best = s }
         }
-        return best
+        return best.flatMap { $0 >= minPerChar * q.count ? $0 : nil }
     }
+
+    /// A run inside a word scores about 7 a character, a word start 9, a scattered mid-word letter 1 or less.
+    static let minPerChar = 3
 
     /// Score of a whole query against several fields: each whitespace-separated token must match some field, and
     /// counts with its best one. The first field (the title) gets a small bonus.

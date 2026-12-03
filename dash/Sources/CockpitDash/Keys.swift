@@ -10,7 +10,7 @@ enum Keys {
     private static var monitor: Any?
     /// Virtual key codes of the keys read by code rather than character.
     private enum Code {
-        static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53, down: UInt16 = 125, up: UInt16 = 126
+        static let returnKey: UInt16 = 36, enter: UInt16 = 76, escape: UInt16 = 53, down: UInt16 = 125, up: UInt16 = 126, tab: UInt16 = 48
     }
 
     /// The `g` of a two-key `g…` command was just pressed.
@@ -33,8 +33,17 @@ enum Keys {
             return false
         }
 
+        if e.keyCode == Code.tab, flags.isEmpty {
+            if case .battle = nav.screen { return false }  // no sidebar there
+            focus(nav.pane == .main ? .sidebar : .main, nav: nav)
+            return true
+        }
+        if nav.pane == .sidebar, sidebarKey(e, flags: flags, ch: ch, nav: nav, list: sidebar(clients())) { return true }
+
         if flags == .control {
             switch ch {
+            case "h": focus(.sidebar, nav: nav)
+            case "l": focus(.main, nav: nav)
             case "d": nav.list(.move(.by(Tuning.Keys.page)))
             case "u": nav.list(.move(.by(-Tuning.Keys.page)))
             case "o": nav.swipe(1)
@@ -46,7 +55,11 @@ enum Keys {
         guard flags.isEmpty else { return false }
 
         if isReturn(e) { nav.list(.open); return false }  // not consumed: Prep and buttons handle ⏎ themselves
-        if e.keyCode == Code.escape, nav.showKeys { nav.showKeys = false; return true }
+        if e.keyCode == Code.escape {
+            if nav.showKeys { nav.showKeys = false; return true }
+            nav.list(.cancel)
+            return false
+        }
 
         if pendingG {
             pendingG = false
@@ -74,6 +87,7 @@ enum Keys {
         case "L": nav.swipe(-1)
         case "J", "K": cycle(ch == "J" ? 1 : -1, nav: nav, clients: clients())
         case "o": nav.composing = true
+        case "/": nav.list(.search); return false  // Prep focuses its own search from the same press
         case "?": nav.showKeys.toggle()
         case "1"..."9":
             let list = sidebar(clients()), i = Int(ch)! - 1
@@ -98,6 +112,44 @@ enum Keys {
 
     private static func isReturn(_ e: NSEvent) -> Bool { e.keyCode == Code.returnKey || e.keyCode == Code.enter }
 
+    private static func focus(_ p: Pane, nav: Navigator) {
+        guard nav.pane != p else { return }
+        nav.pane = p
+        if p == .sidebar { nav.sidebarPick = sidebarHome(nav.screen) }
+        Sound.hover(p == .sidebar ? -3 : 0)
+    }
+
+    /// While the sidebar has the keyboard: movement walks its entries, ⏎ opens one and hands back to the main
+    /// panel, esc hands back without moving. True when the key was used up.
+    private static func sidebarKey(_ e: NSEvent, flags: NSEvent.ModifierFlags, ch: String, nav: Navigator, list: [Screen]) -> Bool {
+        let ids = list.indices.map(String.init)
+        let at = nav.sidebarPick.flatMap(list.firstIndex(of:)).map(String.init)
+        func move(_ m: ListNav.Move) { nav.sidebarPick = ListNav.apply(m, from: at, in: ids).flatMap(Int.init).map { list[$0] }; Sound.hover(0) }
+        switch (flags, ch) {
+        case ([], "j"): move(.by(1))
+        case ([], "k"): move(.by(-1))
+        case ([], "G"): move(.last)
+        case (.control, "d"): move(.by(Tuning.Keys.page))
+        case (.control, "u"): move(.by(-Tuning.Keys.page))
+        case ([], _) where e.keyCode == Code.down: move(.by(1))
+        case ([], _) where e.keyCode == Code.up: move(.by(-1))
+        case ([], _) where isReturn(e):
+            if let s = nav.sidebarPick { Sound.press(); nav.go(s) }
+            nav.pane = .main
+        case ([], _) where e.keyCode == Code.escape: nav.pane = .main
+        default: return false
+        }
+        return true
+    }
+
+    /// The sidebar entry that is lit for a screen (Day and History light Home).
+    private static func sidebarHome(_ s: Screen) -> Screen {
+        switch s {
+        case .day, .history: .home
+        default: s
+        }
+    }
+
     /// The sidebar's order: `1`…`9` and `J`/`K` walk it.
     private static func sidebar(_ clients: [String]) -> [Screen] {
         [.home, .focus, .now, .tickets] + clients.map(Screen.client) + [.settings]
@@ -105,9 +157,7 @@ enum Keys {
 
     private static func cycle(_ by: Int, nav: Navigator, clients: [String]) {
         let list = sidebar(clients)
-        var here = nav.screen
-        if case .day = here { here = .home }  // HOME stays lit on its Day and History pages
-        if here == .history { here = .home }
+        let here = sidebarHome(nav.screen)
         let i = list.firstIndex(of: here) ?? 0
         nav.go(list[(i + by + list.count) % list.count])
     }
@@ -120,7 +170,7 @@ struct KeysOverlay: View {
 
     private static let rows: [(String, String)] = [
         ("j  k", "down, up"), ("gg  G", "first, last"), ("⌃d  ⌃u", "10 rows down, up"), ("⏎", "open"),
-        ("H  L   ⌃o  ⌃i", "back, forward"), ("J  K", "next, previous sidebar entry"), ("1 … 9", "sidebar entry"),
+        ("H  L   ⌃o  ⌃i", "back, forward"), ("tab   ⌃h  ⌃l", "sidebar, main panel"), ("/", "filter the list"), ("J  K", "next, previous sidebar entry"), ("1 … 9", "sidebar entry"),
         ("gh gf gn gt gp gy gd gs", "home, focus, now, tickets, prep, history, today, settings"),
         ("o", "new task"), ("⌘K", "jump to anything"), ("⌘M", "mute, unmute"), ("?  esc", "this card"),
     ]

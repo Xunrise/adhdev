@@ -10,11 +10,20 @@ struct ListScreen: View {
     let sections: [ListSection]
     let showWhere: Bool
     @State private var selected: String?
+    @State private var query = ""
 
     var body: some View {
+        let sections = Lists.filter(self.sections, query: query)
+        VStack(spacing: 0) {
+            ListFilter(query: $query).padding(.horizontal, 20)
+            list(sections)
+        }
+    }
+
+    private func list(_ sections: [ListSection]) -> some View {
         ScrollView {
             if sections.isEmpty {
-                Text("Nothing here").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(skin.dim(0.35))
+                Text(query.isEmpty ? "Nothing here" : "No match").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(skin.dim(0.35))
                     .frame(maxWidth: .infinity).padding(.top, 80)
             }
             // headers and rows are siblings of one lazy stack, so only the rows on screen are built

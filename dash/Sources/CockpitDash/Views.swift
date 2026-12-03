@@ -106,12 +106,14 @@ struct Sidebar: View {
             .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(on ? color.opacity(0.15) : .clear))
             .contentShape(Rectangle())
         }
+        .keySelected(nav.pane == .sidebar && nav.sidebarPick == target, radius: 8)
     }
 }
 
 struct TopBar: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
+    @Environment(Navigator.self) private var nav
 
     var body: some View {
         // The stats go first when the bar runs out of room (fight cards, round controls and the pomodoro stay).
@@ -147,11 +149,32 @@ struct TopBar: View {
             }
             if let e = store.error { Text(e).font(.caption).foregroundColor(skin.ink.danger).lineLimit(1) }
             Spacer()
+            searchPill
             FightCards()
             RoundControls()
             FocusDock()
             SkinToggle()
         }
+    }
+
+    /// Opens the ⌘K picker, and says it exists.
+    private var searchPill: some View {
+        Button { nav.picking = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                Text("Search")
+                Spacer(minLength: 16)
+                Text("⌘K").font(skin.font(.code, 11, .semibold)).opacity(skin.dim(0.6))
+            }
+            .font(skin.font(.label, 12, .medium))
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .frame(width: 170)
+            .background(Capsule().fill(skin.ink.ink.opacity(0.06)).overlay(Capsule().stroke(skin.ink.ink.opacity(0.12))))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .opacity(skin.dim(0.8))
+        .help("Jump to a task, client, day or screen (⌘K)")
     }
 
     private func stat(_ icon: String, _ label: String) -> some View {
