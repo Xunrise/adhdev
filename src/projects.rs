@@ -1,6 +1,6 @@
 //! Projects group tickets across repos; they carry a Palaver link and default service panes.
 use crate::tickets::{self, Ticket};
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -84,6 +84,52 @@ pub fn set_repo(conn: &Connection, project: &str, repo: &str) -> Result<()> {
         params![project, repo],
     )?;
     Ok(())
+}
+
+fn name_arg(name: &str) -> Result<&str> {
+    let n = name.trim();
+    if n.is_empty() {
+        bail!("project name required");
+    }
+    Ok(n)
+}
+
+/// Creates an empty project; `repo` is where its new tickets go. Returns the trimmed name.
+pub fn create(conn: &Connection, name: &str, repo: Option<&str>) -> Result<String> {
+    let name = name_arg(name)?;
+    if exists(conn, name)? {
+        bail!("project {name} already exists");
+    }
+    conn.execute("INSERT INTO projects(name, repo) VALUES(?,?)", params![name, repo])?;
+    Ok(name.to_string())
+}
+
+/// Renames a project; its tickets follow. Refuses a name that is taken (no merge).
+pub fn rename(conn: &Connection, old: &str, new: &str) -> Result<String> {
+    let new = name_arg(new)?;
+    let tx = conn.unchecked_transaction()?;
+    if !exists(&tx, old)? {
+        return Err(crate::util::NotFound(format!("no project {old}")).into());
+    }
+    if exists(&tx, new)? {
+        bail!("project {new} already exists");
+    }
+    tx.execute("UPDATE projects SET name=? WHERE name=?", params![new, old])?;
+    tx.execute("UPDATE tickets SET project=? WHERE project=?", params![new, old])?;
+    tx.commit()?;
+    Ok(new.to_string())
+}
+
+/// Deletes a project. Its tickets stay, without a project; returns how many lost it.
+pub fn delete(conn: &Connection, name: &str) -> Result<usize> {
+    let tx = conn.unchecked_transaction()?;
+    if !exists(&tx, name)? {
+        return Err(crate::util::NotFound(format!("no project {name}")).into());
+    }
+    let n = tx.execute("UPDATE tickets SET project=NULL WHERE project=?", [name])?;
+    tx.execute("DELETE FROM projects WHERE name=?", [name])?;
+    tx.commit()?;
+    Ok(n)
 }
 
 /// Files a project under an account (client); an empty account clears it. The account is created when new.
@@ -176,7 +222,7 @@ pub fn overview(conn: &Connection, project: &str, live_sessions: &[Value]) -> Re
 mod tests {
     use super::*;
     use crate::db::temp_db;
-    use crate::tickets::{create, update, NewTicket};
+    use crate::tickets::{create as create_ticket, update, NewTicket};
 
     fn nt(title: &str, project: &str) -> NewTicket {
         NewTicket { repo: "r".into(), title: title.into(), project: Some(project.into()), ..Default::default() }
@@ -185,11 +231,11 @@ mod tests {
     #[test]
     fn overview_clusters_with_unsorted_last() {
         let (_d, c) = temp_db();
-        let a = create(&c, nt("a", "P")).unwrap();
-        let b = create(&c, nt("b", "P")).unwrap();
-        let d = create(&c, nt("c", "P")).unwrap();
-        let e = create(&c, nt("d", "P")).unwrap();
-        create(&c, nt("other", "Q")).unwrap();
+        let a = create_ticket(&c, nt("a", "P")).unwrap();
+        let b = create_ticket(&c, nt("b", "P")).unwrap();
+        let d = create_ticket(&c, nt("c", "P")).unwrap();
+        let e = create_ticket(&c, nt("d", "P")).unwrap();
+        create_ticket(&c, nt("other", "Q")).unwrap();
         let set = |k: &str, f: Value| update(&c, k, f.as_object().unwrap(), None).unwrap();
         set(&a, json!({"cluster": "zeta"}));
         set(&b, json!({"cluster": "alpha"}));
@@ -242,6 +288,30 @@ mod tests {
         assert!(services(&c, "none").unwrap().is_empty());
         let l = list(&c).unwrap();
         assert_eq!(l[0]["palaver"], "Palaver P");
+    }
+
+    #[test]
+    fn rename_moves_tickets_and_refuses_a_taken_name() {
+        let (_d, c) = temp_db();
+        let k = create_ticket(&c, nt("a", "Old")).unwrap();
+        assert_eq!(create(&c, " Other ", Some("r")).unwrap(), "Other");
+        assert!(create(&c, "Other", None).is_err() && create(&c, "  ", None).is_err());
+        assert!(rename(&c, "Old", "Other").unwrap_err().to_string().contains("already exists"));
+        assert_eq!(rename(&c, "Old", "New").unwrap(), "New");
+        assert_eq!(crate::tickets::get(&c, &k).unwrap().project.as_deref(), Some("New"));
+        assert!(!exists(&c, "Old").unwrap());
+        assert!(rename(&c, "Old", "X").unwrap_err().downcast_ref::<crate::util::NotFound>().is_some());
+    }
+
+    #[test]
+    fn delete_keeps_tickets_without_a_project() {
+        let (_d, c) = temp_db();
+        let k = create_ticket(&c, nt("a", "P")).unwrap();
+        create_ticket(&c, nt("b", "P")).unwrap();
+        assert_eq!(delete(&c, "P").unwrap(), 2);
+        assert!(!exists(&c, "P").unwrap());
+        assert_eq!(crate::tickets::get(&c, &k).unwrap().project, None);
+        assert!(delete(&c, "P").is_err());
     }
 
     #[test]
