@@ -75,7 +75,7 @@ struct HourChart: View {
                 sel = p.flatMap { proxy.value(atX: $0.x, as: Double.self) }.map { Int($0.rounded()) }.flatMap { (0..<24).contains($0) ? $0 : nil }
             }
         }
-        .onChange(of: sel) { _, v in if let v { Sound.scrub(series.hours[v] / top) } }
+        .onChange(of: sel) { _, v in if let v { Sound.scrub(series.hours[v] / top); Haptics.align() } }
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
         .frame(height: 170)
     }
@@ -127,7 +127,7 @@ struct DayChart: View {
                 sel = p.flatMap { proxy.value(atX: $0.x, as: Double.self) }.map { Int($0.rounded()) }.flatMap { series.indices.contains($0) ? $0 : nil }
             }
         }
-        .onChange(of: sel) { _, v in if let v { Sound.scrub(series[v].value / top) } }
+        .onChange(of: sel) { _, v in if let v { Sound.scrub(series[v].value / top); Haptics.align() } }
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
         .frame(height: 170)
     }
@@ -174,7 +174,7 @@ struct ClientChart: View {
                              onTap: { p in if let a: String = proxy.value(atY: p.y) { click(a) } })
             }
         }
-        .onChange(of: sel) { _, v in if v != nil { Sound.hover(0.5) } }
+        .onChange(of: sel) { _, v in if v != nil { Sound.hover(0.5); Haptics.align() } }
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
         .frame(height: 170)
     }
