@@ -115,8 +115,11 @@ struct ProjectPicker: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Binding var project: String
+    /// Offers "+ Create project" for a typed name that does not exist yet.
+    var allowNew = false
     @State private var all: [String] = []
     @State private var q = ""
+    private var newName: String { q.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -124,6 +127,12 @@ struct ProjectPicker: View {
                 .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
+                    if allowNew, !newName.isEmpty, !all.contains(where: { $0.caseInsensitiveCompare(newName) == .orderedSame }) {
+                        Text("+ Create project “\(newName)”").font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.primary)
+                            .padding(.vertical, 5).padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { project = newName; Sound.click(); Haptics.tap() }
+                    }
                     ForEach(all.filter { q.isEmpty || $0.localizedCaseInsensitiveContains(q) }, id: \.self) { p in
                         Text(p).font(skin.font(.label, 12, p == project ? .heavy : .regular))
                             .foregroundColor(p == project ? skin.ink.primary : skin.ink.ink)
@@ -136,7 +145,7 @@ struct ProjectPicker: View {
             }
             .frame(height: 170)
         }
-        .task { all = await store.projects(); if project.isEmpty { project = all.first ?? "" } }
+        .task { all = await store.projects(); if project.isEmpty, !allowNew { project = all.first ?? "" } }
     }
 }
 
