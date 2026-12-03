@@ -80,7 +80,6 @@ struct HourChart: View {
             }
         }
         .onChange(of: sel) { _, v in if let v { Sound.scrub(series.hours[v] / top); Haptics.align() } }
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
         .frame(height: 170)
     }
 }
@@ -132,7 +131,6 @@ struct DayChart: View {
             }
         }
         .onChange(of: sel) { _, v in if let v { Sound.scrub(series[v].value / top); Haptics.align() } }
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
         .frame(height: 170)
     }
 }
@@ -177,13 +175,14 @@ struct ClientChart: View {
                     }
                 }
                 .allowsHitTesting(false)
+                // Only the outline springs; animating the whole chart makes the axis labels wobble on every hover step.
+                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
                 ChartPointer(proxy: proxy, onMove: { p in sel = p.flatMap { proxy.value(atY: $0.y, as: String.self) } },
                              onPress: { p in if let a: String = proxy.value(atY: p.y) { press(a) } },
                              onRelease: { p in release(proxy.value(atY: p.y)) })
             }
         }
         .onChange(of: sel) { _, v in if v != nil { Sound.hover(0.5); Haptics.align() } }
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
         .frame(height: 170)
     }
 
