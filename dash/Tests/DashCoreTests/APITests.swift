@@ -66,6 +66,17 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(try await api.board() != nil)
     }
 
+    @Test func recentTicketsKeepTheBoardRev() async throws {
+        let sample = try fixture("board-sample")
+        let api = api { r in
+            r.url!.path == "/api/board" ? (200, sample) : (200, Data(#"[{"key":"R-2","at":"2026-12-01T10:00:00.000Z"}]"#.utf8))
+        }
+        _ = try await api.board()
+        #expect(try await api.recentTickets() == [RecentTicket(key: "R-2", at: "2026-12-01T10:00:00.000Z")])
+        #expect(StubProtocol.requests.last?.url?.path == "/api/tools/ticket.recent")
+        #expect(try await api.board() == nil)
+    }
+
     @Test func sendsGuardHeadersAndToolBody() async throws {
         let api = api { _ in (200, Data("{}".utf8)) }
         struct E: Decodable, Sendable {}

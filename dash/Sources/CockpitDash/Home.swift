@@ -141,7 +141,7 @@ private struct GridCell: View {
             .glow(skin.ink.primary.opacity(0.9), k > 0.6 ? 5 : 0)  // radius 0 skips the blur
             .frame(width: 13, height: 13)
             .contentShape(Rectangle())
-            .onHover { h in hover = h; if h, cell.xp == 0 { Sound.hover(0) } }
+            .onHover { h in hover = h; if h { Haptics.align() }; if h, cell.xp == 0 { Sound.hover(0) } }
             .help("\(cell.day) · " + skin.wording.xpAmount(cell.xp))
     }
 }

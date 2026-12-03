@@ -21,7 +21,8 @@ struct TuningTests {
         #expect([T.pressResponse, T.pressDamping, T.pressScale] == [0.16, 0.45, 0.95])
         #expect([T.chargeCompletion, T.actionDelay, T.clickSlop, T.rippleDuration] == [0.07, 0.16, 6, 0.55])
         #expect(T.sparks == 14)
-        #expect([T.screenResponse, T.screenDamping, T.barFill, T.barNavigationDelay] == [0.38, 0.8, 0.2, 0.09])
+        #expect([T.screenResponse, T.screenDamping, T.barFill, T.barDrain, T.barNavigationDelay] == [0.38, 0.8, 0.4, 0.15, 0.09])
+        #expect(T.barFillSteps == 8)
     }
 
     @Test func focus() {

@@ -18,11 +18,34 @@ public struct ListSection: Equatable, Identifiable, Sendable {
     public var id: String { title }
 }
 
+/// One row of the daemon's `ticket.recent`: an open ticket and when it last saw activity.
+public struct RecentTicket: Decodable, Equatable, Sendable {
+    public let key: String
+    public let at: String
+    public init(key: String, at: String) { self.key = key; self.at = at }
+}
+
 /// Grouping and sorting for the list screens. Uses the daemon's `overdue` / `due_this_week` flags only, so the
 /// app never does date maths against its own clock. Run once per board `rev`, never in a view body.
 public enum Lists {
     public static func entries(_ board: Board) -> [Entry] {
         board.accounts.flatMap { a in a.projects.flatMap { p in p.items.map { Entry(item: $0, account: a.name, project: p.name) } } }
+    }
+
+    /// The sidebar's Recent section: tasks opened here or touched by Claude or the CLI (`activity`), newest first.
+    /// Done tasks and refs that are not on the board are left out.
+    public static func recent(entries: [String: Entry], opened: [String: Date], activity: [RecentTicket],
+                              limit: Int = Tuning.Feedback.recentLimit) -> [Entry] {
+        var at = opened
+        for r in activity {
+            guard let d = Formatting.timestamp(r.at) else { continue }
+            let ref = "cockpit:" + r.key
+            at[ref] = max(at[ref] ?? d, d)
+        }
+        return at.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .compactMap { entries[$0.key] }
+            .filter { !$0.item.isDone }
+            .prefix(limit).map { $0 }
     }
 
     /// Overdue, Due this week, Waiting on others; empty sections are left out. Done items never appear.

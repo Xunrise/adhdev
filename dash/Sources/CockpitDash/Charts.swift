@@ -19,11 +19,13 @@ struct Callout: View {
 }
 
 /// Transparent layer over a chart's plot area reporting the pointer in plot coordinates (nil when it leaves),
-/// and optionally clicks.
+/// and optionally press and release.
 private struct ChartPointer: View {
     let proxy: ChartProxy
     let onMove: (CGPoint?) -> Void
-    var onTap: ((CGPoint) -> Void)?
+    var onPress: ((CGPoint) -> Void)?
+    var onRelease: ((CGPoint) -> Void)?
+    @State private var down = false
 
     var body: some View {
         GeometryReader { g in
@@ -32,7 +34,9 @@ private struct ChartPointer: View {
                 .onContinuousHover { phase in
                     if case .active(let p) = phase { onMove(CGPoint(x: p.x - o.x, y: p.y - o.y)) } else { onMove(nil) }
                 }
-                .onTapGesture { p in onTap?(CGPoint(x: p.x - o.x, y: p.y - o.y)) }
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in if !down { down = true; onPress?(CGPoint(x: v.location.x - o.x, y: v.location.y - o.y)) } }
+                    .onEnded { v in down = false; onRelease?(CGPoint(x: v.location.x - o.x, y: v.location.y - o.y)) })
         }
     }
 }
@@ -75,8 +79,7 @@ struct HourChart: View {
                 sel = p.flatMap { proxy.value(atX: $0.x, as: Double.self) }.map { Int($0.rounded()) }.flatMap { (0..<24).contains($0) ? $0 : nil }
             }
         }
-        .onChange(of: sel) { _, v in if let v { Sound.scrub(series.hours[v] / top) } }
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
+        .onChange(of: sel) { _, v in if let v { Sound.scrub(series.hours[v] / top); Haptics.align() } }
         .frame(height: 170)
     }
 }
@@ -127,14 +130,14 @@ struct DayChart: View {
                 sel = p.flatMap { proxy.value(atX: $0.x, as: Double.self) }.map { Int($0.rounded()) }.flatMap { series.indices.contains($0) ? $0 : nil }
             }
         }
-        .onChange(of: sel) { _, v in if let v { Sound.scrub(series[v].value / top) } }
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
+        .onChange(of: sel) { _, v in if let v { Sound.scrub(series[v].value / top); Haptics.align() } }
         .frame(height: 170)
     }
 }
 
-/// Stacked overdue / open / waiting bar per client. Hover outlines the client's bar in its colour; a click
-/// glow-fills it (`Tuning.Juice.barFill`), then relief, and the list opens `barNavigationDelay` later.
+/// Stacked overdue / open / waiting bar per client. Hover outlines the client's bar in its colour; a press
+/// glow-fills it (`Tuning.Juice.barFill`); release on the same bar finishes the fill, then relief, and the list
+/// opens `barNavigationDelay` later. Released elsewhere, the fill drains.
 struct ClientChart: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
@@ -145,6 +148,8 @@ struct ClientChart: View {
     @State private var fill: CGFloat = 0
     @State private var relief: CGFloat = 0
     @State private var reliefOn = false
+    @State private var releasing = false
+    @State private var filling: Task<Void, Never>?
 
     private struct Part: Identifiable { let account: String; let status: String; let n: Int; var id: String { account + status } }
 
@@ -170,12 +175,14 @@ struct ClientChart: View {
                     }
                 }
                 .allowsHitTesting(false)
+                // Only the outline springs; animating the whole chart makes the axis labels wobble on every hover step.
+                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
                 ChartPointer(proxy: proxy, onMove: { p in sel = p.flatMap { proxy.value(atY: $0.y, as: String.self) } },
-                             onTap: { p in if let a: String = proxy.value(atY: p.y) { click(a) } })
+                             onPress: { p in if let a: String = proxy.value(atY: p.y) { press(a) } },
+                             onRelease: { p in release(proxy.value(atY: p.y)) })
             }
         }
-        .onChange(of: sel) { _, v in if v != nil { Sound.hover(0.5) } }
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: sel)
+        .onChange(of: sel) { _, v in if v != nil { Sound.hover(0.5); Haptics.align() } }
         .frame(height: 170)
     }
 
@@ -208,14 +215,36 @@ struct ClientChart: View {
         }
     }
 
-    private func click(_ account: String) {
+    /// Press: the bar fills in ticks while held, like a progress bar. Release on the same bar finishes the fill,
+    /// bursts and opens the list; released elsewhere, the fill drains away.
+    private func press(_ account: String) {
         guard hit == nil else { return }
-        hit = account; fill = 0; relief = 0; reliefOn = false
-        Sound.press(); Sound.drag(0.6); Haptics.tap()
-        withAnimation(.easeIn(duration: T.barFill)) { fill = 1 }
+        hit = account; fill = 0; relief = 0; reliefOn = false; releasing = false
+        Sound.press(); Haptics.tap()
+        let steps = T.barFillSteps, step = T.barFill / Double(steps)
+        filling = Task { @MainActor in
+            for i in 1...steps {
+                try? await Task.sleep(for: .seconds(step))
+                guard !Task.isCancelled else { return }
+                withAnimation(.linear(duration: step)) { fill = CGFloat(i) / CGFloat(steps) }
+                Haptics.align(); Sound.tick(.detent, Double(i) / Double(steps))
+            }
+        }
+    }
+
+    private func release(_ at: String?) {
+        guard let account = hit, !releasing else { return }
+        filling?.cancel()
+        guard at == account else {
+            Haptics.align()
+            withAnimation(.easeOut(duration: T.barDrain)) { fill = 0 } completion: { hit = nil }
+            return
+        }
+        releasing = true
+        withAnimation(.easeOut(duration: T.chargeCompletion)) { fill = 1 }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(T.barFill))
-            Sound.drag(nil); Sound.relief(); Haptics.thud()
+            try? await Task.sleep(for: .seconds(T.chargeCompletion))
+            Sound.relief(); Haptics.thud()
             reliefOn = true
             withAnimation(.easeOut(duration: T.burstDuration)) { relief = 1 }
             try? await Task.sleep(for: .seconds(T.barNavigationDelay))

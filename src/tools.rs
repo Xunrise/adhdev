@@ -123,6 +123,15 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| Ok(serde_json::to_value(tickets::list(&c.db()?, opt_str(&a, "project").as_deref())?)?),
     },
     Tool {
+        name: "ticket.recent",
+        desc: "Open tickets, newest activity first (updates, events, sessions); `limit` defaults to 20",
+        params: &[("limit", "optional maximum")],
+        run: |c, a| {
+            let limit = a.get("limit").and_then(Value::as_u64).unwrap_or(20) as usize;
+            Ok(serde_json::to_value(tickets::recent(&c.db()?, limit)?)?)
+        },
+    },
+    Tool {
         name: "ticket.update",
         desc: "Change tickets: title, body, status (backlog|todo|doing|done|canceled), priority, cluster, project. `keys` changes several at once, all or none",
         params: &[("key", "ticket key (or keys: list of keys)"), ("...", "fields to change")],
@@ -776,6 +785,7 @@ mod tests {
             "project.set_services",
             "project.housekeep",
             "ticket.get",
+            "ticket.recent",
             "ticket.add",
             "ticket.update",
             "ticket.set_project",

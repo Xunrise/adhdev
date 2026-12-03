@@ -39,7 +39,7 @@ enum Keys {
             tab(back: e.modifierFlags.contains(.shift), nav: nav)
             return true
         }
-        if nav.pane == .sidebar, sidebarKey(e, flags: flags, ch: ch, nav: nav, list: sidebar(clients())) { return true }
+        if nav.pane == .sidebar, sidebarKey(e, flags: flags, ch: ch, nav: nav, list: sidebar(clients(), recent: store.recent.map { Screen.task($0.id) })) { return true }
 
         if flags == .control {
             switch ch {
@@ -230,9 +230,9 @@ enum Keys {
         }
     }
 
-    /// The sidebar's order: `1`…`9` and `J`/`K` walk it.
-    private static func sidebar(_ clients: [String]) -> [Screen] {
-        [.home, .focus, .now, .tickets] + clients.map(Screen.client) + [.settings]
+    /// The sidebar's order: `1`…`9` and `J`/`K` walk it without the Recent tasks; the sidebar pane's j/k walk them too.
+    private static func sidebar(_ clients: [String], recent: [Screen] = []) -> [Screen] {
+        [.home, .focus, .now, .tickets] + clients.map(Screen.client) + recent + [.settings]
     }
 
     private static func cycle(_ by: Int, nav: Navigator, clients: [String]) {

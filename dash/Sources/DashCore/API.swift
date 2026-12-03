@@ -101,6 +101,11 @@ public actor API {
         return "api/acp/\(k)" + (action.map { "/\($0)" } ?? "")
     }
 
+    /// `ticket.recent`: read-only, so unlike `tool` it keeps the board's `rev` and the next poll can skip the board.
+    public func recentTickets() async throws -> [RecentTicket] {
+        try decode([RecentTicket].self, from: try await send("POST", "api/tools/ticket.recent", body: Data("{}".utf8)), decoder: Board.decoder)
+    }
+
     /// `POST /api/tools/<name>`. A tool may change the board, so the next `board()` call always decodes.
     public func tool<T: Decodable & Sendable>(_ name: String, _ args: some Encodable = [String: String](), as: T.Type = T.self) async throws -> T {
         lastRev = nil

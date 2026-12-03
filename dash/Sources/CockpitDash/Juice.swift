@@ -27,7 +27,7 @@ private struct JuicyHover: ViewModifier {
             .animation(.spring(response: skin.motion.hoverResponse, dampingFraction: skin.motion.hoverDamping), value: hover)
             .onHover { h in
                 hover = h
-                if h { Sound.hover(); NSCursor.pointingHand.push() } else { NSCursor.pop() }
+                if h { Sound.hover(); Haptics.align(); NSCursor.pointingHand.push() } else { NSCursor.pop() }
             }
     }
 }
