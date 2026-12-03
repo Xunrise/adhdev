@@ -41,8 +41,7 @@ struct CockpitDashApp: App {
                     Swipe.install { dir in
                         if case .battle = nav.screen { fights.cycleTarget(by: -dir) } else { nav.swipe(dir) }
                     }
-                    Keys.install(nav: nav, clients: { store.board?.accounts.map(\.name) ?? [] },
-                                 today: { store.charts?.today ?? store.board?.today ?? "" })
+                    Keys.install(nav: nav, store: store, fights: fights)
                 }
         }
         .commands {

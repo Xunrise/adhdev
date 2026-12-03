@@ -9,6 +9,11 @@ struct PrepLineupColumn: View {
     @State private var invent = ""
     @State private var pickingProject = false
     @State private var dropping = false
+    @Environment(Navigator.self) private var nav
+    /// The keyboard-selected slot.
+    @State private var selected: String?
+    @FocusState private var inventFocused: Bool
+    @State private var askQuest = 0
 
     var body: some View {
         ScrollView {
@@ -27,17 +32,45 @@ struct PrepLineupColumn: View {
                     }
                     inventRow
                 }
-                QuestGiverPanel(project: project)
+                QuestGiverPanel(project: project, focusTick: askQuest)
             }
             .padding(.top, 2).padding(.bottom, 16)
         }
         .frame(minWidth: 250)
+        .onChange(of: nav.listCommand) { _, c in
+            guard !nav.picking, nav.pane == .main, nav.prepColumn == .lineup else { return }
+            key(c.action)
+        }
+    }
+
+    /// Keys while the lineup has the keyboard: j/k select, J/K reorder, x remove, c Claude/solo, e ×1.25,
+    /// i the invent field, q the quest giver.
+    private func key(_ a: ListCommand.Action) {
+        let keys = rounds.lineup.map(\.key)
+        let current = selected.flatMap { keys.contains($0) ? $0 : nil } ?? keys.first
+        switch a {
+        case .move(let m): selected = ListNav.apply(m, from: selected, in: keys); Sound.hover(0)
+        case .local("i"): inventFocused = true
+        case .local("q"): askQuest += 1
+        case .local(let k):
+            guard let s = current, let i = keys.firstIndex(of: s) else { return }
+            selected = s
+            switch k {
+            case "J": if i + 1 < keys.count { rounds.move(s, before: i + 2 < keys.count ? keys[i + 2] : nil) }
+            case "K": if i > 0 { rounds.move(s, before: keys[i - 1]) }
+            case "x": selected = ListNav.after(removing: s, in: keys); rounds.remove(s)
+            case "c": rounds.toggleAgent(s)
+            case "e": rounds.toggleObjectives(s)
+            default: break
+            }
+        default: break
+        }
     }
 
     /// The field gets a row of its own; the project and Add sit under it, so it never gets squeezed at 1100 wide.
     private var inventRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Invent a goal on the spot…", text: $invent).textFieldStyle(.plain).onSubmit(add)
+            TextField("Invent a goal on the spot…", text: $invent).textFieldStyle(.plain).onSubmit(add).focused($inventFocused)
                 .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
             HStack(spacing: 6) {
                 NavButton(label: project.isEmpty ? skin.cased("Project…") : "◆ \(project)", cased: false) { pickingProject = true }
@@ -82,6 +115,7 @@ struct PrepLineupColumn: View {
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.04)))
+        .keySelected(selected == s.key)
         .draggable(s.key)
         .dropDestination(for: String.self) { keys, _ in keys.first.map { rounds.move($0, before: s.key) }; return true }
         .transition(.scale(scale: 0.8).combined(with: .opacity))
@@ -98,11 +132,14 @@ private struct QuestGiverPanel: View {
     @Environment(BoardStore.self) private var store
     @Environment(RoundStore.self) private var rounds
     let project: String
+    /// Bumped by `q` to put the cursor in the reply field.
+    var focusTick = 0
 
     var body: some View {
         let key = QuestGiver.key(project: project)
         VStack(alignment: .leading, spacing: 10) {
-            ClaudePanel(key: key, title: skin.cased(skin.wording.questGiver) + " · \(project.isEmpty ? "home" : project)", fightButtons: false) { text in
+            ClaudePanel(key: key, title: skin.cased(skin.wording.questGiver) + " · \(project.isEmpty ? "home" : project)", fightButtons: false,
+                        focusTick: focusTick) { text in
                 await rounds.askQuestGiver(text, project: project, minutes: store.focusLength)
             }
             .id(key)

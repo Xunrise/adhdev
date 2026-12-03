@@ -16,15 +16,16 @@ enum Keys {
     /// The `g` of a two-key `g…` command was just pressed.
     private static var pendingG = false
 
-    static func install(nav: Navigator, clients: @escaping @MainActor () -> [String], today: @escaping @MainActor () -> String) {
+    static func install(nav: Navigator, store: BoardStore, fights: FightStore) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
-            MainActor.assumeIsolated { handle(e, nav: nav, clients: clients, today: today) } ? nil : e
+            MainActor.assumeIsolated { handle(e, nav: nav, store: store, fights: fights) } ? nil : e
         }
     }
 
     /// True when the key was used up.
-    private static func handle(_ e: NSEvent, nav: Navigator, clients: () -> [String], today: () -> String) -> Bool {
+    private static func handle(_ e: NSEvent, nav: Navigator, store: BoardStore, fights: FightStore) -> Bool {
+        let clients = { store.board?.accounts.map(\.name) ?? [] }
         let flags = e.modifierFlags.intersection([.command, .option, .control])
         let ch = e.charactersIgnoringModifiers ?? ""
         if nav.picking { return picker(e, flags: flags, ch: ch, nav: nav) }
@@ -35,7 +36,7 @@ enum Keys {
 
         if e.keyCode == Code.tab, flags.isEmpty {
             if case .battle = nav.screen { return false }  // no sidebar there
-            focus(nav.pane == .main ? .sidebar : .main, nav: nav)
+            tab(back: e.modifierFlags.contains(.shift), nav: nav)
             return true
         }
         if nav.pane == .sidebar, sidebarKey(e, flags: flags, ch: ch, nav: nav, list: sidebar(clients())) { return true }
@@ -54,7 +55,6 @@ enum Keys {
         }
         guard flags.isEmpty else { return false }
 
-        if isReturn(e) { nav.list(.open); return false }  // not consumed: Prep and buttons handle ⏎ themselves
         if e.keyCode == Code.escape {
             if nav.showKeys { nav.showKeys = false; return true }
             nav.list(.cancel)
@@ -71,14 +71,41 @@ enum Keys {
             case "p": nav.go(.prep)
             case "t": nav.go(.tickets)
             case "y": nav.go(.history)
-            case "d": nav.go(.day(today()))
+            case "d": nav.go(.day(store.charts?.today ?? store.board?.today ?? ""))
+            case "b": openFight(needing: true, fights: fights, nav: nav)
+            case "r": nav.go(store.round?.fight.map(Screen.battle) ?? .prep)
             case "s": nav.go(.settings)
             default: return false
             }
             return true
         }
 
+        // Off the Pick column, arrows / ⏎ / space must not reach Prep's own Pick handler.
+        if nav.screen == .prep, nav.pane == .main, nav.prepColumn != .pick, e.keyCode == Code.down || e.keyCode == Code.up {
+            nav.list(.move(.by(e.keyCode == Code.down ? 1 : -1)))
+            return true
+        }
+        if nav.screen == .prep, nav.pane == .main, prepLocal(nav.prepColumn, ch: ch, isReturn: isReturn(e)) {
+            nav.list(.local(isReturn(e) ? "⏎" : ch))
+            return true
+        }
+
+        if isReturn(e) { nav.list(.open); return false }  // not consumed: Prep and buttons handle ⏎ themselves
+
         switch ch {
+        case "s": timer(store: store, nav: nav)
+        case "+", "=": adjust(Tuning.Focus.step, store: store, nav: nav)
+        case "-": adjust(-Tuning.Focus.step, store: store, nav: nav)
+        case "B":
+            guard let m = store.breakOffer else { return false }
+            nav.flash = Flash(symbol: "cup.and.saucer.fill", text: "Break \(m) min")
+            Task { await store.startBreak(m) }
+        case "X":
+            guard store.focus?.active != nil else { return false }
+            nav.flash = Flash(symbol: "xmark.circle", text: "Abandoned")
+            Task { await store.stopFocus(completed: false) }
+        case "]": cycleFight(1, fights: fights, nav: nav)
+        case "[": cycleFight(-1, fights: fights, nav: nav)
         case "j": nav.list(.move(.by(1)))
         case "k": nav.list(.move(.by(-1)))
         case "G": nav.list(.move(.last))
@@ -111,6 +138,59 @@ enum Keys {
     }
 
     private static func isReturn(_ e: NSEvent) -> Bool { e.keyCode == Code.returnKey || e.keyCode == Code.enter }
+
+    /// Tab: sidebar ↔ main, and on Prep through its three columns. ⇧Tab goes the other way.
+    private static func tab(back: Bool, nav: Navigator) {
+        let stops: [(Pane, PrepColumn)] = nav.screen == .prep
+            ? [(.sidebar, .pick)] + PrepColumn.allCases.map { (.main, $0) }
+            : [(.sidebar, .pick), (.main, .pick)]
+        let here = stops.firstIndex { $0.0 == nav.pane && ($0.0 == .sidebar || $0.1 == nav.prepColumn) } ?? 0
+        let next = stops[(here + (back ? -1 : 1) + stops.count) % stops.count]
+        nav.prepColumn = next.1
+        if nav.pane != next.0 { focus(next.0, nav: nav) } else { Sound.hover(0) }
+    }
+
+    /// The keys each Prep column keeps for itself (j/k and ⏎ in Pick stay with the list and Prep's own handler).
+    private static func prepLocal(_ c: PrepColumn, ch: String, isReturn: Bool) -> Bool {
+        switch c {
+        case .pick: ["h", "l", "!"].contains(ch)
+        case .lineup: isReturn || [" ", "J", "K", "x", "c", "e", "i", "q"].contains(ch)
+        case .round: isReturn || [" ", "h", "l", "+", "=", "-"].contains(ch)
+        }
+    }
+
+    /// `s`: start a focus block, or finish the running one.
+    private static func timer(store: BoardStore, nav: Navigator) {
+        if store.focus?.active != nil {
+            nav.flash = Flash(symbol: "checkmark.circle.fill", text: "Focus done")
+            Task { await store.stopFocus(completed: true) }
+        } else {
+            nav.flash = Flash(symbol: "timer", text: "Focus \(store.focusLength) min")
+            Task { await store.startFocus() }
+        }
+    }
+
+    private static func adjust(_ by: Int, store: BoardStore, nav: Navigator) {
+        guard store.focus?.active != nil else { return }
+        nav.flash = Flash(symbol: "timer", text: by > 0 ? "+\(by) min" : "−\(-by) min")
+        Task { await store.adjustFocus(by: by) }
+    }
+
+    /// `]` / `[`: the next or previous fight in the top bar, from the one on screen.
+    private static func cycleFight(_ by: Int, fights: FightStore, nav: Navigator) {
+        let ids = fights.fights.map(\.id)
+        guard !ids.isEmpty else { return }
+        var at: Int?
+        if case .battle(let id) = nav.screen { at = ids.firstIndex(of: id) }
+        let i = at.map { ($0 + by + ids.count) % ids.count } ?? (by > 0 ? 0 : ids.count - 1)
+        nav.go(.battle(ids[i]))
+    }
+
+    /// `gb`: the fight whose boss needs you, else the first one.
+    private static func openFight(needing: Bool, fights: FightStore, nav: Navigator) {
+        let needs = fights.fights.first { f in f.keys.contains { fights.boss($0)?.boss.session.state == .needs } }
+        if let f = needs ?? fights.fights.first { nav.go(.battle(f.id)) }
+    }
 
     private static func focus(_ p: Pane, nav: Navigator) {
         guard nav.pane != p else { return }
@@ -172,7 +252,14 @@ struct KeysOverlay: View {
         ("j  k", "down, up"), ("gg  G", "first, last"), ("⌃d  ⌃u", "10 rows down, up"), ("⏎", "open"),
         ("H  L   ⌃o  ⌃i", "back, forward"), ("tab   ⌃h  ⌃l", "sidebar, main panel"), ("/", "filter the list"), ("J  K", "next, previous sidebar entry"), ("1 … 9", "sidebar entry"),
         ("gh gf gn gt gp gy gd gs", "home, focus, now, tickets, prep, history, today, settings"),
-        ("o", "new task"), ("⌘K", "jump to anything"), ("⌘M", "mute, unmute"), ("?  esc", "this card"),
+        ("o", "new task"), ("⌘K", "jump to anything"), ("⌘M", "mute, unmute"),
+        ("s   +  −   B   X", "focus: start/done, ±5 min, break, abandon"),
+        ("]  [   gb   gr", "next, previous fight · fight that needs you · round"),
+        ("tab on Prep", "pick → lineup → round"),
+        ("pick: h l  !", "account chip, late only"),
+        ("lineup: J K  x  c  e  i  q", "reorder, remove, Claude/solo, ×1.25, invent, quest giver"),
+        ("round: h l  + −  ⏎", "length preset, ±5 min, start"),
+        ("?  esc", "this card"),
     ]
 
     var body: some View {

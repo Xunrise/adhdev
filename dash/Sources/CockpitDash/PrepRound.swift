@@ -6,6 +6,7 @@ struct PrepRoundColumn: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(RoundStore.self) private var rounds
+    @Environment(Navigator.self) private var nav
     @AppStorage(Prefs.Key.presets) private var presets = Prefs.defaultPresets
 
     var body: some View {
@@ -13,6 +14,26 @@ struct PrepRoundColumn: View {
             ScrollView { Panel(skin.wording.round) { length; receipt }.padding(.vertical, 2) }
             startBar
         }
+        .onChange(of: nav.listCommand) { _, c in
+            guard !nav.picking, nav.pane == .main, nav.prepColumn == .round, case .local(let k) = c.action else { return }
+            key(k)
+        }
+    }
+
+    /// Keys while the round column has the keyboard: h/l length preset, +/- 5 minutes, ⏎ start.
+    private func key(_ k: String) {
+        let m = store.focusLength, ps = Prefs.presets(presets)
+        switch k {
+        case "l": store.focusLength = ps.first { $0 > m } ?? ps.last ?? m
+        case "h": store.focusLength = ps.last { $0 < m } ?? ps.first ?? m
+        case "+", "=": store.focusLength = FocusTimer.clamp(m + Tuning.Focus.step)
+        case "-": store.focusLength = FocusTimer.clamp(m - Tuning.Focus.step)
+        case "⏎":
+            let state = PrepStart.state(lineup: rounds.lineup.count, claude: rounds.lineup.filter(\.agent).count, roundRunning: store.round != nil, starting: rounds.starting)
+            if state.enabled { Task { await rounds.startRound(minutes: m) } } else { Sound.release(0.3) }
+        default: return
+        }
+        Sound.click()
     }
 
     // MARK: length

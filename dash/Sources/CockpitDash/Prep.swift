@@ -31,8 +31,8 @@ struct PrepScreen: View {
                 HStack(alignment: .top, spacing: 14) {
                     PrepPickColumn(groups: groups, project: project, query: $query, account: $account, lateOnly: $lateOnly, selected: $selected, focus: $focus,
                                    onStep: { step($0, list) }, onAdd: { add($0, list) }, onLook: { look = $0; focus = .keys })
-                    PrepLineupColumn(project: $project)
-                    PrepRoundColumn().frame(width: 250)
+                    PrepLineupColumn(project: $project).keySelected(nav.prepColumn == .lineup && nav.pane == .main, radius: 14)
+                    PrepRoundColumn().frame(width: 250).keySelected(nav.prepColumn == .round && nav.pane == .main, radius: 14)
                 }
             }
             .padding(20)
@@ -49,8 +49,18 @@ struct PrepScreen: View {
         .onKeyPress(phases: .down) { key($0, list) }
         .onChange(of: nav.listCommand) { _, c in
             // ⏎ reaches `key` itself; j/k/gg/G/⌃d/⌃u arrive here.
-            guard !nav.picking, nav.pane == .main, case .move(let m) = c.action else { return }
-            if case .by(let n) = m { step(n, list) } else { selected = ListNav.apply(m, from: selected, in: list.map(\.id)); if look != nil { look = selected } }
+            guard !nav.picking, nav.pane == .main, nav.prepColumn == .pick else { return }
+            switch c.action {
+            case .move(.by(let n)): step(n, list)
+            case .move(let m): selected = ListNav.apply(m, from: selected, in: list.map(\.id)); if look != nil { look = selected }
+            case .local("!"): lateOnly.toggle()
+            case .local(let k) where k == "h" || k == "l":
+                // nil is the ALL chip
+                let chips: [String?] = [nil] + PrepPick.accounts(board: store.board)
+                let i = chips.firstIndex(of: account) ?? 0
+                account = chips[(i + (k == "l" ? 1 : -1) + chips.count) % chips.count]
+            default: break
+            }
         }
         .onAppear { focus = .keys }
         .task { await rounds.reportPrep(readOnly: true) }
