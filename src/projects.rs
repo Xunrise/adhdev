@@ -279,6 +279,26 @@ fn apply(
     Ok(())
 }
 
+/// A settings row as the board shows it: every setting key, null when unset (a board project: inherited).
+fn settings_json(allowed: &[(&str, Kind)], skip: &[&str], row: Option<&Value>) -> Value {
+    allowed
+        .iter()
+        .filter(|(k, _)| !skip.contains(k))
+        .map(|(k, _)| (k.to_string(), row.map_or(Value::Null, |r| r[k].clone())))
+        .collect::<Map<_, _>>()
+        .into()
+}
+
+/// The `settings` of an account row (`SELECT *`), without its display name and colour.
+pub fn account_settings(row: Option<&Value>) -> Value {
+    settings_json(ACCOUNT_FIELDS, &["display_name", "color"], row)
+}
+
+/// The `settings` of a board-project row (`SELECT *`).
+pub fn project_settings(row: Option<&Value>) -> Value {
+    settings_json(PROJECT_FIELDS, &[], row)
+}
+
 fn update_account_in(conn: &Connection, name: &str, fields: &Map<String, Value>) -> Result<()> {
     let known: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM accounts WHERE name=?)", [name], |r| r.get(0))?;
     if !known {

@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 
 const DAY_MS: i64 = 86_400_000;
-/// Done items stay visible this long.
-const DONE_WINDOW_DAYS: i64 = 7;
+/// The longest `archive_days` a project can have: done items are loaded this far back and filtered per project.
+const MAX_DONE_WINDOW_DAYS: i64 = 30;
 /// How far back the activity log reaches.
 const LOG_DAYS: i64 = 370;
 
@@ -56,7 +56,7 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
     let mut out = vec![];
     // cockpit tickets, except those that only mirror an external item (the item stands for them)
     let mut st = conn.prepare(
-        "SELECT t.key, t.title, t.status, t.updated, t.priority, COALESCE(t.project, t.repo), p.account
+        "SELECT t.key, t.title, t.status, t.updated, t.priority, COALESCE(t.project, t.repo), p.account, t.due
          FROM tickets t LEFT JOIN projects p ON p.name = t.project
          WHERE (t.status IN ('todo','doing','backlog') OR (t.status='done' AND t.updated > ?))
            AND t.key NOT IN (SELECT ticket FROM items WHERE ticket IS NOT NULL)",
@@ -67,7 +67,7 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
             r#ref: format!("cockpit:{key}"),
             source: "cockpit".into(),
             title: r.get(1)?,
-            due: None,
+            due: r.get(7)?,
             url: None,
             done_at: (status == "done").then_some(updated),
             ticket: Some(key),
@@ -84,7 +84,8 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
     let mut st = conn.prepare(
         "SELECT i.source, i.ext_id, i.title,
                 CASE WHEN t.status IN ('done','canceled') THEN 'done' WHEN t.status='doing' THEN 'doing' ELSE i.status END,
-                i.due, i.url, COALESCE(i.done_at, CASE WHEN t.status='done' THEN t.updated END), i.ticket,
+                CASE WHEN i.due_local IS NULL THEN i.due ELSE NULLIF(i.due_local,'') END,
+                i.url, COALESCE(i.done_at, CASE WHEN t.status='done' THEN t.updated END), i.ticket,
                 i.account, i.project
          FROM items i LEFT JOIN tickets t ON t.key = i.ticket",
     )?;
@@ -116,14 +117,18 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
 /// The board as of `now_ms`. Its `rev` is a digest of everything else in it, so it changes only with the data.
 pub fn build(conn: &Connection, now_ms: i64) -> Result<Value> {
     let today = local_day(now_ms);
-    let cutoff = iso_from_ms(now_ms - DONE_WINDOW_DAYS * DAY_MS);
-    // account -> (color, project -> items)
-    type Account = (Option<String>, BTreeMap<String, Vec<Raw>>);
+    let cutoff = iso_from_ms(now_ms - MAX_DONE_WINDOW_DAYS * DAY_MS);
+    // account -> (settings row, project -> items); the settings are read once per build
+    type Account = (Option<Value>, BTreeMap<String, Vec<Raw>>);
     let mut tree: BTreeMap<String, Account> = BTreeMap::new();
-    let mut st = conn.prepare("SELECT name, color FROM accounts")?;
-    for r in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))? {
-        let (name, color) = r?;
-        tree.entry(name).or_default().0 = color;
+    for row in crate::db::rows(conn, "SELECT * FROM accounts", [])? {
+        let name = row["name"].as_str().unwrap_or_default().to_string();
+        tree.entry(name).or_default().0 = Some(row);
+    }
+    let mut project_rows: BTreeMap<(String, String), Value> = BTreeMap::new();
+    for row in crate::db::rows(conn, "SELECT * FROM board_projects", [])? {
+        let key = |k: &str| row[k].as_str().unwrap_or_default().to_string();
+        project_rows.insert((key("account"), key("name")), row);
     }
     for raw in load(conn, &cutoff)? {
         tree.entry(raw.account.clone()).or_default().1.entry(raw.project.clone()).or_default().push(raw);
@@ -132,11 +137,20 @@ pub fn build(conn: &Connection, now_ms: i64) -> Result<Value> {
     names.sort_by_key(|n| (matches!(n.as_str(), "Internal" | "Unassigned"), n.clone()));
     let mut accounts = vec![];
     for name in names {
-        let (color, projects) = tree.remove(&name).unwrap_or_default();
-        let color = color.or_else(|| (name == "Internal").then(|| crate::projects::INTERNAL_COLOR.to_string()));
+        let (row, projects) = tree.remove(&name).unwrap_or_default();
+        let text = |k: &str| row.as_ref().and_then(|r| r[k].as_str()).map(String::from);
+        let account_days = row.as_ref().and_then(|r| r["archive_days"].as_i64());
+        let color = text("color").or_else(|| (name == "Internal").then(|| crate::projects::INTERNAL_COLOR.to_string()));
         let mut counts = [0i64; 4]; // open, overdue, waiting, done
         let mut out = vec![];
         for (project, mut items) in projects {
+            let prow = project_rows.get(&(name.clone(), project.clone()));
+            let days = prow.and_then(|r| r["archive_days"].as_i64()).or(account_days).unwrap_or(7);
+            let done_cutoff = iso_from_ms(now_ms - days * DAY_MS);
+            items.retain(|i| i.status != "done" || i.done_at.as_deref().is_some_and(|d| d > done_cutoff.as_str()));
+            if items.is_empty() {
+                continue;
+            }
             let (mut open, mut done): (Vec<_>, Vec<_>) = items.drain(..).partition(|i| i.status != "done");
             open.sort_by_key(|i| {
                 (i.due.clone().unwrap_or_else(|| "~".into()), i.priority.unwrap_or(3), i.title.clone())
@@ -149,10 +163,14 @@ pub fn build(conn: &Connection, now_ms: i64) -> Result<Value> {
                 counts[2] += (i["status"] == "waiting") as i64;
                 counts[3] += (i["status"] == "done") as i64;
             }
-            out.push(json!({"name": project, "items": items}));
+            out.push(json!({"name": project, "settings": crate::projects::project_settings(prow), "items": items}));
+        }
+        if row.is_none() && out.is_empty() {
+            continue; // a synthetic account whose items all aged out
         }
         accounts.push(json!({
-            "name": name, "color": color, "projects": out,
+            "name": name, "display_name": text("display_name"), "color": color,
+            "settings": crate::projects::account_settings(row.as_ref()), "projects": out,
             "counts": {"open": counts[0], "overdue": counts[1], "waiting": counts[2], "done": counts[3]},
         }));
     }
@@ -432,6 +450,93 @@ mod tests {
         assert!(b["focus"]["active"].is_null());
     }
 
+    fn obj(v: Value) -> serde_json::Map<String, Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn accounts_and_projects_carry_display_names_and_settings() {
+        let (_d, c) = temp_db();
+        let now = local_ms(2026, 12, 2, 12);
+        ext(&c, now, json!({"ext_id": "a", "title": "a", "account": "PSA", "project": "X"}));
+        ext(&c, now, json!({"ext_id": "b", "title": "b", "account": "PSA", "project": "Y"}));
+        crate::projects::update_account(&c, "PSA", &obj(json!({"display_name": "Pesa", "due_edits": "override"})))
+            .unwrap();
+        crate::projects::update_board_project(
+            &c,
+            "PSA",
+            "X",
+            &obj(json!({"description": "d", "archive_days": 30})),
+            None,
+        )
+        .unwrap();
+        let b = build(&c, now).unwrap();
+        let a = &b["accounts"][0];
+        assert_eq!(a["display_name"], "Pesa");
+        assert_eq!((&a["settings"]["due_edits"], &a["settings"]["kind"]), (&json!("override"), &Value::Null));
+        assert!(a["settings"].get("color").is_none() && a["settings"].get("display_name").is_none());
+        let (x, y) = (&a["projects"][0], &a["projects"][1]);
+        assert_eq!((&x["settings"]["description"], &x["settings"]["archive_days"]), (&json!("d"), &json!(30)));
+        assert_eq!(y["settings"]["archive_days"], Value::Null, "no row: everything inherits");
+        assert!(y["settings"].as_object().unwrap().contains_key("import_target"));
+        ticket(&c, "t", None);
+        let b = build(&c, now).unwrap();
+        let i = b["accounts"].as_array().unwrap().iter().find(|a| a["name"] == "Internal").unwrap();
+        assert_eq!((&i["display_name"], i["settings"]["due_edits"].clone()), (&Value::Null, Value::Null));
+    }
+
+    #[test]
+    fn the_due_shown_is_the_local_override_else_the_ingested_date() {
+        let (_d, c) = temp_db();
+        let now = local_ms(2026, 12, 2, 12);
+        for id in ["plain", "moved", "cleared"] {
+            ext(&c, now, json!({"ext_id": id, "title": id, "due": "2026-12-01", "account": "PSA", "project": "X"}));
+        }
+        c.execute("UPDATE items SET due_local='2026-12-20' WHERE ext_id='moved'", []).unwrap();
+        c.execute("UPDATE items SET due_local='' WHERE ext_id='cleared'", []).unwrap();
+        let t = ticket(&c, "mine", None);
+        c.execute("UPDATE tickets SET due='2026-12-03' WHERE key=?", [&t]).unwrap();
+        let b = build(&c, now).unwrap();
+        let due = |title: &str, items: &Vec<Value>| items.iter().find(|i| i["title"] == title).unwrap().clone();
+        let x = find(&b, "PSA", "X");
+        assert_eq!(due("plain", x)["due"], "2026-12-01");
+        assert_eq!(due("plain", x)["overdue"], true);
+        let moved = due("moved", x);
+        assert_eq!((&moved["due"], &moved["overdue"]), (&json!("2026-12-20"), &json!(false)));
+        assert_eq!(due("cleared", x)["due"], Value::Null);
+        let mine = due("mine", find(&b, "Internal", "r"));
+        assert_eq!((&mine["due"], &mine["due_this_week"]), (&json!("2026-12-03"), &json!(true)));
+    }
+
+    #[test]
+    fn done_items_stay_for_the_projects_archive_window() {
+        let (_d, c) = temp_db();
+        let now = local_ms(2026, 12, 20, 12);
+        for (id, project, days_ago) in
+            [("a3", "X", 3), ("a10", "X", 10), ("a40", "X", 40), ("b10", "Y", 10), ("b3", "Y", 3)]
+        {
+            let done_at = iso_from_ms(now - days_ago * DAY_MS);
+            ext(
+                &c,
+                now,
+                json!({"ext_id": id, "title": id, "status": "done", "done_at": done_at, "account": "PSA", "project": project}),
+            );
+        }
+        let titles = |b: &Value, p: &str| -> Vec<String> {
+            let ps = b["accounts"][0]["projects"].as_array().unwrap();
+            let items = ps.iter().find(|x| x["name"] == p).map_or(vec![], |x| x["items"].as_array().unwrap().clone());
+            items.iter().map(|i| i["title"].as_str().unwrap().to_string()).collect()
+        };
+        let b = build(&c, now).unwrap();
+        assert_eq!((titles(&b, "X"), titles(&b, "Y")), (vec!["a3".into()], vec!["b3".into()]), "default 7 days");
+        crate::projects::update_account(&c, "PSA", &obj(json!({"archive_days": 1}))).unwrap();
+        crate::projects::update_board_project(&c, "PSA", "X", &obj(json!({"archive_days": 30})), None).unwrap();
+        let b = build(&c, now).unwrap();
+        assert_eq!(titles(&b, "X"), ["a3", "a10"], "own window, 40 days is beyond every window");
+        assert!(titles(&b, "Y").is_empty(), "inherits the account's one day");
+        assert_eq!(b["accounts"][0]["counts"]["done"], 2);
+    }
+
     #[test]
     fn writes_a_sample_when_asked() {
         let Ok(path) = std::env::var("BOARD_SAMPLE_OUT") else { return };
@@ -441,6 +546,21 @@ mod tests {
         crate::projects::set_repo(&c, "Cockpit", "ticket-cockpit").unwrap();
         c.execute("UPDATE projects SET account='SQUER' WHERE name='Cockpit'", []).unwrap();
         c.execute("INSERT OR REPLACE INTO accounts(name,color) VALUES('PSA','#2f80ed')", []).unwrap();
+        let set = |v: Value| v.as_object().unwrap().clone();
+        crate::projects::update_account(
+            &c,
+            "PSA",
+            &set(json!({"display_name": "PSA Consulting", "kind": "client", "due_edits": "override"})),
+        )
+        .unwrap();
+        crate::projects::update_board_project(
+            &c,
+            "PSA",
+            "Offer",
+            &set(json!({"description": "The offer for the client", "archive_days": 30})),
+            None,
+        )
+        .unwrap();
         let a = ticket(&c, "Plan the dashboard", Some("Cockpit"));
         ticket(&c, "Write the app", Some("Cockpit"));
         ticket(&c, "Loose end", None);
@@ -463,6 +583,10 @@ mod tests {
         items::mirror(&c, "secretary:n2", "Cockpit", None).unwrap();
         xp::award_at(&c, &iso_from_ms(now - DAY_MS), "item", "cockpit:OLD-1", 10, "Yesterday's task").unwrap();
         tickets::close(&c, &a, None, "").unwrap();
+        // close stamps the wall clock; pin it so the sample does not depend on the day it is written
+        let at = iso_from_ms(now + 60_000);
+        c.execute("UPDATE xp SET at=? WHERE ref=?", rusqlite::params![at, format!("cockpit:{a}")]).unwrap();
+        c.execute("UPDATE tickets SET updated=? WHERE key=?", rusqlite::params![at, a]).unwrap();
         focus::start(&c, now - 7_200_000, "focus", 25, Some("cockpit:CLO-1")).unwrap();
         focus::stop(&c, now - 5_700_000, "completed").unwrap();
         focus::start_round(
