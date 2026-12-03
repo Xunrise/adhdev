@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "CockpitDash",
+    name: "ADHDev",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "DashCore"),
-        .executableTarget(name: "CockpitDash", dependencies: ["DashCore"]),
-        .testTarget(name: "DashCoreTests", dependencies: ["DashCore"], resources: [.copy("Fixtures")]),
+        .target(name: "ADHDevCore"),
+        .executableTarget(name: "ADHDev", dependencies: ["ADHDevCore"]),
+        .testTarget(name: "ADHDevCoreTests", dependencies: ["ADHDevCore"], resources: [.copy("Fixtures")]),
     ]
 )
