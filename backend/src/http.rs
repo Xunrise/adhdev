@@ -141,6 +141,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/acp/:key/permission", post(acp_permission))
         .route("/api/acp/:key/cancel", post(acp_cancel))
         .route("/api/acp/:key/stop", post(acp_stop))
+        .route("/api/acp/:key/relaunch", post(acp_relaunch))
         .route("/api/pane/:sid", get(pane_screen))
         .route("/api/pane/:sid/send", post(pane_send))
         .layer(middleware::from_fn(guard))
@@ -318,6 +319,19 @@ async fn acp_permission(State(s): State<Arc<AppState>>, Path(key): Path<String>,
 
 async fn acp_cancel(State(s): State<Arc<AppState>>, Path(key): Path<String>) -> ApiResult {
     Ok(Json(s.acp.cancel(&key).await?))
+}
+
+/// `{project}`: restarts the session fresh in the ticket's (new) repo, in the background, so the caller (often
+/// a CLI inside that very session) may die meanwhile.
+async fn acp_relaunch(State(s): State<Arc<AppState>>, Path(key): Path<String>, body: Bytes) -> ApiResult {
+    let project = body_json(&body)?["project"].as_str().unwrap_or_default().to_string();
+    let (ctx, hub) = (s.ctx.clone(), s.acp.clone());
+    tokio::task::spawn_blocking(move || {
+        if let Err(e) = crate::acp::fights::restart(&ctx, &hub, &key, &project) {
+            eprintln!("relaunch {key}: {e:#}");
+        }
+    });
+    Ok(Json(json!({"ok": true})))
 }
 
 /// Kills the agent; the session stays resumable.

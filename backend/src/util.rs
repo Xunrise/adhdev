@@ -130,13 +130,28 @@ pub fn git(cwd: &str, args: &[&str]) -> String {
 
 /// Minimal HTTP/1.0 GET against a local `host:port`; returns the body of a 200 response.
 pub fn http_get(addr: &str, path: &str, timeout: std::time::Duration) -> Option<String> {
+    http(addr, "GET", path, None, timeout)
+}
+
+/// Minimal HTTP/1.0 POST of a JSON body to a local `host:port` (with the daemon's `x-tk` guard header); returns the
+/// body of a 200 response.
+pub fn http_post(addr: &str, path: &str, json: &str, timeout: std::time::Duration) -> Option<String> {
+    http(addr, "POST", path, Some(json), timeout)
+}
+
+fn http(addr: &str, method: &str, path: &str, json: Option<&str>, timeout: std::time::Duration) -> Option<String> {
     use std::io::{Read, Write};
     use std::net::ToSocketAddrs;
     let mut s = addr.to_socket_addrs().ok()?.find_map(|a| std::net::TcpStream::connect_timeout(&a, timeout).ok())?;
     s.set_read_timeout(Some(timeout)).ok()?;
     s.set_write_timeout(Some(timeout)).ok()?;
+    let body = json.map_or(String::new(), |b| {
+        format!("x-tk: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n", b.len())
+    });
     // one write: a server answering after its first read must see the whole request
-    s.write_all(format!("GET {path} HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes()).ok()?;
+    let req =
+        format!("{method} {path} HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n{body}\r\n{}", json.unwrap_or(""));
+    s.write_all(req.as_bytes()).ok()?;
     let mut raw = Vec::new();
     s.read_to_end(&mut raw).ok()?;
     let text = String::from_utf8_lossy(&raw).into_owned();
@@ -192,5 +207,23 @@ mod http_tests {
         assert_eq!(http_get(&addr, "/x", t).as_deref(), Some("hello"));
         assert_eq!(http_get(&addr, "/x", t), None);
         assert_eq!(http_get("127.0.0.1:1", "/x", t), None);
+    }
+
+    #[test]
+    fn http_post_sends_the_guard_header_and_the_json_body() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        let seen = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let n = s.read(&mut buf).unwrap();
+            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        let t = std::time::Duration::from_secs(2);
+        assert_eq!(http_post(&addr, "/api/x", r#"{"a":1}"#, t).as_deref(), Some("ok"));
+        let req = seen.join().unwrap();
+        assert!(req.starts_with("POST /api/x HTTP/1.0\r\n") && req.contains("x-tk: 1\r\n"), "{req}");
+        assert!(req.contains("Content-Length: 7\r\n") && req.ends_with("\r\n\r\n{\"a\":1}"), "{req}");
     }
 }
