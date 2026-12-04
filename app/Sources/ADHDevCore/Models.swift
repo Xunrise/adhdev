@@ -282,6 +282,13 @@ public struct LooseEnds: Codable, Equatable, Sendable {
         public let age: String
         public let key: String?
         public let project: String
+        /// What a forced clean-up throws away, for the confirmation: "3 commits and uncommitted changes".
+        public var loss: String {
+            var parts: [String] = []
+            if ahead > 0 { parts.append("\(ahead) commit\(ahead == 1 ? "" : "s")") }
+            if dirty { parts.append("uncommitted changes") }
+            return parts.isEmpty ? "this branch" : parts.joined(separator: " and ")
+        }
     }
     public struct Doing: Codable, Equatable, Hashable, Sendable {
         public let key: String
@@ -290,6 +297,7 @@ public struct LooseEnds: Codable, Equatable, Sendable {
         public let since: String
     }
     public let scanned: String
+    public var isEmpty: Bool { unmerged.isEmpty && merged.isEmpty && doing.isEmpty }
     public let unmerged: [Row]
     public let merged: [Row]
     public let doing: [Doing]

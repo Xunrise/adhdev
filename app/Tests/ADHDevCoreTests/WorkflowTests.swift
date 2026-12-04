@@ -139,3 +139,23 @@ struct ClearsTests {
         #expect(Workflow.clears([]) == 0)
     }
 }
+
+struct LooseEndLossTests {
+    private func row(ahead: Int, dirty: Bool) throws -> LooseEnds.Row {
+        try Board.decoder.decode(LooseEnds.Row.self, from: Data(#"{"repo":"a","repo_path":"/a","branch":"b","worktree":null,"ahead":\#(ahead),"dirty":\#(dirty),"age":"1h","key":null,"project":"P"}"#.utf8))
+    }
+    @Test func theConfirmationNamesWhatIsLost() throws {
+        #expect(try row(ahead: 3, dirty: true).loss == "3 commits and uncommitted changes")
+        #expect(try row(ahead: 1, dirty: false).loss == "1 commit")
+        #expect(try row(ahead: 0, dirty: true).loss == "uncommitted changes")
+    }
+}
+
+struct AgeTests {
+    @Test func agesReadInTheLargestUnit() {
+        let now = Formatting.timestamp("2026-12-04T12:00:00Z")!
+        #expect(Formatting.age("2026-12-04T11:48:00Z", now: now) == "12m")
+        #expect(Formatting.age("2026-12-04T07:00:00Z", now: now) == "5h")
+        #expect(Formatting.age("2026-12-01T12:00:00Z", now: now) == "3d")
+    }
+}

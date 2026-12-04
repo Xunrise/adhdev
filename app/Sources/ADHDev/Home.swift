@@ -8,6 +8,7 @@ struct HomeView: View {
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     @State private var selected: String?
+    @State private var looseEnds: LooseEnds?
 
     var body: some View {
         if let s = store.board?.stats, let c = store.charts {
@@ -33,6 +34,7 @@ struct HomeView: View {
                         Panel(skin.wording.xp30Days) { DayChart(series: c.xpSeries, color: skin.ink.xp, unit: skin.wording.xp, area: true) }
                         Panel("Clients") { ClientChart(bars: c.clients) { nav.go(.client($0)) } }
                     }
+                    LooseEndsCard(ends: $looseEnds)
                     Panel("Open projects") {
                         if c.projects.isEmpty { Text("Nothing open.").font(skin.font(.label, 12)).opacity(skin.dim(0.5)) }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
@@ -45,6 +47,7 @@ struct HomeView: View {
                 }
                 .padding(20)
             }
+            .task(id: store.board?.rev ?? "") { looseEnds = await store.call("project.loose_ends", as: LooseEnds.self) }
             .keyList(c.projects.map(\.id), selected: $selected) { id in
                 if let p = c.projects.first(where: { $0.id == id }) { nav.go(.client(p.account)) }
             }
