@@ -105,6 +105,33 @@ async fn start_runs_the_handshake_with_the_ticket_in_the_system_prompt_and_works
 }
 
 #[tokio::test]
+async fn the_system_prompt_carries_the_workflow_only_for_a_ticket_in_a_project() {
+    let h = harness();
+    let conn = h.ctx.db().unwrap();
+    let plain =
+        tickets::create(&conn, NewTicket { repo: "other".into(), title: "x".into(), ..Default::default() }).unwrap();
+    let k = ticket(&h, "in a project", "");
+    tickets::update(&conn, &k, json!({"project": "P"}).as_object().unwrap(), None).unwrap();
+    crate::projects::set_ship(&conn, "P", Some("pr"), None).unwrap();
+    for key in [&plain, &k] {
+        h.hub.start(key, StartArgs::default()).await.unwrap();
+    }
+    let prompts: Vec<String> = h
+        .fake
+        .params("session/new")
+        .iter()
+        .map(|n| n["systemPrompt"]["content"][0]["text"].as_str().unwrap().to_string())
+        .collect();
+    assert!(!prompts[0].contains("How work is done here"), "a repo that belongs to no project");
+    let w = &prompts[1];
+    assert!(
+        w.contains(&format!("tracked as ticket {k}")) && w.contains("gh pr create") && w.contains("[[ask]]"),
+        "{w}"
+    );
+    assert!(!w.contains("--session"), "the app's sessions have no hook session id");
+}
+
+#[tokio::test]
 async fn a_turn_streams_into_the_view_and_ends_in_your_turn() {
     let h = harness();
     let k = ticket(&h, "t", "");

@@ -406,9 +406,13 @@ impl Hub {
             }
             stored_id.is_none().then_some(s)
         });
+        let workflow = match sessions::project_of(&conn, Some(&t), &t.repo)? {
+            Some(p) => sessions::workflow_text(&conn, &self.ctx.exe, None, &p, Some(&t))?,
+            None => String::new(),
+        };
         Ok(Prepared {
             cwd,
-            system: view::system_prompt(key, &t.title, &t.body),
+            system: view::system_prompt(key, &t.title, &t.body, &workflow),
             seed,
             kind: "ticket",
             stored: stored_id,

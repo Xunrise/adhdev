@@ -190,7 +190,8 @@ pub fn objectives(body: &str) -> (usize, usize) {
 
 /// Instructions appended to Claude Code's system prompt for a boss: its ticket, and the reply tags the dashboard
 /// renders differently.
-pub fn system_prompt(key: &str, title: &str, body: &str) -> String {
+/// `workflow` is the project's workflow text (empty when the ticket's repo belongs to no project).
+pub fn system_prompt(key: &str, title: &str, body: &str, workflow: &str) -> String {
     format!(
         "You are working inside ADHDev dashboard on ticket {key}: {title}.\n\
          Ticket description:\n{body}\n\n\
@@ -202,7 +203,7 @@ pub fn system_prompt(key: &str, title: &str, body: &str) -> String {
          [[ask]] a question you need answered before you can go on.\n\
          [[warn]] something the user should know but does not have to act on.\n\
          [[error]] something failed or blocks you.\n\
-         Prefer several short tagged lines over one long paragraph."
+         Prefer several short tagged lines over one long paragraph.{workflow}"
     )
 }
 
@@ -823,7 +824,7 @@ mod tests {
 
     #[test]
     fn prompts_carry_the_ticket_and_the_tags() {
-        let p = system_prompt("DEM-1", "the title", "the body");
+        let p = system_prompt("DEM-1", "the title", "the body", "");
         assert!(
             p.contains("DEM-1: the title")
                 && p.contains("the body")
