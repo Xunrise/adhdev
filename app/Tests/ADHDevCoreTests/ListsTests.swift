@@ -18,8 +18,8 @@ struct ListsTests {
     @Test func nowFromTheSample() throws {
         let b = try Board.decoder.decode(Board.self, from: fixture("board-sample"))
         let s = Lists.now(b)
-        #expect(s.map(\.title) == ["OVERDUE", "DUE THIS WEEK", "WAITING ON OTHERS"])
-        #expect(s.map(\.plain) == ["Overdue", "Due this week", "Waiting on others"])
+        #expect(s.map(\.title) == ["OVERDUE", "DUE THIS WEEK", "BLOCKERS"])
+        #expect(s.map(\.plain) == ["Overdue", "Due this week", "Blockers"])
         #expect(s.map { $0.entries.map(\.item.ref) } == [["secretary:n1"], ["secretary:n2"], ["secretary:n3"]])
         #expect(s[0].entries[0].account == "PSA" && s[0].entries[0].project == "Offer")
     }

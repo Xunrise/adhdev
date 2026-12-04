@@ -58,7 +58,7 @@ public enum Lists {
         return [
             section("OVERDUE", .overdue) { $0.status != .waiting && $0.overdue },
             section("DUE THIS WEEK", .dueThisWeek) { $0.status != .waiting && !$0.overdue && $0.dueThisWeek },
-            section("WAITING ON OTHERS", .waiting) { $0.status == .waiting },
+            section("BLOCKERS", .waiting) { $0.status == .waiting },
         ].filter { !$0.entries.isEmpty }
     }
 

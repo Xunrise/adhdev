@@ -240,7 +240,7 @@ struct ItemPanel: View {
             }
             HStack(spacing: 14) {
                 let waiting = item.status == .waiting
-                Tile(icon: "flag.fill", title: "Status", value: skin.cased(item.status.raw), sub: waiting ? "waiting on them" : "", color: waiting ? skin.ink.warn : color)
+                Tile(icon: "flag.fill", title: "Status", value: skin.cased(item.status.raw), sub: waiting ? "blocker" : "", color: waiting ? skin.ink.warn : color)
                 Tile(icon: "calendar", title: "Due", value: item.due ?? "-", sub: item.overdue ? "overdue" : "", color: item.overdue ? skin.ink.danger : skin.ink.primary)
                 if let u = item.url.flatMap(URL.init(string:)) {
                     Tile(icon: "arrow.up.right.square", title: "Source", value: skin.cased("Open"), sub: "in \(item.source)", color: skin.ink.xp) { NSWorkspace.shared.open(u) }

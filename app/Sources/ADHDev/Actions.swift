@@ -29,6 +29,12 @@ extension BoardStore {
         return true
     }
 
+    /// `item.unblock`: a waiting item (blocker) goes back to todo.
+    func unblock(_ ref: String) async {
+        _ = await call("item.unblock", Ref(ref: ref), as: AnyJSON.self)
+        await refresh()
+    }
+
     func undo(_ ref: String) async {
         if undoOffer?.ref == ref { undoOffer = nil }
         Sound.undo()

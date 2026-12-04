@@ -72,7 +72,7 @@ struct ItemRow: View {
                 HStack(spacing: 8) {
                     if showWhere { Text("\(store.title(account: entry.account)) · \(entry.project)").foregroundColor(color.opacity(0.8)) }
                     if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? skin.ink.danger : skin.ink.ink.opacity(skin.dim(0.5))) }
-                    if waiting { Text("waiting on them").foregroundColor(skin.ink.warn) }
+                    if waiting { Label("blocker", systemImage: "hand.raised.fill").foregroundColor(skin.ink.warn) }
                     Text(it.source).opacity(skin.dim(0.3))
                 }.font(skin.font(.label, 10))
             }
@@ -87,7 +87,12 @@ struct ItemRow: View {
                         .opacity(hover ? 1 : 0)
                 }.frame(width: Tuning.Check.slot)
             } else {
-                CompleteCheck(color: color) { await store.complete(it.ref) }
+                if waiting {
+                    Button("Unblocked") { Task { await store.unblock(it.ref) } }.buttonStyle(.plain)
+                        .font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.warn).frame(width: Tuning.Check.slot)
+                } else {
+                    CompleteCheck(color: color) { await store.complete(it.ref) }
+                }
             }
         }
         .padding(.vertical, 8).padding(.horizontal, 10)

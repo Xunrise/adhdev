@@ -38,7 +38,7 @@ public enum ProjectTable {
 }
 
 public enum ProjectTab: String, CaseIterable, Sendable {
-    case open = "Open", waiting = "Waiting", archive = "Archive"
+    case open = "Open", waiting = "Blockers", archive = "Archive"
 }
 
 public extension ProjectTable {
