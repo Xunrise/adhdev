@@ -108,7 +108,7 @@ struct TicketPanel: View {
             }
         }
 
-        ClaudePanel(key: key)
+        ClaudePanel(key: key, detail: t)
 
         Panel("Description") {
             TextEditor(text: $bodyDraft)

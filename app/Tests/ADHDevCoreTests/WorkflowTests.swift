@@ -114,3 +114,9 @@ struct WorkflowShapesTests {
         #expect(old.repoPath == nil)
     }
 }
+
+struct PhaseNextTests {
+    @Test func phasesAdvanceInOrderAndShipIsLast() {
+        #expect(Phase.proto.next == .spec && Phase.build.next == .ship && Phase.ship.next == nil)
+    }
+}

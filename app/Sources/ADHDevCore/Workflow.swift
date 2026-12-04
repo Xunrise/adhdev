@@ -15,6 +15,10 @@ public enum Gate: CaseIterable, Hashable, Sendable {
     }
 }
 
+public extension Phase {
+    var next: Phase? { Phase.allCases.firstIndex(of: self).flatMap { Phase.allCases.indices.contains($0 + 1) ? Phase.allCases[$0 + 1] : nil } }
+}
+
 public enum Workflow {
     /// The gate to show, and whether it can be pressed. Nil: no workflow, Ship, or Claude has not stopped at a gate.
     public static func gate(phase: Phase?, ready: Bool?, confirmed: Bool?, state: SessionState) -> (gate: Gate, enabled: Bool)? {
