@@ -1,42 +1,47 @@
 import ADHDevCore
 import SwiftUI
 
-/// Title, description (`- [ ]` lines become objectives) and a project; creates an ADHDev ticket and opens it.
+/// A prompt and, optionally, a project: the daemon files the ticket, names it and opens a fight on it.
 struct NewTaskSheet: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
+    @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
     @State private var project = ""
-    @State private var title = ""
-    @State private var bodyText = ""
+    @State private var prompt = ""
+    @State private var picking = false
     @State private var busy = false
+
+    private var ready: Bool { !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !busy }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("New task").font(skin.font(.label, 14, .black)).textCase(skin.caps).foregroundColor(skin.ink.primary)
-            TextField("What needs doing?", text: $title).textFieldStyle(.plain).font(skin.font(.title, 18, .bold))
-                .padding(10).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
-            Text(skin.cased("Description") + " · " + skin.wording.objectivesHint)
-                .font(skin.font(.label, 9, .heavy)).opacity(skin.dim(0.5))
-            TextEditor(text: $bodyText).font(skin.font(.body, 12)).scrollContentBackground(.hidden)
-                .frame(height: 110).padding(6).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
-            Text(skin.cased("Project") + " · \(project)").font(skin.font(.label, 9, .heavy)).opacity(skin.dim(0.5))
-            ProjectPicker(project: $project, pickFirst: nav.composeAccount == nil)
-            HStack {
-                NavButton(label: "Cancel") { nav.composing = false }
-                Spacer()
-                NavButton(label: busy ? "Creating…" : "⚡ Create", enabled: !title.trimmingCharacters(in: .whitespaces).isEmpty && !project.isEmpty && !busy) {
-                    busy = true
-                    Task {
-                        if let key = await store.create(project: project, title: title.trimmingCharacters(in: .whitespaces), body: bodyText) {
-                            nav.composing = false
-                            nav.go(.task("adhd:\(key)"))
-                        }
-                        busy = false
-                    }
+            TextEditor(text: $prompt).font(skin.font(.body, 14)).scrollContentBackground(.hidden)
+                .frame(height: 160).padding(6).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
+            HStack(spacing: 6) {
+                Button { picking = true } label: {
+                    Label(project.isEmpty ? "No project" : project, systemImage: "folder").font(skin.font(.label, 11, .heavy))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(skin.ink.ink.opacity(0.08)))
                 }
+                .buttonStyle(.plain)
+                .popover(isPresented: $picking) {
+                    ProjectPicker(project: $project, pickFirst: false).padding(10).frame(width: 280, height: 300)
+                        .onChange(of: project) { _, _ in picking = false }
+                }
+                if !project.isEmpty {
+                    Button { project = "" } label: { Text("×").font(skin.font(.label, 13, .heavy)).padding(.horizontal, 4) }.buttonStyle(.plain)
+                }
+                Spacer()
+            }
+            HStack {
+                Spacer()
+                NavButton(label: "Cancel") { nav.composing = false }
+                NavButton(label: busy ? "Starting…" : "⚔ Fight ⌘⏎", enabled: ready, action: send)
             }
         }
+        .background { Button("", action: send).keyboardShortcut(.return, modifiers: .command).opacity(0).allowsHitTesting(false) }
         .task {
             // Opened from an account: its default repo, else a local project named like it, when there is one.
             guard let name = nav.composeAccount else { return }
@@ -49,5 +54,17 @@ struct NewTaskSheet: View {
         .frame(width: 520)
         .background(skin.ink.bg)
         .foregroundColor(skin.ink.ink)
+    }
+
+    private func send() {
+        guard ready else { return }
+        busy = true
+        Task {
+            if let fight = await fights.startTask(prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines), project: project.isEmpty ? nil : project) {
+                nav.composing = false
+                nav.go(.battle(fight))
+            }
+            busy = false
+        }
     }
 }
