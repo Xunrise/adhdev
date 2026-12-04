@@ -200,3 +200,39 @@ struct UndoToast: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.75), value: store.undoOffer?.id)
     }
 }
+
+/// The five workflow phases of a ticket: past green with a tick, the current one filled, the rest dashed.
+struct PhaseStepper: View {
+    @Environment(\.skin) private var skin
+    let phase: Phase
+    var body: some View {
+        let all = Phase.allCases, at = all.firstIndex(of: phase) ?? 0
+        HStack(spacing: 0) {
+            ForEach(Array(all.enumerated()), id: \.offset) { i, p in
+                if i > 0 { Rectangle().fill(i <= at ? skin.ink.good : skin.ink.ink.opacity(0.2)).frame(width: 14, height: 2) }
+                let c = i < at ? skin.ink.good : skin.ink.primary
+                Text((i < at ? "✓ " : "") + (skin.wording.phases[p] ?? p.rawValue))
+                    .font(skin.font(.label, 10, .heavy)).textCase(skin.caps).lineLimit(1).fixedSize()
+                    .foregroundColor(i == at ? skin.ink.shade : i < at ? c : skin.ink.ink.opacity(0.5))
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background {
+                        if i == at { Capsule().fill(c) }
+                        else if i < at { Capsule().fill(c.opacity(0.12)).overlay(Capsule().stroke(c.opacity(0.5))) }
+                        else { Capsule().strokeBorder(skin.ink.ink.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+                    }
+            }
+        }
+    }
+}
+
+extension WhereState.Tone {
+    func color(_ ink: Ink) -> Color {
+        switch self {
+        case .xp: ink.xp
+        case .warn: ink.warn
+        case .primary: ink.primary
+        case .good: ink.good
+        case .danger: ink.danger
+        }
+    }
+}

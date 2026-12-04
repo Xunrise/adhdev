@@ -91,3 +91,26 @@ struct WorkflowTests {
         #expect(CombatLog.look("phase").icon == "⚔" && CombatLog.look("phase").tone == .good)
     }
 }
+
+struct WorkflowShapesTests {
+    private func decode<T: Decodable>(_ json: String) throws -> T { try Board.decoder.decode(T.self, from: Data(json.utf8)) }
+
+    @Test func looseEndsDecodeTheDaemonShape() throws {
+        let l: LooseEnds = try decode("""
+        {"scanned":"2026-12-04T10:00:00Z","unmerged":[{"repo":"app","repo_path":"/r/app","branch":"feat/A-1-x","worktree":"/w/a","ahead":3,"dirty":true,"age":"12m","key":"A-1","project":"P"}],
+         "merged":[{"repo":"app","repo_path":"/r/app","branch":"feat/A-2-y","worktree":null,"ahead":0,"dirty":false,"age":"3d","key":null,"project":"P"}],
+         "doing":[{"key":"A-3","title":"t","session":null,"since":"5h"}]}
+        """)
+        #expect(l.unmerged[0].dirty && l.unmerged[0].repoPath == "/r/app" && l.unmerged[0].age == "12m")
+        #expect(l.merged[0].worktree == nil && l.merged[0].key == nil && l.doing[0].since == "5h")
+    }
+
+    @Test func whereAndShipFieldsDecode() throws {
+        let w: Where = try decode(#"{"key":"A-1","repo_path":"/r","default":"main","branch":"feat/a","worktree":null,"ahead":2,"merged":false,"pr":{"number":14,"state":"OPEN"},"state":"pr_open"}"#)
+        #expect(WhereState.of(w) == .prOpen(14))
+        let p: ProjectInfo = try decode(#"{"name":"P","repo":"app","repo_path":"/r","default_branch":"main","ship_mode":"pr","after_ship":"make"}"#)
+        #expect(p.shipMode == "pr" && p.afterShip == "make" && p.defaultBranch == "main")
+        let old: ProjectInfo = try decode(#"{"name":"P"}"#)
+        #expect(old.repoPath == nil)
+    }
+}

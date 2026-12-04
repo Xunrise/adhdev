@@ -49,6 +49,7 @@ struct TicketPanel: View {
     @State private var editingBody = false
     @State private var comment = ""
     @State private var summary = ""
+    @State private var whereIs: Where?
     @FocusState private var titleFocused: Bool
 
     var body: some View {
@@ -64,6 +65,7 @@ struct TicketPanel: View {
         if !titleFocused { titleDraft = d.title }
         if !editingBody { bodyDraft = d.body }
         t = d
+        whereIs = d.phase == nil ? nil : await store.whereIs(key)
     }
 
     private func update(_ u: BoardStore.Update) async {
@@ -82,6 +84,13 @@ struct TicketPanel: View {
                     .focused($titleFocused)
                     .onSubmit { Task { await update(.init(key: key, title: titleDraft)); Sound.click() } }
                     .textFieldStyle(.plain).font(skin.font(.title, 26, .black)).strikethrough(closed)
+            }
+            if let phase = t.phase {
+                HStack(spacing: 10) {
+                    PhaseStepper(phase: phase)
+                    Spacer()
+                    if let w = whereIs { whereChip(w) }
+                }
             }
             HStack(spacing: 6) {
                 ForEach(TicketDetail.statuses, id: \.self) { s in
@@ -159,6 +168,14 @@ struct TicketPanel: View {
                 }
             }
         }
+    }
+
+    private func whereChip(_ w: Where) -> some View {
+        let state = WhereState.of(w)
+        let c = state.tone.color(skin.ink)
+        return Text(skin.wording.whereLabel(w.branch, state)).font(skin.font(.code, 11, .heavy)).foregroundColor(c).lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(c.opacity(0.1)).overlay(Capsule().stroke(c.opacity(0.5))))
     }
 
     private func postComment() {
