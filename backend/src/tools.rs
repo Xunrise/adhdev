@@ -472,6 +472,12 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| for_change(c, &c.db()?, opt_str(&a, "session"), opt_str(&a, "repo_path"), opt_str(&a, "branch")),
     },
     Tool {
+        name: "ticket.where",
+        desc: "Where a ticket's work is in git: branch, worktree, commits ahead of the default branch, merged, its PR (pr-mode projects only) and a state: proto|unshipped|pr_open|shipped|leftover. A merged PR closes a ticket in Ship",
+        params: &[("key", "ticket key")],
+        run: |c, a| crate::ship::where_is(c, &c.db()?, &str_arg(&a, "key")?),
+    },
+    Tool {
         name: "ticket.link_case",
         desc: "Link a Waypoint case to a ticket",
         params: &[("key", "ticket key"), ("case_id", "Waypoint case id"), ("title", "optional case title"), ("url", "optional case URL")],
@@ -911,6 +917,7 @@ mod tests {
             "project.set_ship",
             "project.housekeep",
             "ticket.get",
+            "ticket.where",
             "ticket.recent",
             "ticket.add",
             "ticket.update",

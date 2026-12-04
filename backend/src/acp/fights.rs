@@ -54,6 +54,19 @@ pub fn list(ctx: &Ctx, hub: &Hub) -> Result<Value> {
     let conn = ctx.db()?;
     let now = iso_from_ms(ctx.now());
     sync(&conn, &now)?;
+    // a boss in Ship of a PR project: a merged PR closes and defeats it here, and the others show their PR
+    let mut prs: std::collections::HashMap<String, Value> = Default::default();
+    for t in crate::db::rows(
+        &conn,
+        "SELECT t.key FROM bosses b JOIN tickets t ON t.key = b.ticket JOIN projects p ON p.name = t.project
+         WHERE t.phase = 'ship' AND p.ship_mode = 'pr'",
+        [],
+    )? {
+        let key = t["key"].as_str().unwrap_or_default();
+        if let Some(pr) = crate::ship::ship_check(ctx, &conn, key) {
+            prs.insert(key.to_string(), pr);
+        }
+    }
     let bosses = crate::db::rows(
         &conn,
         "SELECT b.fight, b.ticket, b.agent, b.joined, t.title, t.body, t.status, t.project, t.priority, t.phase, t.ready, t.confirmed
@@ -75,7 +88,7 @@ pub fn list(ctx: &Ctx, hub: &Hub) -> Result<Value> {
                         json!({
                             "key": key, "title": b["title"], "project": b["project"], "priority": b["priority"],
                             "status": b["status"], "phase": b["phase"], "ready": b["ready"].as_i64() == Some(1),
-                            "confirmed": b["confirmed"].as_i64() == Some(1), "agent": agent, "joined": b["joined"],
+                            "confirmed": b["confirmed"].as_i64() == Some(1), "pr": prs.get(key), "agent": agent, "joined": b["joined"],
                             "objectives": {"done": done, "total": total},
                             "session": hub.summary(&conn, key, agent),
                         })
