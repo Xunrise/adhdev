@@ -184,10 +184,22 @@ pub const TOOLS: &[Tool] = &[
             let fields = json!({"project": project}).as_object().cloned().unwrap_or_default();
             let conn = c.db()?;
             let tx = conn.unchecked_transaction()?;
+            // a ticket without a repo gets the project's, and a session it has restarts there
+            let repo = projects::main_repo(&tx, &project)?;
+            let mut moved = vec![];
             for k in &keys {
                 tickets::update(&tx, k, &fields, None)?;
+                if let (Some(repo), true) = (&repo, tickets::get(&tx, k)?.repo.is_empty()) {
+                    tx.execute("UPDATE tickets SET repo=? WHERE key=?", params![repo, k])?;
+                    moved.push(k);
+                }
             }
             tx.commit()?;
+            for k in moved {
+                if conn.query_row("SELECT 1 FROM acp_sessions WHERE key=?", [k], |_| Ok(())).optional()?.is_some() {
+                    acp::fights::relaunch(c, k, &project)?;
+                }
+            }
             Ok(json!({"keys": keys, "project": project}))
         },
     },

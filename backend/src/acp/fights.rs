@@ -230,3 +230,24 @@ pub fn start_task(ctx: &Ctx, prompt: &str, project: Option<&str>) -> Result<Valu
         }
     }
 }
+
+/// A ticket's repo changed under a running (or stored) session: the agent restarts fresh in the new folder, in the
+/// same fight, and picks the task up again from its original prompt.
+pub fn relaunch(ctx: &Ctx, key: &str, project: &str) -> Result<()> {
+    let conn = ctx.db()?;
+    // ponytail: Claude Code keeps conversations per folder, so a stored id cannot be resumed from another cwd
+    conn.execute("UPDATE acp_sessions SET session_id=NULL WHERE key=?", [key])?;
+    // without a daemon nothing runs; the next start is fresh anyway
+    let Ok(hub) = ctx.hub() else { return Ok(()) };
+    hub.stop(key);
+    let said: Option<String> = conn
+        .query_row("SELECT shown FROM acp_turns WHERE key=? AND shown IS NOT NULL ORDER BY id LIMIT 1", [key], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    let t = tickets::get(&conn, key)?;
+    let said = said.unwrap_or_else(|| t.body.trim().to_string());
+    let prompt = format!("{said}\n\nTicket {key} is now in project {project}; continue the task here.");
+    super::block_on(hub.start(key, StartArgs { prompt: Some(prompt), ..Default::default() }))??;
+    Ok(())
+}

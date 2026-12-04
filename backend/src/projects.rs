@@ -125,7 +125,7 @@ pub fn main_repo(conn: &Connection, project: &str) -> Result<Option<String>> {
     }
     let most: Option<String> = conn
         .query_row(
-            "SELECT repo FROM tickets WHERE project=? GROUP BY repo ORDER BY count(*) DESC LIMIT 1",
+            "SELECT repo FROM tickets WHERE project=? AND repo<>'' GROUP BY repo ORDER BY count(*) DESC LIMIT 1",
             [project],
             |r| r.get(0),
         )

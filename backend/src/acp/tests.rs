@@ -1102,3 +1102,36 @@ async fn task_start_files_a_ticket_in_the_project_and_shows_the_prompt() {
     let (st, _) = tool(&r, "task.start", r#"{"prompt":"x","project":"Nowhere"}"#).await;
     assert_eq!((st, tickets::all(&conn).unwrap().len()), (StatusCode::BAD_REQUEST, 1));
 }
+
+#[tokio::test]
+async fn task_start_without_a_project_goes_to_inbox_and_the_pick_relaunches_in_the_projects_repo() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let conn = s.ctx.db().unwrap();
+    tickets::remember_repo(&conn, "/tmp").unwrap();
+    conn.execute("INSERT INTO projects(name, repo) VALUES('PSA', 'tmp')", []).unwrap();
+    let (st, v) = tool(&r, "task.start", r#"{"prompt":"fix the thing"}"#).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let k = v["key"].as_str().unwrap().to_string();
+    let t = tickets::get(&conn, &k).unwrap();
+    assert_eq!((t.project.as_deref(), t.repo.as_str()), (Some("Inbox"), ""));
+    until_prompts(&fake, 1).await;
+    assert!(fake.params("session/prompt")[0]["prompt"][0]["text"].as_str().unwrap().contains("set_project"));
+    let cwd = |c: &Connection| -> String {
+        c.query_row("SELECT cwd FROM acp_sessions WHERE key=?", [&k], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(cwd(&conn), crate::paths::home().to_string_lossy());
+    until("the seed turn", || stored(&s) == 1).await;
+    let (st, _) = tool(&r, "ticket.set_project", &format!(r#"{{"key":"{k}","project":"PSA"}}"#)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(tickets::get(&conn, &k).unwrap().repo, "tmp");
+    assert_eq!(cwd(&conn), "/tmp");
+    until_prompts(&fake, 2).await;
+    assert_eq!(fake.params("session/new").len(), 2, "fresh, not resumed");
+    let text = fake.params("session/prompt")[1]["prompt"][0]["text"].as_str().unwrap().to_string();
+    assert!(text.starts_with("fix the thing") && text.contains(&format!("Ticket {k} is now in project PSA")), "{text}");
+    until("the relaunch turn", || stored(&s) == 2).await;
+    let v = thread(&r, &k, "").await;
+    assert!(v["turns"][0]["shown"].is_null());
+    assert_eq!(fights::list(&s.ctx, &s.acp).unwrap().as_array().unwrap().len(), 1, "same fight");
+}
