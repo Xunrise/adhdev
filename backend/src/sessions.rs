@@ -252,9 +252,9 @@ pub fn workflow_text(
         Some(t) => format!("This session is tracked as ticket {}.", t.key),
         None => format!(
             "This session has no ticket yet. If the user's first message asks for work (not a question or a status check), \
-             end your first reply with one line proposing a ticket: \"Track this as ‘<short title>’ in {p}?\". \
-             On yes: `{x} tool ticket.add '{{\"project\":\"{p}\",\"title\":\"…\"{in_json}}}'`, then `{x} claim KEY{flag}` and \
-             `{x} tool ticket.update '{{\"key\":\"KEY\",\"phase\":\"proto\"}}'`. Never ask twice."
+             file it right away without asking: `{x} tool ticket.add '{{\"project\":\"{p}\",\"title\":\"…\",\"body\":\"…\"{in_json}}}'`, \
+             then `{x} claim KEY{flag}` and `{x} tool ticket.update '{{\"key\":\"KEY\",\"phase\":\"proto\"}}'`, and say so in \
+             one line: \"Tracking this as KEY ‘title’.\" No question, and never file twice."
         ),
     };
     let (mode, after) = crate::projects::ship_of(conn, p)?;
@@ -582,13 +582,18 @@ mod tests {
     }
 
     #[test]
-    fn a_session_in_a_known_repo_without_a_ticket_is_offered_one() {
+    fn a_session_in_a_known_repo_without_a_ticket_files_one_without_asking() {
         let (_d, c) = temp_db();
         let t = Tmux::private("unit");
         crate::projects::create(&c, "Home", Some("tmp")).unwrap(); // the hook's cwd is /tmp
         let out = start(&c, &t, &env());
-        assert!(out.contains("Track this as ‘<short title>’ in Home?") && !out.contains("tracked as ticket"));
-        assert!(out.contains("\"session\":\"s1\"") && out.contains("claim KEY --session s1"));
+        assert!(out.contains("file it right away without asking") && !out.contains("tracked as ticket"));
+        assert!(out.contains("\"project\":\"Home\",\"title\":\"…\",\"body\":\"…\",\"session\":\"s1\""));
+        assert!(
+            out.contains("claim KEY --session s1")
+                && out.contains("Tracking this as KEY ‘title’.")
+                && !out.contains("Track this as")
+        );
     }
 
     fn fixture(c: &Connection, mode: Option<&str>, after: Option<&str>) -> tickets::Ticket {
