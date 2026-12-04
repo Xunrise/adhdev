@@ -13,6 +13,8 @@ struct StageView: View {
     let battle: Battle
     let target: String?
     let ui: FightUI
+    /// The Reader's tab: the chat already shows the latest reply, so the teaser stays away from it.
+    let readerTab: ReaderTab
 
     var body: some View {
         ZStack {
@@ -35,7 +37,7 @@ struct StageView: View {
                     }
                 }
             }
-            if !ui.reading, let target { TeaserHost(keys: keys, target: target, ui: ui) }
+            if !ui.reading, readerTab != .thread, let target { TeaserHost(keys: keys, target: target, ui: ui) }
         }
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named("fight")).origin } action: { battle.stageOrigin = $0 }
         .shake(battle)

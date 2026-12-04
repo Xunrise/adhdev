@@ -68,7 +68,7 @@ struct BottomBar: View {
 
     private var hints: some View {
         HStack(spacing: 0) {
-            Text("⏎ send · ⇧⏎ new line" + (keys.count > 1 ? " · " + skin.cased("tab") + " target" : "") + " · ⎵ read · ⌘I ticket · ⌘F search · esc back")
+            Text("⏎ send · ⇧⏎ new line" + (keys.count > 1 ? " · " + skin.cased("tab") + " target" : "") + " · ⎵ read · ⌃⇥ clean/verbose · ⌘I ticket · ⌘F search · esc back")
                 .font(skin.font(.label, 10)).opacity(skin.dim(0.4))
             Spacer()
         }
@@ -110,25 +110,35 @@ struct BottomBar: View {
 
     // MARK: field
 
+    /// The real text field, nearly invisible: the letters are drawn over it.
+    private var inputField: some View {
+        TextField("", text: $text, axis: .vertical).textFieldStyle(.plain).focused(focus, equals: .input).opacity(0.02)
+            .onKeyPress(.return, phases: .down) { press in
+                if press.modifiers.contains(.command) {
+                    if let t = target, let g = fights.gate(of: t), g.enabled { Sound.relief(); Task { await fights.prompt(t, g.gate.text) } }
+                } else if press.modifiers.contains(.shift) { text += "\n" } else { fire() }
+                return .handled
+            }
+            .onKeyPress(.tab, phases: [.down, .repeat]) { press in
+            // ⌃⇥ is the Clean/Verbose shortcut.
+            if press.modifiers.contains(.control) { return .ignored }
+            fights.cycleTarget(by: NSEvent.modifierFlags.contains(.shift) ? -1 : 1)
+            return .handled
+        }
+            .onKeyPress(.escape) { escape(); return .handled }
+            .onKeyPress(.space) {
+                guard text.isEmpty else { return .ignored }
+                ui.reading.toggle()
+                return .handled
+            }
+            .onKeyPress(characters: CharacterSet(charactersIn: "yanYAN"), phases: .down) { press in answerFromKeyboard(press) }
+    }
+
     private var field: some View {
         let rows = Self.rows(text)
         let count = text.count
         return ZStack {
-            TextField("", text: $text, axis: .vertical).textFieldStyle(.plain).focused(focus, equals: .input).opacity(0.02)
-                .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.contains(.command) {
-                        if let t = target, let g = fights.gate(of: t), g.enabled { Sound.relief(); Task { await fights.prompt(t, g.gate.text) } }
-                    } else if press.modifiers.contains(.shift) { text += "\n" } else { fire() }
-                    return .handled
-                }
-                .onKeyPress(.tab) { fights.cycleTarget(by: NSEvent.modifierFlags.contains(.shift) ? -1 : 1); return .handled }
-                .onKeyPress(.escape) { escape(); return .handled }
-                .onKeyPress(.space) {
-                    guard text.isEmpty else { return .ignored }
-                    ui.reading.toggle()
-                    return .handled
-                }
-                .onKeyPress(characters: CharacterSet(charactersIn: "yanYAN"), phases: .down) { press in answerFromKeyboard(press) }
+            inputField
             letters(rows, count: count)
                 .scaleEffect(charging && skin.motion.letterPop ? 1.12 : 1)
                 .animation(skin.motion.letterPop ? .spring(response: 0.22, dampingFraction: 0.45) : .easeOut(duration: 0.25), value: count)
