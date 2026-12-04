@@ -94,6 +94,8 @@ const MIGRATIONS: &[&str] = &[
      ALTER TABLE tickets ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0;
      ALTER TABLE projects ADD COLUMN ship_mode TEXT;
      ALTER TABLE projects ADD COLUMN after_ship TEXT;",
+    // v12: what the user sees of a turn's prompt when it differs from what Claude got (NULL = the prompt itself)
+    "ALTER TABLE acp_turns ADD COLUMN shown TEXT;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {

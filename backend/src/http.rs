@@ -298,6 +298,7 @@ async fn acp_start(State(s): State<Arc<AppState>>, Path(key): Path<String>, body
         minutes: v["minutes"].as_f64(),
         resume_only: false,
         focus: vec![],
+        shown: None,
     };
     Ok(Json(s.acp.start(&key, args).await?))
 }

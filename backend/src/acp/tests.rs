@@ -967,6 +967,30 @@ async fn a_turn_is_stored_and_served_newest_first_then_paged_with_before() {
 }
 
 #[tokio::test]
+async fn the_seed_turn_shows_the_ticket_body_and_a_given_shown_text_is_stored() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let k = with_seed(&fake, &s, &r).await;
+    let v = thread(&r, &k, "").await;
+    assert_eq!(v["turns"][0]["shown"], "the body");
+    let hub = Hub::new(s.ctx.clone(), fake.spawn());
+    let k2 = tickets::create(
+        &s.ctx.db().unwrap(),
+        NewTicket { repo: "demo".into(), title: "u".into(), body: "b".into(), ..Default::default() },
+    )
+    .unwrap();
+    hub.start(&k2, StartArgs { prompt: Some("full prompt".into()), shown: Some("short".into()), ..Default::default() })
+        .await
+        .unwrap();
+    until("the second turn", || stored(&s) == 2).await;
+    let v = hub.thread(&s.ctx.db().unwrap(), &k2, None, None).unwrap();
+    assert_eq!(
+        (v["turns"][0]["prompt"].as_str(), v["turns"][0]["shown"].as_str()),
+        (Some("full prompt"), Some("short"))
+    );
+}
+
+#[tokio::test]
 async fn the_thread_survives_a_hub_rebuild() {
     let fake = Fake::default();
     let (_d, s, r) = app(&fake);

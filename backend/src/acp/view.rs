@@ -256,6 +256,7 @@ struct Tool {
 struct Turn {
     prompt: String,
     seed: bool,
+    shown: Option<String>,
     started: String,
     error: Option<String>,
 }
@@ -267,6 +268,8 @@ pub struct TurnRecord {
     pub started: String,
     pub ended: String,
     pub prompt: String,
+    /// What the user sees of the prompt when it differs from what Claude got.
+    pub shown: Option<String>,
     /// The raw message: blank lines and indentation intact.
     pub reply: String,
     /// Every tool call of the turn, as a JSON array with each call's `offset` into `reply`.
@@ -362,9 +365,16 @@ impl View {
         self.tools.clear();
         self.logged = 0;
         self.stop_reason = None;
-        self.turn = Some(Turn { prompt: text.into(), seed, started: at.into(), error: None });
+        self.turn = Some(Turn { prompt: text.into(), seed, shown: None, started: at.into(), error: None });
         self.note("user", text, at);
         Ok(())
+    }
+
+    /// Sets what the user sees for the turn in progress.
+    pub fn show(&mut self, shown: Option<String>) {
+        if let Some(t) = &mut self.turn {
+            t.shown = shown;
+        }
     }
 
     /// Takes the turn in progress as a record to store; `None` when there is none (so it is taken once).
@@ -375,6 +385,7 @@ impl View {
             started: t.started,
             ended: ended.into(),
             prompt: t.prompt,
+            shown: t.shown,
             reply: self.message.clone(),
             tools: json!(self.tools),
             stop_reason: self.stop_reason.clone(),
@@ -883,5 +894,9 @@ mod tests {
         let r = v.turn_record(AT).unwrap();
         assert_eq!((r.kind, r.reply.as_str(), r.error.as_deref()), ("seed", "half a rep", Some("agent exited")));
         assert!(ready().turn_record(AT).is_none(), "no turn, no record");
+        let mut v = ready();
+        v.begin_turn("briefing", true, AT).unwrap();
+        v.show(Some("what the user typed".into()));
+        assert_eq!(v.turn_record(AT).unwrap().shown.as_deref(), Some("what the user typed"));
     }
 }
