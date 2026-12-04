@@ -445,6 +445,16 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "item.unblock",
+        desc: "Take an item out of waiting (adhd:KEY or source:ext_id): a ticket goes to todo, an external item goes to todo and queues a `status` outbox row for the source. Errors when an external item is not waiting",
+        params: &[("ref", "item ref")],
+        run: |c, a| {
+            let r = str_arg(&a, "ref")?;
+            items::unblock(&c.db()?, &r)?;
+            Ok(json!({"ref": r, "status": "todo"}))
+        },
+    },
+    Tool {
         name: "item.set_due",
         desc: "Set or clear due dates of items (source:ext_id) and tickets (adhd:KEY), all or nothing. The project's due_edits decides: write_back queues a `due` outbox row, override and local_only keep the date in ADHDev (local_only refuses an unmirrored external item)",
         params: &[("dues", "object {ref: \"YYYY-MM-DD\" or null}, one date per ref")],
@@ -962,6 +972,7 @@ mod tests {
             "ticket.close",
             "item.done",
             "item.undo",
+            "item.unblock",
             "item.mirror",
             "item.set_due",
             "project.set_account",

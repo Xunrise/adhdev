@@ -73,7 +73,12 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
     // a local change the source has not seen yet wins: keep the local status (and its done_at) until it is acked,
     // and the local due date while a `due` row is pending. `due_local` is not in the upsert: ingest never touches it.
     let status = match before.clone() {
-        Some(b) if has_pending(conn, source, &ext, "done", "undo")? => b,
+        Some(b)
+            if has_pending(conn, source, &ext, "done", "undo")?
+                || has_pending(conn, source, &ext, "status", "status")? =>
+        {
+            b
+        }
         _ => status,
     };
     let due = match stored {
@@ -109,7 +114,7 @@ fn upsert(conn: &Connection, now_ms: i64, source: &str, it: &Value) -> Result<()
 // Outbox: local changes to external items that the Cowork job writes back to the source. Rows are written in the
 // transaction of the change itself. `done` and `undo` of one item collapse: an opposite pending row is deleted
 // instead of adding a new one (net effect on the source is nil), a repeat of the pending op is dropped. Other ops
-// (`mirror`, `due`) never touch the `done`/`undo` rows.
+// (`mirror`, `due`, `status`) never touch the `done`/`undo` rows.
 
 /// A change of op `a` or `b` the source has not seen yet. For the status that is `done`/`undo`, for the due date `due`.
 fn has_pending(conn: &Connection, source: &str, ext: &str, a: &str, b: &str) -> Result<bool> {
@@ -403,6 +408,33 @@ pub fn undo(conn: &Connection, r: &str) -> Result<i64> {
     let taken = before - xp::total(&tx)?;
     tx.commit()?;
     Ok(taken)
+}
+
+/// Takes an item out of `waiting` (an ADHDev ticket, `adhd:KEY`, goes to `todo`). An external item queues a `status`
+/// outbox row; until it is acked ingest keeps `todo`.
+pub fn unblock(conn: &Connection, r: &str) -> Result<()> {
+    let (src, key) = split_ref(r)?;
+    let tx = conn.unchecked_transaction()?;
+    if src == "adhd" {
+        let t = tickets::get(&tx, key)?;
+        if matches!(t.status.as_str(), "done" | "canceled") {
+            bail!(Conflict(format!("{r} is {}", t.status)));
+        }
+        let f = json!({"status": "todo"});
+        tickets::update(&tx, key, f.as_object().unwrap_or(&Default::default()), None)?;
+    } else {
+        let it = item(&tx, r)?;
+        if it.status != "waiting" {
+            bail!(Conflict(format!("{r} is not waiting")));
+        }
+        tx.execute(
+            "UPDATE items SET status='todo', updated=? WHERE source=? AND ext_id=?",
+            params![crate::util::now_iso(), src, key],
+        )?;
+        push(&tx, &crate::util::now_iso(), src, key, "status", json!({"status": "todo", "previous": "waiting"}))?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -817,5 +849,43 @@ mod tests {
         assert_eq!((linked, n, ops(&c).len()), (2, 2, 2));
         assert!(mirror_many(&c, &refs, "Nope", None).is_ok(), "already mirrored: nothing to look up");
         assert!(mirror_many(&c, &bad[..1], "Nope", None).is_err());
+    }
+
+    #[test]
+    fn unblock_queues_a_status_row_that_ingest_respects_until_acked() {
+        let (_d, c) = temp_db();
+        one(&c, T0, json!({"ext_id":"n1","title":"t","status":"waiting"})).unwrap();
+        one(&c, T0, json!({"ext_id":"n2","title":"t","status":"todo"})).unwrap();
+        assert!(unblock(&c, "secretary:n2").unwrap_err().downcast_ref::<Conflict>().is_some(), "not waiting");
+        unblock(&c, "secretary:n1").unwrap();
+        assert_eq!(status(&c, "n1").0, "todo");
+        let o = ops(&c);
+        assert_eq!(o, [("n1".to_string(), "status".to_string(), json!({"status": "todo", "previous": "waiting"}))]);
+        one(&c, T0 + 1000, json!({"ext_id":"n1","title":"t","status":"waiting"})).unwrap();
+        assert_eq!(status(&c, "n1").0, "todo", "the source has not seen it yet");
+        let ids: Vec<i64> = pending(&c, None).unwrap().iter().map(|r| r["id"].as_i64().unwrap()).collect();
+        ack(&c, T0, &ids).unwrap();
+        one(&c, T0 + 2000, json!({"ext_id":"n1","title":"t","status":"waiting"})).unwrap();
+        assert_eq!(status(&c, "n1").0, "waiting", "after the ack the source wins");
+    }
+
+    #[test]
+    fn unblock_sends_an_adhd_ticket_to_todo() {
+        let (_d, c) = temp_db();
+        let k = tickets::create(
+            &c,
+            tickets::NewTicket {
+                repo: "r".into(),
+                title: "t".into(),
+                status: Some("backlog".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        unblock(&c, &format!("adhd:{k}")).unwrap();
+        assert_eq!(tickets::get(&c, &k).unwrap().status, "todo");
+        assert!(pending(&c, None).unwrap().is_empty());
+        tickets::close(&c, &k, None, "x").unwrap();
+        assert!(unblock(&c, &format!("adhd:{k}")).is_err());
     }
 }
