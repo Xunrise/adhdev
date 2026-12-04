@@ -221,7 +221,7 @@ pub fn start_task(ctx: &Ctx, prompt: &str, project: Option<&str>) -> Result<Valu
              `{x} ticket.set_project '{{\"key\":\"{key}\",\"project\":\"<project>\"}}'`."
         ));
     }
-    let start = StartArgs { prompt: Some(first), shown: Some(prompt.into()), ..Default::default() };
+    let start = StartArgs { prompt: Some(first), shown: Some(prompt.into()), briefing: true, ..Default::default() };
     match join(ctx, &key, None, true, start) {
         Ok(j) => Ok(json!({"key": key, "fight": j["fight"]})),
         Err(e) => {
@@ -248,6 +248,6 @@ pub fn relaunch(ctx: &Ctx, key: &str, project: &str) -> Result<()> {
     let t = tickets::get(&conn, key)?;
     let said = said.unwrap_or_else(|| t.body.trim().to_string());
     let prompt = format!("{said}\n\nTicket {key} is now in project {project}; continue the task here.");
-    super::block_on(hub.start(key, StartArgs { prompt: Some(prompt), ..Default::default() }))??;
+    super::block_on(hub.start(key, StartArgs { prompt: Some(prompt), briefing: true, ..Default::default() }))??;
     Ok(())
 }

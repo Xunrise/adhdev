@@ -327,6 +327,8 @@ pub struct StartArgs {
     pub focus: Vec<String>,
     /// What the user sees of the first turn when it differs from `prompt`.
     pub shown: Option<String>,
+    /// `prompt` is ADHDev's text, not the user's: it is stored as a briefing (Clean shows only `shown`).
+    pub briefing: bool,
 }
 
 struct Prepared {
@@ -458,7 +460,7 @@ impl Hub {
                 let first = p.seed.clone();
                 let took = a.prompt.is_some() && first.is_some();
                 if let Some(text) = first {
-                    s.begin(text, !took, p.shown.clone())?;
+                    s.begin(text, !took || a.briefing, p.shown.clone())?;
                 }
                 Ok((s, took))
             }

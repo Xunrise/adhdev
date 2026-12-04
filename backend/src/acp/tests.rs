@@ -1098,6 +1098,7 @@ async fn task_start_files_a_ticket_in_the_project_and_shows_the_prompt() {
     assert!(!sent.contains("set_project"));
     until("the seed turn", || stored(&s) == 1).await;
     assert_eq!(thread(&r, k, "").await["turns"][0]["shown"], "add a login page\nwith oauth");
+    assert_eq!(thread(&r, k, "").await["turns"][0]["kind"], "seed", "the prompt plus ADHDev's instructions is a briefing");
     // a project without a repo is refused, and leaves no ticket behind
     let (st, _) = tool(&r, "task.start", r#"{"prompt":"x","project":"Nowhere"}"#).await;
     assert_eq!((st, tickets::all(&conn).unwrap().len()), (StatusCode::BAD_REQUEST, 1));
@@ -1133,5 +1134,6 @@ async fn task_start_without_a_project_goes_to_inbox_and_the_pick_relaunches_in_t
     until("the relaunch turn", || stored(&s) == 2).await;
     let v = thread(&r, &k, "").await;
     assert!(v["turns"][0]["shown"].is_null());
+    assert_eq!(v["turns"][0]["kind"], "seed", "the relaunch is a briefing: Clean shows the prompt once");
     assert_eq!(fights::list(&s.ctx, &s.acp).unwrap().as_array().unwrap().len(), 1, "same fight");
 }
