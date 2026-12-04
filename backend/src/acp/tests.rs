@@ -510,6 +510,36 @@ async fn defeat(h: &H, key: &str) -> Result<Value> {
 }
 
 #[tokio::test]
+async fn a_boss_carries_its_phase_and_the_sessions_log_shows_the_clears() {
+    let h = harness();
+    let k = ticket(&h, "t", "");
+    let conn = h.ctx.db().unwrap();
+    let set = |v: Value| tickets::update(&conn, &k, v.as_object().unwrap(), None).unwrap();
+    set(json!({"status": "doing", "phase": "plan"}));
+    h.hub.start(&k, StartArgs::default()).await.unwrap();
+    set(json!({"phase": "build", "ready": true}));
+    let b = fights::list(&h.ctx, &h.hub).unwrap()[0]["bosses"][0].clone();
+    assert_eq!(
+        (b["phase"].as_str(), b["ready"].as_bool(), b["confirmed"].as_bool()),
+        (Some("build"), Some(true), Some(false))
+    );
+    let line = |v: &Value| v["log"].as_array().unwrap().iter().find(|l| l["role"] == "phase").cloned();
+    let l = line(&h.hub.view(&k).unwrap()).expect("a phase line");
+    assert_eq!((l["text"].as_str(), l["xp"].as_i64()), (Some("plan>build"), Some(60)));
+    set(json!({"phase": "plan"}));
+    set(json!({"phase": "build"}));
+    let v = h.hub.view(&k).unwrap();
+    let xp: Vec<_> = v["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["role"] == "phase")
+        .map(|l| l["xp"].as_i64().unwrap())
+        .collect();
+    assert_eq!(xp, [60, 0, 0], "the second way forward pays nothing");
+}
+
+#[tokio::test]
 async fn a_doing_ticket_in_no_fight_gets_a_solo_fight_and_leaves_it_when_closed_elsewhere() {
     let h = harness();
     let k = ticket(&h, "t", "- [ ] a\n- [x] b");

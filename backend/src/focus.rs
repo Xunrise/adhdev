@@ -283,6 +283,15 @@ pub fn signal(conn: &Connection, at: i64, kind: &str, boss: Option<&str>, value:
     Ok(true)
 }
 
+/// Records a signal for `boss` on the running round, when the boss is in its lineup (otherwise nothing).
+pub fn signal_boss(conn: &Connection, at: i64, kind: &str, boss: &str, value: Option<&str>) -> Result<()> {
+    let round = active_round(conn, 0, false)?;
+    if round.is_some_and(|r| r["lineup"].as_array().is_some_and(|l| l.iter().any(|b| b["key"] == boss))) {
+        signal(conn, at, kind, Some(boss), value)?;
+    }
+    Ok(())
+}
+
 fn signals(conn: &Connection, round: i64) -> Result<Vec<Signal>> {
     let mut st = conn.prepare("SELECT at, kind, boss, value FROM round_signals WHERE round=? ORDER BY rowid")?;
     let rows = st.query_map([round], |r| {
@@ -320,6 +329,22 @@ pub fn prep(conn: &Connection, at: i64, minutes: f64, subtasks: i64, groomed: i6
     Ok(json!({"xp": amount, "pending": pending_prep(conn)?}))
 }
 
+/// The XP of each phase clear (ledger kind `phase`, ref `phase:KEY:<to>`) of a lineup boss between two instants.
+fn clears_in(conn: &Connection, lineup: &[Lineup], from: i64, to: i64) -> Result<Vec<i64>> {
+    let mut st = conn.prepare("SELECT ref, amount FROM xp WHERE kind='phase' AND at >= ? AND at <= ?")?;
+    let rows =
+        st.query_map([iso_from_ms(from), iso_from_ms(to)], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+    let mut out = vec![];
+    for r in rows {
+        let (r, amount) = r?;
+        let key = r.strip_prefix("phase:").and_then(|k| k.rsplit_once(':')).map(|(k, _)| k);
+        if lineup.iter().any(|l| Some(l.key.as_str()) == key) {
+            out.push(amount);
+        }
+    }
+    Ok(out)
+}
+
 /// Computes the round from its signals, stores it, writes the ledger and banks the pending prep.
 fn finish_round(tx: &Connection, id: i64, b: &Block, ended: i64, outcome: &str) -> Result<Value> {
     let (lineup, _, started) = lineup_of(tx, id)?;
@@ -337,7 +362,10 @@ fn finish_round(tx: &Connection, id: i64, b: &Block, ended: i64, outcome: &str) 
         *counts.entry(g.kind.as_str()).or_default() += 1;
     }
     let defeated: Vec<&str> = lineup.iter().filter(|l| f.defeated.contains(&l.key)).map(|l| l.key.as_str()).collect();
+    // display only: the ledger already holds the XP of the phases the lineup cleared during the round
+    let clears = clears_in(tx, &lineup, started, ended)?;
     let breakdown = json!({
+        "clears": clears.len(), "clear_xp": clears.iter().sum::<i64>(),
         "minutes": s.minutes, "base": s.base, "bounties": s.bounties, "combo": s.combo, "sweep": s.sweep,
         "completion": s.completion, "prep": s.prep, "defeated": defeated,
         "lineup": lineup.iter().map(|l| &l.key).collect::<Vec<_>>(), "signals": counts,
@@ -586,6 +614,28 @@ mod tests {
         );
         assert_eq!(history(&c, 10).unwrap()[0]["xp"], want.total);
         assert!(finish(&c, t, "completed").unwrap_err().downcast_ref::<NotFound>().is_some());
+    }
+
+    #[test]
+    fn phase_clears_of_the_lineup_show_in_the_receipt_but_not_in_the_rounds_own_xp() {
+        let (_d, c) = temp_db();
+        let t = local_ms(9, 0);
+        start_round(&c, t, 25, &lineup(&["A-1"]), None, None).unwrap();
+        let paid = |at: i64, r: &str| xp::award_at(&c, &iso_from_ms(at), "phase", r, 60, "").unwrap();
+        paid(t + MIN, "phase:A-1:spec");
+        paid(t + 2 * MIN, "phase:A-1:plan");
+        paid(t + 3 * MIN, "phase:B-2:spec"); // not in the lineup
+        paid(t - MIN, "phase:A-1:proto"); // before the round
+        signal(&c, t + MIN, "clear", Some("A-1"), None).unwrap();
+        let v = finish(&c, t + 25 * MIN, "completed").unwrap();
+        assert_eq!(
+            (v["round"]["breakdown"]["clears"].as_i64(), v["round"]["breakdown"]["clear_xp"].as_i64()),
+            (Some(2), Some(120))
+        );
+        let own: i64 = c.query_row("SELECT amount FROM xp WHERE kind='round'", [], |r| r.get(0)).unwrap();
+        assert_eq!(v["xp"].as_i64(), Some(own), "the round's XP does not include the clears");
+        assert_eq!(total(&c), own + 4 * 60);
+        assert_eq!(rounds(&c, 1).unwrap()[0]["breakdown"]["clears"], 2);
     }
 
     #[test]

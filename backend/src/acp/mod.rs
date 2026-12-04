@@ -95,18 +95,32 @@ pub fn is_live(conn: &Connection, key: &str) -> bool {
 
 /// Records a combo signal for `boss` on the running round, when it is in the lineup. Never fails the caller.
 pub(crate) fn emit(ctx: &Ctx, boss: &str, kind: &str, value: Option<&str>) {
-    let r = ctx.db().and_then(|c| {
-        let round = focus::active_round(&c, 0, false)?;
-        let in_lineup =
-            round.is_some_and(|r| r["lineup"].as_array().is_some_and(|l| l.iter().any(|b| b["key"] == boss)));
-        if in_lineup {
-            focus::signal(&c, ctx.now(), kind, Some(boss), value)?;
-        }
-        Ok(())
-    });
+    let r = ctx.db().and_then(|c| focus::signal_boss(&c, ctx.now(), kind, boss, value));
     if let Err(e) = r {
         eprintln!("acp: signal {kind} for {boss}: {e:#}");
     }
+}
+
+/// Puts the ticket's phase changes in a session's `log` as `{role:"phase", text:"plan>build", at, xp}` lines, in time
+/// order. They come from the events (the CLI, which Claude calls, has no access to the daemon's session), and `xp` is
+/// what that move paid (0 for a backward move or a phase already paid before). A first phase (from none) is no line.
+fn add_phase_lines(conn: &Connection, key: &str, j: &mut Value) -> Result<()> {
+    let mut lines = vec![];
+    for e in tickets::events(conn, key)?.iter().filter(|e| e["kind"] == "phase") {
+        let (Some(text), Some(at)) = (e["text"].as_str(), e["at"].as_str()) else { continue };
+        let Some((from, to)) = text.split_once(" → ").filter(|(f, t)| *f != "none" && *t != "none") else { continue };
+        let xp: i64 = conn.query_row(
+            "SELECT COALESCE(SUM(amount),0) FROM xp WHERE ref=? AND at >= ?",
+            params![format!("phase:{key}:{to}"), at],
+            |r| r.get(0),
+        )?;
+        lines.push(json!({"role": "phase", "text": format!("{from}>{to}"), "at": at, "xp": xp}));
+    }
+    if let Some(log) = j["log"].as_array_mut().filter(|_| !lines.is_empty()) {
+        log.extend(lines);
+        log.sort_by(|a, b| a["at"].as_str().cmp(&b["at"].as_str()));
+    }
+    Ok(())
 }
 
 /// Runs a future to completion from a tool, which is synchronous but called from a blocking thread of the daemon.
@@ -633,18 +647,21 @@ impl Hub {
 
     /// One session's full view, also for one that is not running (`ended`, `resumable`) or does not exist (`none`).
     pub fn view(&self, key: &str) -> Result<Value> {
-        if let Some(s) = self.get(key) {
-            return Ok(s.json());
-        }
-        Ok(match self.stored_view(&self.ctx.db()?, key)? {
-            Some(v) => {
-                let mut j = v.json();
-                j["key"] = json!(key);
-                j["resumable"] = json!(v.session_id.is_some());
-                j
-            }
-            None => json!({"key": key, "state": "none"}),
-        })
+        let conn = self.ctx.db()?;
+        let mut j = match self.get(key) {
+            Some(s) => s.json(),
+            None => match self.stored_view(&conn, key)? {
+                Some(v) => {
+                    let mut j = v.json();
+                    j["key"] = json!(key);
+                    j["resumable"] = json!(v.session_id.is_some());
+                    j
+                }
+                None => return Ok(json!({"key": key, "state": "none"})),
+            },
+        };
+        add_phase_lines(&conn, key, &mut j)?;
+        Ok(j)
     }
 
     /// The fight card's part of a session; `agent: false` is a solo boss, which has no session at all.

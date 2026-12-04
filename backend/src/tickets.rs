@@ -241,7 +241,7 @@ pub fn create(conn: &Connection, t: NewTicket) -> Result<String> {
 }
 
 /// Applies editable fields; empty strings clear. Status and phase changes are logged. A phase change clears `ready`
-/// and `confirmed` unless the same call sets them. Callers that need all-or-nothing wrap this in a transaction.
+/// and `confirmed` unless the same call sets them; a forward move pays XP (see `phase_moved`). Callers that need all-or-nothing wrap this in a transaction.
 pub fn update(conn: &Connection, key: &str, fields: &Map<String, Value>, session: Option<&str>) -> Result<Ticket> {
     let before = get(conn, key)?;
     for (k, v) in fields {
@@ -296,7 +296,8 @@ pub fn update(conn: &Connection, key: &str, fields: &Map<String, Value>, session
     get(conn, key)
 }
 
-/// The side effects of a phase change: the event and the flags back to false.
+/// The side effects of a phase change: the event, the flags back to false, and for a forward move from a set phase the
+/// clear: `PHASE_XP` once per ticket and phase, and a combo signal on the running round.
 fn phase_moved(
     conn: &Connection,
     key: &str,
@@ -311,6 +312,16 @@ fn phase_moved(
         if !fields.contains_key(f) {
             conn.execute(&format!("UPDATE tickets SET {f}=0 WHERE key=?"), [key])?;
         }
+    }
+    let index = |p: &Option<String>| p.as_deref().and_then(|p| PHASES.iter().position(|x| *x == p));
+    let (Some(from), Some(to)) = (index(&before.phase), index(&after.phase)) else { return Ok(()) };
+    let r = format!("phase:{key}:{}", PHASES[to]);
+    let paid: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM xp WHERE ref=?)", [&r], |x| x.get(0))?;
+    if to > from && !paid {
+        let at = now_iso();
+        let detail = format!("{key}: {} → {}", PHASES[from], PHASES[to]);
+        crate::xp::award_at(conn, &at, "phase", &r, crate::score::PHASE_XP, &detail)?;
+        crate::focus::signal_boss(conn, crate::util::now_ms(), "clear", key, None)?;
     }
     Ok(())
 }
@@ -536,6 +547,34 @@ pub mod tests {
         assert!(up(json!({"ready":"yes"})).is_err());
         assert_eq!(get(&c, &k).unwrap().phase.as_deref(), Some("spec"));
         assert_eq!(up(json!({"phase":null})).unwrap().phase, None);
+    }
+
+    #[test]
+    fn a_forward_phase_move_pays_once_and_is_a_clear_on_the_round() {
+        let (_d, c) = temp_db();
+        let k = create(&c, new("r", "t")).unwrap();
+        let lineup = crate::focus::parse_lineup(&json!([k])).unwrap();
+        crate::focus::start_round(&c, crate::util::now_ms(), 25, &lineup, None, None).unwrap();
+        let go = |p: &str| update(&c, &k, json!({"phase": p}).as_object().unwrap(), None).unwrap();
+        let total = || crate::xp::total(&c).unwrap();
+        go("proto");
+        assert_eq!(total(), 0, "entering the workflow pays nothing");
+        go("spec");
+        assert_eq!(total(), crate::score::PHASE_XP);
+        go("proto");
+        go("spec");
+        assert_eq!(total(), crate::score::PHASE_XP, "a backward move pays nothing and the way forward pays once");
+        go("plan");
+        assert_eq!(total(), 2 * crate::score::PHASE_XP);
+        let refs = crate::db::rows(&c, "SELECT kind, ref FROM xp ORDER BY id", []).unwrap();
+        assert_eq!(
+            (refs[0]["kind"].as_str(), refs[0]["ref"].as_str()),
+            (Some("phase"), Some(format!("phase:{k}:spec").as_str()))
+        );
+        let clears: i64 = c
+            .query_row("SELECT count(*) FROM round_signals WHERE kind='clear' AND boss=?", [&k], |r| r.get(0))
+            .unwrap();
+        assert_eq!(clears, 2);
     }
 
     #[test]

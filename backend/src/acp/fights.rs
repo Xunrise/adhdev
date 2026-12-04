@@ -56,7 +56,7 @@ pub fn list(ctx: &Ctx, hub: &Hub) -> Result<Value> {
     sync(&conn, &now)?;
     let bosses = crate::db::rows(
         &conn,
-        "SELECT b.fight, b.ticket, b.agent, b.joined, t.title, t.body, t.status, t.project, t.priority
+        "SELECT b.fight, b.ticket, b.agent, b.joined, t.title, t.body, t.status, t.project, t.priority, t.phase, t.ready, t.confirmed
          FROM bosses b JOIN tickets t ON t.key = b.ticket ORDER BY b.fight, b.joined, b.ticket",
         [],
     )?;
@@ -74,7 +74,8 @@ pub fn list(ctx: &Ctx, hub: &Hub) -> Result<Value> {
                         let (done, total) = objectives(b["body"].as_str().unwrap_or_default());
                         json!({
                             "key": key, "title": b["title"], "project": b["project"], "priority": b["priority"],
-                            "status": b["status"], "agent": agent, "joined": b["joined"],
+                            "status": b["status"], "phase": b["phase"], "ready": b["ready"].as_i64() == Some(1),
+                            "confirmed": b["confirmed"].as_i64() == Some(1), "agent": agent, "joined": b["joined"],
                             "objectives": {"done": done, "total": total},
                             "session": hub.summary(&conn, key, agent),
                         })
