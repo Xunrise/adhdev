@@ -190,6 +190,9 @@ mod tests {
             rank: 0.0,
             created: String::new(),
             updated: String::new(),
+            phase: None,
+            ready: false,
+            confirmed: false,
         }
     }
 

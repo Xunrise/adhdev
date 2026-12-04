@@ -294,7 +294,7 @@ private struct AllTab: View {
         let (icon, tone) = CombatLog.look(r.entry.role)
         let color = skin.log(tone)
         let quiet = r.entry.role == "status" || r.entry.role == "turn"
-        let text = r.entry.role == "turn" ? "turn over" + ((r.entry.text ?? "").isEmpty ? "" : " · \(r.entry.text ?? "")") : (r.entry.text ?? "")
+        let text = r.entry.role == "phase" ? CombatLog.phaseLine(r.entry, words: skin.wording) : r.entry.role == "turn" ? "turn over" + ((r.entry.text ?? "").isEmpty ? "" : " · \(r.entry.text ?? "")") : (r.entry.text ?? "")
         return HStack(alignment: .top, spacing: 6) {
             Text(r.time?.formatted(.dateTime.hour().minute().second()) ?? "").opacity(skin.dim(0.35))
             Text(icon).foregroundColor(color).frame(width: 12)

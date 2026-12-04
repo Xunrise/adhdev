@@ -171,6 +171,12 @@ public enum CombatLog {
 
     public enum Tone: Equatable, Sendable { case you, say, ask, quiet, warn, error, good }
 
+    /// A `phase` entry's text (`"plan>build"`) as "Plan → Build", with the XP when it paid any.
+    public static func phaseLine(_ e: SessionLogEntry, words w: Wording) -> String {
+        let names = (e.text ?? "").split(separator: ">").map { Phase(rawValue: String($0)).flatMap { w.phases[$0] } ?? String($0) }.joined(separator: " → ")
+        return (e.xp ?? 0) > 0 ? "\(names) · \(w.phaseClear(e.xp ?? 0))" : names
+    }
+
     public static func look(_ role: String) -> (icon: String, tone: Tone) {
         switch role {
         case "user": ("▲", .you)
@@ -182,6 +188,7 @@ public enum CombatLog {
         case "tool": ("⚙", .good)
         case "answer": ("✓", .good)
         case "turn": ("■", .quiet)
+        case "phase": ("⚔", .good)
         default: ("·", .quiet)
         }
     }

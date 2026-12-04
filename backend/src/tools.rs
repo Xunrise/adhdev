@@ -33,7 +33,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool { name: "connections.status", desc: "Status of the tools ADHDev talks to", params: &[], run: |c, _| Ok(connections::status(c)) },
     Tool { name: "adhd.summary", desc: "What needs attention, what is being worked on, ready tickets, projects, focus and calls", params: &[], run: |c, _| summary::summary(c) },
-    Tool { name: "project.list", desc: "ADHDev projects and their Palaver link", params: &[], run: |c, _| projects::list(&c.db()?).map(Value::Array) },
+    Tool { name: "project.list", desc: "ADHDev projects: Palaver link, home repo and its path, default branch, ship mode and after-ship command", params: &[], run: |c, _| projects::list(&c.db()?).map(Value::Array) },
     Tool {
         name: "project.overview",
         desc: "A project: planned tickets by cluster, in progress, recently done, live sessions",
@@ -63,6 +63,33 @@ pub const TOOLS: &[Tool] = &[
             projects::set_services(&c.db()?, &project, &services)?;
             Ok(json!({"project": project, "services": services}))
         },
+    },
+    Tool {
+        name: "project.set_ship",
+        desc: "How a project ships: ship_mode local (merge into the default branch; the default) or pr (open a PR, ADHDev closes the ticket when it merges), null resets it. after_ship is a command run on the default branch after a local ship (empty clears it)",
+        params: &[("project", "project name"), ("ship_mode", "local | pr | null"), ("after_ship", "optional command, e.g. ./install.sh")],
+        run: |c, a| {
+            let conn = c.db()?;
+            let project = str_arg(&a, "project")?;
+            let mode = opt_str(&a, "ship_mode");
+            let after = opt_str(&a, "after_ship");
+            projects::set_ship(&conn, &project, mode.as_deref(), after.as_deref())?;
+            let repo_path = projects::main_repo(&conn, &project)?.and_then(|r| tickets::repo_path(&conn, &r).ok().flatten());
+            let default_branch = repo_path.as_deref().map(projects::default_branch);
+            Ok(json!({"project": project, "ship_mode": mode, "after_ship": after, "repo_path": repo_path, "default_branch": default_branch}))
+        },
+    },
+    Tool {
+        name: "project.loose_ends",
+        desc: "Work lying around in a project's repos (every project's without `project`): unmerged and merged-but-not-removed branches and worktrees, and doing tickets without a running Claude session. Read only",
+        params: &[("project", "optional project name")],
+        run: |c, a| crate::ship::loose_ends(c, &c.db()?, opt_str(&a, "project").as_deref()),
+    },
+    Tool {
+        name: "project.clean",
+        desc: "Remove a branch and its worktree from a known repo (never the default branch). Refused for commits the default branch lacks, or changes in the worktree, unless force",
+        params: &[("repo_path", "repo path, as in project.loose_ends"), ("branch", "branch name"), ("force", "optional: true to drop unmerged work")],
+        run: |c, a| crate::ship::clean(&c.db()?, &str_arg(&a, "repo_path")?, &str_arg(&a, "branch")?, a["force"].as_bool().unwrap_or(false)),
     },
     Tool {
         name: "project.housekeep",
@@ -133,7 +160,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "ticket.update",
-        desc: "Change tickets: title, body, status (backlog|todo|doing|done|canceled), priority, cluster, project. `keys` changes several at once, all or none",
+        desc: "Change tickets: title, body, status (backlog|todo|doing|done|canceled), priority, cluster, project, phase (proto|spec|plan|build|ship; null leaves the workflow), ready and confirmed (true|false: set ready when you stop at a gate; a phase change clears both unless you set them). A forward phase move pays XP once. `keys` changes several at once, all or none",
         params: &[("key", "ticket key (or keys: list of keys)"), ("...", "fields to change")],
         run: |c, a| {
             let keys = keys_arg(&a)?;
@@ -455,6 +482,12 @@ pub const TOOLS: &[Tool] = &[
         desc: "Find the ticket behind a change: by session id, else repo path + branch, else a ticket key in the branch name",
         params: &[("session", "optional Claude session id"), ("repo_path", "optional repo toplevel path"), ("branch", "optional branch name")],
         run: |c, a| for_change(c, &c.db()?, opt_str(&a, "session"), opt_str(&a, "repo_path"), opt_str(&a, "branch")),
+    },
+    Tool {
+        name: "ticket.where",
+        desc: "Where a ticket's work is in git: branch, worktree, commits ahead of the default branch, merged, its PR (pr-mode projects only) and a state: proto|unshipped|pr_open|shipped|leftover. A merged PR closes a ticket in Ship",
+        params: &[("key", "ticket key")],
+        run: |c, a| crate::ship::where_is(c, &c.db()?, &str_arg(&a, "key")?),
     },
     Tool {
         name: "ticket.link_case",
@@ -893,8 +926,12 @@ mod tests {
             "project.overview",
             "project.link_palaver",
             "project.set_services",
+            "project.set_ship",
+            "project.loose_ends",
+            "project.clean",
             "project.housekeep",
             "ticket.get",
+            "ticket.where",
             "ticket.recent",
             "ticket.add",
             "ticket.update",
@@ -1005,6 +1042,24 @@ mod tests {
         // nothing matches
         let r = t(&c, "ticket.for_change", json!({"branch": "main"}));
         assert!(r["match"].is_null() && r["ticket"].is_null());
+    }
+
+    #[test]
+    fn set_ship_and_phase_tools() {
+        let (_d, c) = ctx();
+        let k = mk(&c, "demo", Some("P"));
+        let r = t(&c, "project.set_ship", json!({"project": "P", "ship_mode": "pr", "after_ship": "make"}));
+        assert_eq!((r["ship_mode"].as_str(), r["after_ship"].as_str()), (Some("pr"), Some("make")));
+        assert!(r["repo_path"].is_null() && r["default_branch"].is_null());
+        assert!(call(&c, "project.set_ship", json!({"project": "P", "ship_mode": "x"})).is_err());
+        assert!(t(&c, "project.set_ship", json!({"project": "P", "ship_mode": null}))["ship_mode"].is_null());
+        let v = t(&c, "ticket.update", json!({"key": k, "phase": "proto", "ready": true}));
+        assert_eq!(
+            (v["phase"].as_str(), v["ready"].as_bool(), v["confirmed"].as_bool()),
+            (Some("proto"), Some(true), Some(false))
+        );
+        assert!(call(&c, "ticket.update", json!({"key": k, "phase": "later"})).is_err());
+        assert_eq!(t(&c, "ticket.get", json!({"key": k}))["phase"], "proto");
     }
 
     #[test]

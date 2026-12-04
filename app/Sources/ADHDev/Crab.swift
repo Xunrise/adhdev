@@ -33,24 +33,71 @@ enum CrabArt {
         }
         return (body, eyes)
     }
+
+    /// The crab in the form of its workflow phase; nil (and Build) is today's crab. `mini` draws only the colour, dash
+    /// and crown changes. `glow` is the blur radius of the halo (Proto has none).
+    static func draw(_ l: inout GraphicsContext, skin: Skin, col: Color, flash: Bool = false, center: CGPoint, px: CGFloat, step: Bool, blink: Bool,
+                     phase: Phase?, mini: Bool = false, glow: CGFloat, glowAlpha: Double = 1) {
+        let ink = skin.ink
+        var c = center
+        if mini, phase == .ship { c.y += 1.5 }   // room for the crown
+        let p = paths(center: c, px: px, step: step, blink: blink)
+        let o = CGPoint(x: c.x - CGFloat(rows[0].count) * px / 2, y: c.y - CGFloat(rows.count + 2) * px / 2)
+        func solid(_ tone: Color) {
+            l.drawLayer { g in g.addFilter(.blur(radius: glow)); g.fill(p.body, with: .color(tone.opacity(glowAlpha))) }
+            l.fill(p.body, with: .color(tone))
+        }
+        switch phase {
+        case .proto:
+            l.stroke(p.body, with: .color(col), style: StrokeStyle(lineWidth: mini ? 0.8 : 1.5, dash: mini ? [1.2, 0.8] : [3, 2.5]))
+        case .spec:
+            solid(col)
+            if !mini {   // a scroll at the left claw
+                l.fill(Path(CGRect(x: o.x - 2.6 * px, y: o.y + 3 * px, width: 2 * px, height: 3.5 * px)), with: .color(ink.ink))
+                for y in [3.0, 6.0] { l.fill(Path(CGRect(x: o.x - 2.9 * px, y: o.y + y * px, width: 2.6 * px, height: 0.5 * px)), with: .color(ink.muted)) }
+                for y in [4.0, 4.8, 5.6] { l.fill(Path(CGRect(x: o.x - 2.2 * px, y: o.y + y * px, width: 1.2 * px, height: 0.25 * px)), with: .color(ink.muted)) }
+            }
+        case .plan:
+            solid(flash ? col : ink.xp)
+            if !mini {   // grid plating, clipped to the body
+                var g = l
+                g.clip(to: p.body)
+                var grid = Path()
+                for x in [5.0, 9.0] { grid.addRect(CGRect(x: o.x + x * px - 0.5, y: o.y, width: 1, height: 9 * px)) }
+                grid.addRect(CGRect(x: o.x, y: o.y + 3.6 * px, width: 14 * px, height: 1))
+                g.fill(grid, with: .color(ink.stage.opacity(0.55)))
+            }
+        case .ship:
+            let gold = flash ? col : ink.gold
+            solid(gold)
+            var crown = Path()   // five rectangles: three points and the two dips between them, all standing on one row
+            let x0 = c.x - 2.5 * px, y0 = o.y - 2.4 * px
+            for i in 0..<5 { crown.addRect(CGRect(x: x0 + CGFloat(i) * px, y: i % 2 == 0 ? y0 : y0 + px, width: px, height: i % 2 == 0 ? 2 * px : px)) }
+            l.fill(crown, with: .color(gold))
+        case .build, nil:
+            solid(col)
+        }
+        l.fill(p.eyes, with: .color(ink.eye))
+    }
 }
 
 /// A small boss for the top bar and the task view: Neon's crab or Cozy's cat. Redraws `Tuning.Battle.miniCrabFPS`
 /// times a second, and not at all while the window is inactive or the session has nothing to animate (ended, solo).
 struct MiniBoss: View {
     @Environment(\.skin) private var skin
-    @Environment(\.scenePhase) private var phase
+    @Environment(\.scenePhase) private var scene
     @AppStorage(Prefs.Key.crabs) private var animated = true
     let key: String
     let state: SessionState
     /// The other cats shown with it, so they wear different coats.
     var among: [String] = []
+    var phase: Phase? = nil
 
     var body: some View {
         let look = BossLook.of(state)
-        TimelineView(.animation(minimumInterval: 1 / Tuning.Battle.miniCrabFPS, paused: look.still || !animated || phase != .active)) { tl in
+        TimelineView(.animation(minimumInterval: 1 / Tuning.Battle.miniCrabFPS, paused: look.still || !animated || scene != .active)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in BossArt.drawMini(&ctx, size, skin: skin, key: key, among: among, look: look, t: t) }
+            Canvas { ctx, size in BossArt.drawMini(&ctx, size, skin: skin, key: key, among: among, look: look, t: t, phase: phase) }
         }
     }
 }

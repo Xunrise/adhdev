@@ -3,6 +3,17 @@ import Testing
 @testable import ADHDevCore
 
 struct SkinTests {
+    @Test func everyPhaseAndGateHasALabelInBothSkins() {
+        for w in [Wording.neon, .cozy] {
+            #expect(Phase.allCases.allSatisfy { !(w.phases[$0] ?? "").isEmpty })
+            #expect(Gate.allCases.allSatisfy { !(w.gates[$0] ?? "").isEmpty })
+            #expect(w.looseGroups.count == 3)
+        }
+        #expect(Phase.allCases.map { Wording.cozy.phases[$0]! } == ["Sketch", "Recipe", "Plan", "Bake", "Serve"])
+        #expect(Wording.cozy.whereLabel("feat/x", .prOpen(14)) == "feat/x · PR #14 waiting")
+        #expect(Wording.neon.whereLabel("feat/x", .ahead(3)) == "feat/x · 3 ahead · not on main")
+    }
+
     @Test func contrastMatchesTheWCAGReferenceValues() {
         #expect(abs(Contrast.ratio("#000000", "#ffffff") - 21) < 0.001)
         #expect(Contrast.ratio("#4A3B32", "#4A3B32") == 1)

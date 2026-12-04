@@ -42,6 +42,7 @@ private struct BossTab: View {
                         Circle().fill(pill.text).frame(width: 7, height: 7)
                         Text(key).font(skin.font(.code, 12, .black))
                         Text(skin.cased(skin.wording.state(state))).font(skin.font(.label, 9, .heavy)).foregroundColor(pill.text)
+                        if let p = m.boss.phase { Text(skin.cased(skin.wording.phases[p] ?? "")).font(skin.font(.label, 9, .heavy)).opacity(skin.dim(0.6)) }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 7)
                     .background(Capsule().fill(selected ? tint.opacity(0.12) : skin.ink.ink.opacity(0.04))

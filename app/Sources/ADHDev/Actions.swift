@@ -50,6 +50,9 @@ extension BoardStore {
 
     func ticket(_ key: String) async -> TicketDetail? { await call("ticket.get", ["key": key], as: TicketDetail.self) }
 
+    /// `ticket.where`: where the ticket's code is in git. Nil when the daemon cannot tell (no repo).
+    func whereIs(_ key: String) async -> Where? { await call("ticket.where", ["key": key], as: Where.self) }
+
     func update(_ u: Update) async { _ = await call("ticket.update", u, as: Ignored.self); await refresh() }
 
     // MARK: Tickets screen

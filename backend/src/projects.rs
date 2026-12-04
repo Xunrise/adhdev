@@ -19,17 +19,73 @@ pub fn exists(conn: &Connection, name: &str) -> Result<bool> {
     Ok(conn.query_row("SELECT 1 FROM projects WHERE name=?", [name], |_| Ok(())).optional()?.is_some())
 }
 
+/// The branch a repo ships into.
+// ponytail: `origin/HEAD` as last fetched, else whatever the main checkout has out; a repo with neither is
+// assumed to use `main`. Add a per-project setting if that guess is ever wrong.
+pub fn default_branch(repo_path: &str) -> String {
+    let head = crate::util::git(repo_path, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+    let name = match head.strip_prefix("origin/") {
+        Some(b) => b.to_string(),
+        None => crate::util::git(repo_path, &["branch", "--show-current"]),
+    };
+    if name.is_empty() {
+        "main".into()
+    } else {
+        name
+    }
+}
+
 pub fn list(conn: &Connection) -> Result<Vec<Value>> {
-    crate::db::rows(
+    let mut rows = crate::db::rows(
         conn,
-        "SELECT p.name, p.palaver,
+        "SELECT p.name, p.palaver, p.repo, (SELECT path FROM repos WHERE name = p.repo) repo_path,
+           p.ship_mode, p.after_ship,
            (SELECT count(*) FROM tickets i WHERE i.project=p.name) tickets,
            (SELECT count(*) FROM tickets i WHERE i.project=p.name AND i.status IN ('todo','backlog')) planned,
            (SELECT count(*) FROM tickets i WHERE i.project=p.name AND i.status='doing') doing,
            (SELECT count(*) FROM tickets i WHERE i.project=p.name AND i.status='done') done
          FROM projects p ORDER BY name",
         [],
-    )
+    )?;
+    for r in &mut rows {
+        r["default_branch"] = r["repo_path"].as_str().map_or(Value::Null, |p| default_branch(p).into());
+    }
+    Ok(rows)
+}
+
+/// The project a repo belongs to: the one whose home repo it is, else the one most of the repo's tickets are in,
+/// else one named like the repo.
+pub fn of_repo(conn: &Connection, repo: &str) -> Result<Option<String>> {
+    Ok(conn.query_row(
+        "SELECT COALESCE((SELECT name FROM projects WHERE repo=?1),
+                         (SELECT project FROM tickets WHERE repo=?1 AND project IS NOT NULL GROUP BY project ORDER BY count(*) DESC LIMIT 1),
+                         (SELECT name FROM projects WHERE name=?1))",
+        [repo],
+        |r| r.get(0),
+    )?)
+}
+
+/// Sets how a project ships (`local` or `pr`; None = local) and the command run on the default branch after a
+/// local ship (None or empty clears it).
+pub fn set_ship(conn: &Connection, project: &str, mode: Option<&str>, after_ship: Option<&str>) -> Result<()> {
+    if !matches!(mode, None | Some("local" | "pr")) {
+        bail!("ship_mode must be local, pr or null");
+    }
+    if !exists(conn, project)? {
+        return Err(crate::util::NotFound(format!("no project {project}")).into());
+    }
+    conn.execute(
+        "UPDATE projects SET ship_mode=?, after_ship=? WHERE name=?",
+        params![mode, after_ship.filter(|a| !a.trim().is_empty()), project],
+    )?;
+    Ok(())
+}
+
+pub fn ship_of(conn: &Connection, project: &str) -> Result<(Option<String>, Option<String>)> {
+    Ok(conn
+        .query_row("SELECT ship_mode, after_ship FROM projects WHERE name=?", [project], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?
+        .unwrap_or_default())
 }
 
 pub fn link_palaver(conn: &Connection, project: &str, palaver: &str) -> Result<()> {
@@ -453,10 +509,58 @@ mod tests {
                 rank: i as f64,
                 created: String::new(),
                 updated: String::new(),
+                phase: None,
+                ready: false,
+                confirmed: false,
             })
             .collect();
         sort_planned(&mut v);
         assert_eq!(v.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(), ["K-2", "K-0", "K-1"]);
+    }
+
+    #[test]
+    fn of_repo_prefers_the_home_repo_then_most_tickets_then_the_name() {
+        let (_d, c) = temp_db();
+        assert_eq!(of_repo(&c, "app").unwrap(), None);
+        tickets::ensure_project(&c, "app").unwrap();
+        assert_eq!(of_repo(&c, "app").unwrap().as_deref(), Some("app"), "a project named like the repo");
+        let mk = |project: &str| {
+            let t = tickets::NewTicket {
+                repo: "app".into(),
+                title: "t".into(),
+                project: Some(project.into()),
+                ..Default::default()
+            };
+            tickets::create(&c, t).unwrap();
+        };
+        mk("A");
+        mk("B");
+        mk("B");
+        assert_eq!(of_repo(&c, "app").unwrap().as_deref(), Some("B"), "most tickets beat the name");
+        set_repo(&c, "A", "app").unwrap();
+        assert_eq!(of_repo(&c, "app").unwrap().as_deref(), Some("A"), "the home repo wins");
+    }
+
+    #[test]
+    fn ship_settings_roundtrip_and_show_in_the_list() {
+        let (d, c) = temp_db();
+        let repo = d.path().join("home");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::process::Command::new("git").args(["init", "-q", "-b", "trunk"]).current_dir(&repo).output().unwrap();
+        c.execute("INSERT INTO repos VALUES('home', ?)", [repo.to_str().unwrap()]).unwrap();
+        create(&c, "P", Some("home")).unwrap();
+        assert_eq!(ship_of(&c, "P").unwrap(), (None, None));
+        set_ship(&c, "P", Some("pr"), Some("./install.sh")).unwrap();
+        assert_eq!(ship_of(&c, "P").unwrap(), (Some("pr".into()), Some("./install.sh".into())));
+        let p = &list(&c).unwrap()[0];
+        assert_eq!(
+            (p["repo"].as_str(), p["ship_mode"].as_str(), p["after_ship"].as_str(), p["default_branch"].as_str()),
+            (Some("home"), Some("pr"), Some("./install.sh"), Some("trunk"))
+        );
+        assert_eq!(p["repo_path"], repo.to_str().unwrap());
+        set_ship(&c, "P", None, Some(" ")).unwrap();
+        assert_eq!(ship_of(&c, "P").unwrap(), (None, None));
+        assert!(set_ship(&c, "P", Some("ftp"), None).is_err() && set_ship(&c, "nope", None, None).is_err());
     }
 
     #[test]

@@ -139,8 +139,11 @@ final class RoundStore {
     }
 
     /// The board's title of a ticket (own or mirrored), when it is on the board.
-    private func title(of key: String) -> String? {
-        (board.entries["adhd:\(key)"] ?? board.entries.values.first { $0.item.ticket == key })?.item.title
+    private func title(of key: String) -> String? { item(of: key)?.title }
+
+    /// The board item of a ticket (own or mirrored): its phase and gate state ride on it.
+    func item(of key: String) -> Item? {
+        (board.entries["adhd:\(key)"] ?? board.entries.values.first { $0.item.ticket == key })?.item
     }
 
     // MARK: prep: time and XP

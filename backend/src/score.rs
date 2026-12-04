@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const ITEM_XP: i64 = 10;
 /// Extra XP for closing a quick task: a ticket worked with Claude outside any round. Kept below a round's bounty.
 pub const QUICK_XP: i64 = 15;
+/// XP for clearing a workflow phase (a forward move on a ticket, once per phase). Placeholder, to be tuned.
+pub const PHASE_XP: i64 = 60;
 /// XP for a flat focus block (blocks fought as rounds are scored by the round instead).
 pub const FOCUS_BLOCK_XP: i64 = 25;
 
@@ -61,14 +63,17 @@ pub const JUGGLE_GAIN: f64 = 0.08;
 pub const READ_GAIN_PER_S: f64 = 0.004;
 pub const TOOL_GAIN: f64 = 0.01;
 pub const DEFEAT_GAIN: f64 = 0.3;
+/// Meter gain of a phase clear. Placeholder, to be tuned.
+pub const CLEAR_GAIN: f64 = 0.15;
 /// A boss that has waited on you longer than this drains the meter, per boss and second.
 pub const NEGLECT_AFTER_S: i64 = 120;
 pub const NEGLECT_PER_S: f64 = 0.002;
 
 /// Signal kinds and what they need: `wait`/`unwait` (boss starts or stops waiting on the user), `prompt` (boss, value =
 /// the text sent), `answer` (a permission request answered), `juggle` (a prompt sent while another boss works), `tool`
-/// (a tool call completed; value = count, default 1), `defeat`, and `read` (value = credited seconds, no boss).
-pub const SIGNAL_KINDS: [&str; 8] = ["wait", "unwait", "prompt", "answer", "juggle", "tool", "defeat", "read"];
+/// (a tool call completed; value = count, default 1), `defeat`, `clear` (a workflow phase cleared) and `read` (value =
+/// credited seconds, no boss).
+pub const SIGNAL_KINDS: [&str; 9] = ["wait", "unwait", "prompt", "answer", "juggle", "tool", "defeat", "clear", "read"];
 
 /// One raw fact about a round. The fold derives every value from these, so the same list always scores the same.
 #[derive(Debug, Clone, PartialEq)]
@@ -174,6 +179,7 @@ impl<'a> State<'a> {
                 self.f.defeated.insert(boss.to_string());
                 self.add(DEFEAT_GAIN);
             }
+            "clear" => self.add(CLEAR_GAIN),
             "read" => self.add(READ_GAIN_PER_S * num(0.0)),
             _ => {}
         }
@@ -423,6 +429,7 @@ mod tests {
         near(at("tool", None), 0.01);
         near(at("tool", Some("3")), 0.03);
         near(at("defeat", None), 0.3);
+        near(at("clear", None), CLEAR_GAIN);
         near(meter(0, &[Signal::new(0, "read", None, Some("10"))], 0) - 0.3, 0.04);
         near(at("wait", None), 0.0);
     }

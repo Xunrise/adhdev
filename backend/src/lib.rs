@@ -19,6 +19,7 @@ pub mod quest;
 pub mod score;
 pub mod sessions;
 pub mod settings;
+pub mod ship;
 pub mod summary;
 pub mod tickets;
 pub mod tmux;

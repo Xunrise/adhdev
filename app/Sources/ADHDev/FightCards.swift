@@ -50,7 +50,7 @@ private struct BossMini: View {
     var body: some View {
         let b = model.boss
         VStack(spacing: 2) {
-            MiniBoss(key: b.key, state: b.session.state, among: among).frame(width: 32, height: 22)
+            MiniBoss(key: b.key, state: b.session.state, among: among, phase: b.phase).frame(width: 32, height: 22)
             Text(b.key).font(skin.font(.code, 8, .heavy))
             HPBar(objectives: b.objectives, width: 30)
             ManaBar(context: b.session.context, width: 30)

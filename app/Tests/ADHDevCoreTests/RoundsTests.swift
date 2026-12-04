@@ -95,6 +95,12 @@ struct RewardPreviewTests {
         #expect(r.bounties == 40 * 1.25 + 25 * 1.25)
     }
 
+    @Test func phaseClearsAreMultipliedByTheTier() {
+        let r = RewardPreview.estimate([.init(solo: false, objectives: false)], minutes: 25, prep: 0, clears: 2)
+        #expect(r.bounties == 40 + 120)
+        #expect(r.total(tier: 3) == Int(((50 + 160) * 3 * 1.25).rounded()))
+    }
+
     @Test func anEmptyLineupHasNoSweepOrBounty() {
         let r = RewardPreview.estimate([], minutes: 15, prep: 0)
         #expect(r.sweep == 1 && r.bounties == 0 && r.total(tier: 2) == 60)

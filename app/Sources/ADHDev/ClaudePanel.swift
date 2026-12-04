@@ -14,6 +14,8 @@ struct ClaudePanel: View {
     @Environment(BoardStore.self) private var board
     let key: String
     var title: String?
+    /// The ticket, for its workflow gate; nil where there is none (the quest giver).
+    var detail: TicketDetail?
     var fightButtons = true
     /// A change puts the cursor in the reply field.
     var focusTick = 0
@@ -39,7 +41,7 @@ struct ClaudePanel: View {
         let state = v.state
         let look = BossLook.of(state)
         HStack(spacing: 10) {
-            MiniBoss(key: key, state: state).frame(width: 34, height: 24)
+            MiniBoss(key: key, state: state, phase: detail?.phase).frame(width: 34, height: 24)
             Text(skin.wording.state(state)).font(skin.font(.label, 12, .heavy)).textCase(skin.caps).foregroundColor(skin.tone(look.pill).text)
                 .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(skin.tone(look.pill).fill))
             if let s = v.status, state == .working { Text("⟳ " + s).font(skin.font(.label, 11)).foregroundColor(skin.ink.primary).lineLimit(1) }
@@ -82,6 +84,9 @@ struct ClaudePanel: View {
                 }
             }
             .font(skin.font(.label, 10.5)).foregroundColor(skin.ink.good.opacity(skin.dim(0.7)))
+        }
+        if let d = detail, let phase = d.phase, let g = Workflow.gate(phase: phase, ready: d.ready, confirmed: d.confirmed, state: state) {
+            GateBox(key: key, phase: phase, gate: g.gate, enabled: g.enabled, readOnly: !Workflow.canSend(state: state))
         }
         if state == .none, begin != nil {
             replyRow("What do you want to get done? (e.g. break down WIS-1)")
@@ -130,5 +135,57 @@ struct ClaudePanel: View {
         Sound.relief()
         // No session yet: the first message starts one.
         if let begin, fights.session(key)?.view?.state == SessionState.none { Task { await begin(t) } } else { Task { await fights.prompt(key, t) } }
+    }
+}
+
+/// The gate button: at least 44 pt tall; ⌘⏎ presses it (a hidden Button carries the shortcut, as in the prep's Start).
+struct GateButton: View {
+    @Environment(\.skin) private var skin
+    @Environment(FightStore.self) private var fights
+    let key: String
+    let gate: Gate
+    let enabled: Bool
+    /// False where the reply field carries ⌘⏎ itself (the fight).
+    var shortcut = true
+    var body: some View {
+        let go = { Sound.relief(); Task { await fights.prompt(key, gate.text) } }
+        JuicyButton(color: skin.ink.primary, lift: 1.05, radius: 12, action: go) {
+            Text((enabled ? skin.wording.gates[gate] ?? "" : "working…") + (enabled ? " ⌘⏎" : "")).font(skin.font(.label, 12, .black)).textCase(skin.caps).lineLimit(1)
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .foregroundColor(skin.ink.shade)
+                .background(RoundedRectangle(cornerRadius: skin.r(12)).fill(skin.ink.primary))
+                .glow(skin.ink.primary.opacity(0.5), 10)
+                .contentShape(Rectangle())
+        }
+        .opacity(enabled ? 1 : 0.35).allowsHitTesting(enabled)
+        .background { if shortcut { Button("") { if enabled { go() } }.keyboardShortcut(.return, modifiers: .command).opacity(0) } }
+    }
+}
+
+/// The ticket's next gate above the reply box: the lead line, what it sends, and the button.
+/// Read-only for sessions that cannot be messaged (solo, terminal): it shows the text to type there.
+struct GateBox: View {
+    @Environment(\.skin) private var skin
+    let key: String
+    let phase: Phase
+    let gate: Gate
+    let enabled: Bool
+    let readOnly: Bool
+    var body: some View {
+        let w = skin.wording
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(w.nextLead(w.phases[phase] ?? "", phase.next.flatMap { w.phases[$0] } ?? "")).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.6))
+                Text("“\(gate.text)”").font(skin.font(.body, 12)).textSelection(.enabled)
+            }
+            Spacer()
+            if readOnly {
+                Text("reply in your terminal").font(skin.font(.label, 11)).opacity(skin.dim(0.6))
+            } else {
+                GateButton(key: key, gate: gate, enabled: enabled)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.primary.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.primary.opacity(0.35))))
     }
 }

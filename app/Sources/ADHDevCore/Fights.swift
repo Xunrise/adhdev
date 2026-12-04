@@ -101,6 +101,11 @@ public struct Boss: Decodable, Equatable, Identifiable, Sendable {
     public let joined: String
     public let objectives: Objectives
     public let session: Card
+    @Lossy public var phase: Phase? = nil
+    public let ready: Bool?
+    public let confirmed: Bool?
+    /// The open PR's number (Ship by PR).
+    public let pr: Int?
     public var id: String { key }
 }
 
@@ -125,6 +130,8 @@ public struct SessionLogEntry: Decodable, Equatable, Sendable {
     public let role: String
     public let text: String?
     public let at: String?
+    /// XP a `phase` entry paid; 0 for a repeat or backward move.
+    public var xp: Int? = nil
 }
 
 /// The full per-session view: `GET /api/acp/:key` and the answer of every ACP route. A ticket without a session

@@ -221,11 +221,86 @@ fn session_start(conn: &Connection, tmux: &Tmux, env: &HookEnv, h: &Value) -> Re
         }
     }
     set_state(conn, tmux, sid, "turn", "")?;
-    Ok(context_text(env, sid, issue.as_ref(), on_adhd))
+    let project = project_of(conn, issue.as_ref(), tickets::repo_at(conn, s(h, "cwd"))?.as_str())?;
+    Ok(context_text(conn, env, sid, issue.as_ref(), project.as_deref(), on_adhd))
+}
+
+/// The ADHDev project a session works in: its ticket's, else the one its repo belongs to.
+pub fn project_of(conn: &Connection, ticket: Option<&tickets::Ticket>, repo: &str) -> Result<Option<String>> {
+    match ticket.and_then(|t| t.project.clone()) {
+        Some(p) => Ok(Some(p)),
+        None => crate::projects::of_repo(conn, repo),
+    }
+}
+
+/// How work is done in a project's repos: the prototype, requirements, plan, build and ship loop with its gates.
+/// Every session in such a repo gets it, from the hook or, for the sessions the app starts, the system prompt.
+/// `sid` is the session id for the CLI calls (None leaves the `--session` parts out).
+pub fn workflow_text(
+    conn: &Connection,
+    x: &str,
+    sid: Option<&str>,
+    p: &str,
+    ticket: Option<&tickets::Ticket>,
+) -> Result<String> {
+    let key = ticket.map_or("KEY", |t| t.key.as_str());
+    let (flag, in_json) = match sid {
+        Some(s) => (format!(" --session {s}"), format!(",\"session\":\"{s}\"")),
+        None => Default::default(),
+    };
+    let track = match ticket {
+        Some(t) => format!("This session is tracked as ticket {}.", t.key),
+        None => format!(
+            "This session has no ticket yet. If the user's first message asks for work (not a question or a status check), \
+             end your first reply with one line proposing a ticket: \"Track this as ‘<short title>’ in {p}?\". \
+             On yes: `{x} tool ticket.add '{{\"project\":\"{p}\",\"title\":\"…\"{in_json}}}'`, then `{x} claim KEY{flag}` and \
+             `{x} tool ticket.update '{{\"key\":\"KEY\",\"phase\":\"proto\"}}'`. Never ask twice."
+        ),
+    };
+    let (mode, after) = crate::projects::ship_of(conn, p)?;
+    let ship = if mode.as_deref() == Some("pr") {
+        "push the branch and open a pull request with `gh pr create`. Leave the PR open and do NOT close the ticket: \
+         ADHDev closes it when the PR merges. Remove the worktrees and branches of anything already merged."
+            .to_string()
+    } else {
+        let after = after.map_or(String::new(), |a| {
+            format!(
+                " Then run `{a}` on the default branch and record its last lines with `{x} comment {key} \"…\"{flag}`."
+            )
+        });
+        format!(
+            "merge --no-ff into the default branch, run the tests there, and push if there is a remote (if there is none, \
+             say so in one line).{after} Remove the merged worktrees and branches and close the ticket with a one-line \
+             summary (`{x} close {key} --summary \"…\"{flag}`)."
+        )
+    };
+    let phase = |ph: &str| format!("`{x} tool ticket.update '{{\"key\":\"{key}\",\"phase\":\"{ph}\"}}'`");
+    Ok(format!(
+        "\n\nThis repo belongs to ADHDev project \"{p}\". {track}\n\
+\n\
+How work is done here (the user expects this without asking for it):\n\
+Skip straight to step 3 for bug fixes with one obvious root cause, refactors, config/doc edits and questions.\n\
+1. Prototype. In a throwaway worktree (`git worktree add ../<repo>-proto-<slug> -b proto/<key>-<slug>`, <key> being the ticket key in lowercase), build the smallest change that makes the behaviour observable: hardcoded values, no tests. For UI, offer to mock it on a design canvas first. For functional changes, punch one thin path through every real layer. Then serve it (running dev server > restart the app > a one-off script) and drive it yourself; report what you observed, never ask the user to go check. Ask whether that is the behaviour they want (AskUserQuestion for discrete options). Loop on feedback; leave the loop only on their explicit yes (\"Feels right\"). Then mark the ticket (`ticket.update` with `\"confirmed\":true,\"ready\":true`) and stop with one line: \"Write the requirements?\"\n\
+2. Requirements, when asked. Write them from the conversation and the prototype's real behaviour, not the first prompt: behaviour, edge cases found, what was rejected. Short bullets. Then stop: the user reviews them before any plan.\n\
+3. Plan, when the user approves the requirements. Read the prototype, then throw it away. Plan the clean implementation (seams, existing utilities, naming, errors, tests that pin the behaviour) and wait for approval. At the plan stop, write the plan's steps into the ticket body as `- [ ] step` lines (`ticket.update` with `body`, keeping the rest of the body); during the build, tick them (`- [x]`).\n\
+4. Build. Delete the proto worktree and branch; implement in a fresh worktree off the up-to-date default branch (`feat/<key>-<slug>`); run the repo's tests and linters; commit atomically in the repo's style.\n\
+5. Ship, when the user says ship / merge / done: {ship} Never force-push. If several worktrees were merged, clean them all up.\n\
+Set the phase when you enter a step: {} (proto, spec, plan, build or ship). When you stop and wait for the user at a gate, add `\"ready\":true`. A phase change clears it.\n\
+When the user mentions an idea that is not this session's work, file it instead of doing it: `{x} tool ticket.add '{{\"project\":\"{p}\",\"title\":\"…\"{in_json}}}'`, and say so in one line.\n\
+Subagents: pass a model (haiku for mechanical checks and log digests, sonnet by default, opus only for design and hard debugging). Never run profilers or other large-output tools without asking first; parallel worktrees share one build cache.",
+        phase("…")
+    ))
 }
 
 /// What Claude is told at SessionStart: how to use ADHDev tools, plus the project and tmux paragraphs when they apply.
-pub fn context_text(env: &HookEnv, sid: &str, issue: Option<&tickets::Ticket>, on_adhd: bool) -> String {
+pub fn context_text(
+    conn: &Connection,
+    env: &HookEnv,
+    sid: &str,
+    issue: Option<&tickets::Ticket>,
+    project: Option<&str>,
+    on_adhd: bool,
+) -> String {
     let x = &env.exe;
     let mut t = format!(
         "Local ticket tracker (ADHDev). Session id: {sid}. Commands: `{x} ready`, `{x} show KEY`, `{x} add \"title\" \"body\"`,\n`{x} claim KEY --session {sid}`, `{x} comment KEY \"text\" --session {sid}`, `{x} close KEY --summary \"...\" --session {sid}`.\nWhen you work on a ticket, claim it first and close it with a short summary when done.\nProjects: `{x} tool project.list`; `{x} tool ticket.add '{{\"project\":\"…\",\"title\":\"…\",\"session\":\"{sid}\"}}'` files a ticket and creates the project if it is new (say so in one line); `project.create`, `project.rename`, `project.delete`, and `ticket.update` / `ticket.set_project` / `ticket.delete` with `\"keys\":[…]` for several tickets at once."
@@ -233,13 +308,14 @@ pub fn context_text(env: &HookEnv, sid: &str, issue: Option<&tickets::Ticket>, o
     if let Some(i) = issue {
         t += &format!("\nThis session was started for ticket {} (already claimed): {}\n{}", i.key, i.title, i.body);
     }
-    if let Some(p) = issue.and_then(|i| i.project.as_deref()) {
-        t += &format!(
-            "\n\nThis session belongs to ADHDev project \"{p}\". When the user mentions an ambition, an idea or a task that does not belong in this session's work, add it to the project for a later or parallel session instead of doing it now: `{x} tool ticket.add '{{\"project\":\"{p}\",\"title\":\"…\",\"body\":\"…\",\"session\":\"{sid}\"}}'`, and tell the user in one line which ticket you added. `{x} tool project.overview '{{\"project\":\"{p}\"}}'` shows what is planned and done."
-        );
+    if let Some(p) = project {
+        match workflow_text(conn, x, Some(sid), p, issue) {
+            Ok(w) => t += &w,
+            Err(e) => eprintln!("adhd hook: workflow text: {e:#}"),
+        }
     }
     if on_adhd {
-        let project = issue.and_then(|i| i.project.as_deref()).map(|p| format!(" (project {p})")).unwrap_or_default();
+        let project = project.map(|p| format!(" (project {p})")).unwrap_or_default();
         t += &format!(
             "\n\nYou run inside ADHDev's tmux (socket \"adhd\"), in a window next to the user's queue. The user watches this window.\nNever start servers, watchers or other long-running commands as background Bash tasks. Put each in its own named pane of this window instead:\n- `{x} tool pane.run '{{\"name\":\"backend\",\"cmd\":\"npm run dev\"}}'` starts (or restarts) a pane; add \"cwd\" for a subfolder\n- `{x} tool pane.up` starts the project's configured default panes{project}\n- `{x} tool pane.list`, `{x} tool pane.logs '{{\"name\":\"backend\"}}'` to read its output, `{x} tool pane.stop '{{\"name\":\"backend\"}}'`\n- `{x} tool project.set_services '{{\"project\":\"…\",\"services\":[{{\"name\":\"…\",\"cmd\":\"…\"}}]}}'` to change the defaults when the user asks."
         );
@@ -477,6 +553,7 @@ mod tests {
         assert!(
             !out.contains("belongs to ADHDev project") && out.contains("project.create") && !out.contains("named pane")
         );
+        assert!(!out.contains("How work is done"), "an unknown repo gets only the tracker text");
 
         // ticket without a project
         let e = HookEnv { tk_issue: Some(plain.clone()), ..env() };
@@ -490,7 +567,8 @@ mod tests {
         let sock = format!("/tmp/tmux-501/{},123,0", t.adhd_sock);
         let e = HookEnv { tk_issue: Some(proj.clone()), tmux: Some(sock), tmux_pane: Some("%7".into()), ..env() };
         let out = start(&c, &t, &e);
-        assert!(out.contains("ADHDev project \"Alpha\"") && out.contains("project.overview"));
+        assert!(out.contains("ADHDev project \"Alpha\"") && out.contains(&format!("tracked as ticket {proj}")));
+        assert!(!out.contains("When the user mentions an ambition") && out.contains("How work is done here"));
         assert!(out.contains("Never start servers") && out.contains("pane.run") && out.contains("(project Alpha)"));
         let pane: String = c.query_row("SELECT tmux_pane FROM sessions WHERE id='s1'", [], |r| r.get(0)).unwrap();
         assert_eq!(pane, "adhd:%7");
@@ -501,6 +579,43 @@ mod tests {
         assert!(!out.contains("Never start servers"));
         let pane: String = c.query_row("SELECT tmux_pane FROM sessions WHERE id='s1'", [], |r| r.get(0)).unwrap();
         assert_eq!(pane, "%2");
+    }
+
+    #[test]
+    fn a_session_in_a_known_repo_without_a_ticket_is_offered_one() {
+        let (_d, c) = temp_db();
+        let t = Tmux::private("unit");
+        crate::projects::create(&c, "Home", Some("tmp")).unwrap(); // the hook's cwd is /tmp
+        let out = start(&c, &t, &env());
+        assert!(out.contains("Track this as ‘<short title>’ in Home?") && !out.contains("tracked as ticket"));
+        assert!(out.contains("\"session\":\"s1\"") && out.contains("claim KEY --session s1"));
+    }
+
+    fn fixture(c: &Connection, mode: Option<&str>, after: Option<&str>) -> tickets::Ticket {
+        let k = create(
+            c,
+            NewTicket { repo: "r".into(), title: "t".into(), project: Some("P".into()), ..Default::default() },
+        )
+        .unwrap();
+        crate::projects::set_ship(c, "P", mode, after).unwrap();
+        tickets::get(c, &k).unwrap()
+    }
+
+    #[test]
+    fn workflow_text_for_a_local_project_with_an_after_ship_command() {
+        let (_d, c) = temp_db();
+        let tk = fixture(&c, None, Some("./install.sh"));
+        let got = workflow_text(&c, "adhd", Some("s1"), "P", Some(&tk)).unwrap();
+        assert_eq!(got, include_str!("../tests/workflow_local.txt").trim_end_matches('\n').replace("KEY", &tk.key));
+    }
+
+    #[test]
+    fn workflow_text_for_a_pr_project_leaves_the_ticket_open() {
+        let (_d, c) = temp_db();
+        let tk = fixture(&c, Some("pr"), Some("./install.sh"));
+        let got = workflow_text(&c, "adhd", None, "P", Some(&tk)).unwrap();
+        assert_eq!(got, include_str!("../tests/workflow_pr.txt").trim_end_matches('\n').replace("KEY", &tk.key));
+        assert!(!got.contains("--session") && !got.contains("install.sh") && !got.contains("adhd close"));
     }
 
     #[test]

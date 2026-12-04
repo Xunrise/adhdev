@@ -105,6 +105,33 @@ async fn start_runs_the_handshake_with_the_ticket_in_the_system_prompt_and_works
 }
 
 #[tokio::test]
+async fn the_system_prompt_carries_the_workflow_only_for_a_ticket_in_a_project() {
+    let h = harness();
+    let conn = h.ctx.db().unwrap();
+    let plain =
+        tickets::create(&conn, NewTicket { repo: "other".into(), title: "x".into(), ..Default::default() }).unwrap();
+    let k = ticket(&h, "in a project", "");
+    tickets::update(&conn, &k, json!({"project": "P"}).as_object().unwrap(), None).unwrap();
+    crate::projects::set_ship(&conn, "P", Some("pr"), None).unwrap();
+    for key in [&plain, &k] {
+        h.hub.start(key, StartArgs::default()).await.unwrap();
+    }
+    let prompts: Vec<String> = h
+        .fake
+        .params("session/new")
+        .iter()
+        .map(|n| n["systemPrompt"]["content"][0]["text"].as_str().unwrap().to_string())
+        .collect();
+    assert!(!prompts[0].contains("How work is done here"), "a repo that belongs to no project");
+    let w = &prompts[1];
+    assert!(
+        w.contains(&format!("tracked as ticket {k}")) && w.contains("gh pr create") && w.contains("[[ask]]"),
+        "{w}"
+    );
+    assert!(!w.contains("--session"), "the app's sessions have no hook session id");
+}
+
+#[tokio::test]
 async fn a_turn_streams_into_the_view_and_ends_in_your_turn() {
     let h = harness();
     let k = ticket(&h, "t", "");
@@ -507,6 +534,36 @@ async fn flee(h: &H, key: &str, status: &str) -> Result<Value> {
 async fn defeat(h: &H, key: &str) -> Result<Value> {
     let (ctx, key) = (h.ctx.clone(), key.to_string());
     blocking(move || fights::defeat(&ctx, &key, "done it")).await
+}
+
+#[tokio::test]
+async fn a_boss_carries_its_phase_and_the_sessions_log_shows_the_clears() {
+    let h = harness();
+    let k = ticket(&h, "t", "");
+    let conn = h.ctx.db().unwrap();
+    let set = |v: Value| tickets::update(&conn, &k, v.as_object().unwrap(), None).unwrap();
+    set(json!({"status": "doing", "phase": "plan"}));
+    h.hub.start(&k, StartArgs::default()).await.unwrap();
+    set(json!({"phase": "build", "ready": true}));
+    let b = fights::list(&h.ctx, &h.hub).unwrap()[0]["bosses"][0].clone();
+    assert_eq!(
+        (b["phase"].as_str(), b["ready"].as_bool(), b["confirmed"].as_bool()),
+        (Some("build"), Some(true), Some(false))
+    );
+    let line = |v: &Value| v["log"].as_array().unwrap().iter().find(|l| l["role"] == "phase").cloned();
+    let l = line(&h.hub.view(&k).unwrap()).expect("a phase line");
+    assert_eq!((l["text"].as_str(), l["xp"].as_i64()), (Some("plan>build"), Some(60)));
+    set(json!({"phase": "plan"}));
+    set(json!({"phase": "build"}));
+    let v = h.hub.view(&k).unwrap();
+    let xp: Vec<_> = v["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["role"] == "phase")
+        .map(|l| l["xp"].as_i64().unwrap())
+        .collect();
+    assert_eq!(xp, [60, 0, 0], "the second way forward pays nothing");
 }
 
 #[tokio::test]

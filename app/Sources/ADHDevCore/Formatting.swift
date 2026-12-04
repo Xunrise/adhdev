@@ -23,6 +23,13 @@ public enum Formatting {
         return calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
     }
 
+    /// "12m", "5h", "3d": how long ago `iso` was.
+    public static func age(_ iso: String, now: Date = Date()) -> String {
+        guard let d = timestamp(iso) else { return iso }
+        let m = max(0, Int(now.timeIntervalSince(d) / 60))
+        return m < 60 ? "\(m)m" : m < 1440 ? "\(m / 60)h" : "\(m / 1440)d"
+    }
+
     /// "3d" style streak label.
     public static func days(_ n: Int) -> String { "\(n)d" }
 }
