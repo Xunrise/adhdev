@@ -33,7 +33,10 @@ struct ProjectScreen: View {
                 ManageOverlay(title: "\(flat ? a.title : p.name) · settings", draft: $draft, columns: flat ? ManageColumns.flat() : ManageColumns.project(),
                               extraTitle: "Import as local tasks",
                               onSave: { await store.save($0, account: a.name, project: p.name) }, onClose: { managing = false }) {
-                    ImportColumn(account: a, project: p)
+                    VStack(alignment: .leading, spacing: 20) {
+                        ImportColumn(account: a, project: p)
+                        ShipPanel(account: a, project: p)
+                    }
                 }
             }
         }

@@ -30,9 +30,66 @@ struct ImportControls: View {
             }
             if target.isEmpty { Text("Pick the local project to import into.").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
         }
+        .task(id: project.name) { target = await store.localProject(account: account, project: project) ?? "" }
+    }
+}
+
+extension BoardStore {
+    /// The local project a board project imports into: its remembered one, else the closest name match.
+    func localProject(account: Account, project: Project) async -> String? {
+        if let t = project.settings?.importTarget { return t }
+        return ImportTarget.suggest(project: project, account: account, locals: await projects())
+    }
+}
+
+/// How the linked local project ships: Local merge or Pull request, and the command run after a ship.
+struct ShipPanel: View {
+    @Environment(\.skin) private var skin
+    @Environment(BoardStore.self) private var store
+    let account: Account
+    let project: Project
+    @State private var local: String?
+    @State private var info: ProjectInfo?
+    @State private var mode = "local"
+    @State private var after = ""
+    @State private var loaded = false
+
+    private struct SetShip: Encodable, Sendable { let project: String; let shipMode: String; let afterShip: String
+        enum CodingKeys: String, CodingKey { case project, shipMode = "ship_mode", afterShip = "after_ship" } }
+
+    var body: some View {
+        let w = skin.wording
+        VStack(alignment: .leading, spacing: 8) {
+            Text(w.shipTitle).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.55))
+            if let info, local != nil {
+                Text([info.repoPath, info.defaultBranch].compactMap { $0 }.joined(separator: " · ")).font(skin.font(.code, 10)).opacity(skin.dim(0.6)).lineLimit(2)
+                HStack(spacing: 6) {
+                    Chip(label: w.shipLocal, on: mode == "local", color: skin.ink.primary) { mode = "local"; save() }
+                    Chip(label: w.shipPR, on: mode == "pr", color: skin.ink.primary) { mode = "pr"; save() }
+                }
+                Text(w.afterShip).font(skin.font(.label, 10)).opacity(skin.dim(0.6))
+                TextField("make install", text: $after).textFieldStyle(.plain).font(skin.font(.code, 11)).onSubmit(save)
+                    .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
+                if after != (info.afterShip ?? "") { NavButton(label: "Save", cased: false, action: save) }
+            } else if loaded {
+                Text("Pick the local project to import into first.").font(skin.font(.label, 10)).opacity(skin.dim(0.5))
+            }
+        }
         .task(id: project.name) {
-            let locals = await store.projects()
-            target = project.settings?.importTarget ?? ImportTarget.suggest(project: project, account: account, locals: locals) ?? ""
+            local = await store.localProject(account: account, project: project)
+            info = await store.call("project.list", as: [ProjectInfo].self)?.first { $0.name == local }
+            mode = info?.shipMode ?? "local"
+            after = info?.afterShip ?? ""
+            loaded = true
+        }
+    }
+
+    private func save() {
+        guard let local else { return }
+        Task {
+            if await store.call("project.set_ship", SetShip(project: local, shipMode: mode, afterShip: after), as: ProjectInfo.self) != nil {
+                info = await store.call("project.list", as: [ProjectInfo].self)?.first { $0.name == local } ?? info
+            }
         }
     }
 }
