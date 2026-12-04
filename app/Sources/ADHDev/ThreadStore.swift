@@ -65,6 +65,8 @@ final class ThreadModel {
     private(set) var loading = false
     private(set) var loaded = false
     private(set) var items: [ReaderItem] = []
+    /// `items` through `ThreadClean`: no tool runs or warnings, the briefing as what you saw.
+    private(set) var cleanItems: [ReaderItem] = []
     private(set) var history: [ThreadHistory.Group] = []
     @ObservationIgnored private var stored: [ReaderItem] = []
     @ObservationIgnored private var live: [ReaderItem] = []
@@ -81,14 +83,22 @@ final class ThreadModel {
         loaded = true
         history = ThreadHistory.groups(turns)
         stored = Conversation.assemble(stored: turns, live: nil).map(ReaderItem.init)
-        items = stored + live
+        refresh()
     }
 
     func setLive(_ v: SessionView?) {
         let messages = Conversation.assemble(stored: [], live: v)
         guard messages != live.map(\.message) else { return }
         live = messages.map(ReaderItem.init)
+        refresh()
+    }
+
+    private func refresh() {
         items = stored + live
+        let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        cleanItems = ThreadClean.messages(items.map(\.message)).map { m in
+            if let i = byID[m.id], i.message == m { i } else { ReaderItem(m) }
+        }
     }
 
     func begin() -> Bool {

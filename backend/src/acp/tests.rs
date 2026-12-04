@@ -523,7 +523,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 /// The tools are synchronous and run on a blocking thread of the daemon, as here.
 async fn join(h: &H, key: &str, fight: Option<i64>, agent: bool) -> Result<Value> {
     let (ctx, key) = (h.ctx.clone(), key.to_string());
-    blocking(move || fights::join(&ctx, &key, fight, agent, &[])).await
+    blocking(move || fights::join(&ctx, &key, fight, agent, Default::default())).await
 }
 
 async fn flee(h: &H, key: &str, status: &str) -> Result<Value> {
@@ -967,6 +967,30 @@ async fn a_turn_is_stored_and_served_newest_first_then_paged_with_before() {
 }
 
 #[tokio::test]
+async fn the_seed_turn_shows_the_ticket_body_and_a_given_shown_text_is_stored() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let k = with_seed(&fake, &s, &r).await;
+    let v = thread(&r, &k, "").await;
+    assert_eq!(v["turns"][0]["shown"], "the body");
+    let hub = Hub::new(s.ctx.clone(), fake.spawn());
+    let k2 = tickets::create(
+        &s.ctx.db().unwrap(),
+        NewTicket { repo: "demo".into(), title: "u".into(), body: "b".into(), ..Default::default() },
+    )
+    .unwrap();
+    hub.start(&k2, StartArgs { prompt: Some("full prompt".into()), shown: Some("short".into()), ..Default::default() })
+        .await
+        .unwrap();
+    until("the second turn", || stored(&s) == 2).await;
+    let v = hub.thread(&s.ctx.db().unwrap(), &k2, None, None).unwrap();
+    assert_eq!(
+        (v["turns"][0]["prompt"].as_str(), v["turns"][0]["shown"].as_str()),
+        (Some("full prompt"), Some("short"))
+    );
+}
+
+#[tokio::test]
 async fn the_thread_survives_a_hub_rebuild() {
     let fake = Fake::default();
     let (_d, s, r) = app(&fake);
@@ -1046,4 +1070,74 @@ async fn focus_reaches_the_seed() {
     let (st, _) =
         send(&r, req("POST", "/api/tools/fight.join", H, true, &format!(r#"{{"key":"{k}","focus":"nope"}}"#))).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+async fn tool(r: &axum::Router, name: &str, body: &str) -> (StatusCode, Value) {
+    send(r, req("POST", &format!("/api/tools/{name}"), H, true, body)).await
+}
+
+#[tokio::test]
+async fn task_start_files_a_ticket_in_the_project_and_shows_the_prompt() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let conn = s.ctx.db().unwrap();
+    tickets::remember_repo(&conn, "/tmp").unwrap();
+    conn.execute("INSERT INTO projects(name, repo) VALUES('PSA', 'tmp')", []).unwrap();
+    let (st, v) = tool(&r, "task.start", r#"{"prompt":"\n  add a login page\nwith oauth","project":"PSA"}"#).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let k = v["key"].as_str().unwrap();
+    let t = tickets::get(&conn, k).unwrap();
+    assert_eq!((t.project.as_deref(), t.repo.as_str(), t.title.as_str()), (Some("PSA"), "tmp", "add a login page"));
+    assert_eq!(t.body, "add a login page\nwith oauth");
+    let fights = fights::list(&s.ctx, &s.acp).unwrap();
+    assert_eq!(fights[0]["id"], v["fight"]);
+    assert_eq!(fights[0]["bosses"][0]["key"], k);
+    until_prompts(&fake, 1).await;
+    let sent = fake.params("session/prompt")[0]["prompt"][0]["text"].as_str().unwrap().to_string();
+    assert!(sent.starts_with("add a login page") && sent.contains(&format!("ticket.update '{{\"key\":\"{k}\"")));
+    assert!(!sent.contains("set_project"));
+    until("the seed turn", || stored(&s) == 1).await;
+    assert_eq!(thread(&r, k, "").await["turns"][0]["shown"], "add a login page\nwith oauth");
+    assert_eq!(
+        thread(&r, k, "").await["turns"][0]["kind"],
+        "seed",
+        "the prompt plus ADHDev's instructions is a briefing"
+    );
+    // a project without a repo is refused, and leaves no ticket behind
+    let (st, _) = tool(&r, "task.start", r#"{"prompt":"x","project":"Nowhere"}"#).await;
+    assert_eq!((st, tickets::all(&conn).unwrap().len()), (StatusCode::BAD_REQUEST, 1));
+}
+
+#[tokio::test]
+async fn task_start_without_a_project_goes_to_inbox_and_the_pick_relaunches_in_the_projects_repo() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let conn = s.ctx.db().unwrap();
+    tickets::remember_repo(&conn, "/tmp").unwrap();
+    conn.execute("INSERT INTO projects(name, repo) VALUES('PSA', 'tmp')", []).unwrap();
+    let (st, v) = tool(&r, "task.start", r#"{"prompt":"fix the thing"}"#).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let k = v["key"].as_str().unwrap().to_string();
+    let t = tickets::get(&conn, &k).unwrap();
+    assert_eq!((t.project.as_deref(), t.repo.as_str()), (Some("Inbox"), ""));
+    until_prompts(&fake, 1).await;
+    assert!(fake.params("session/prompt")[0]["prompt"][0]["text"].as_str().unwrap().contains("set_project"));
+    let cwd = |c: &Connection| -> String {
+        c.query_row("SELECT cwd FROM acp_sessions WHERE key=?", [&k], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(cwd(&conn), crate::paths::home().to_string_lossy());
+    until("the seed turn", || stored(&s) == 1).await;
+    let (st, _) = tool(&r, "ticket.set_project", &format!(r#"{{"key":"{k}","project":"PSA"}}"#)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(tickets::get(&conn, &k).unwrap().repo, "tmp");
+    assert_eq!(cwd(&conn), "/tmp");
+    until_prompts(&fake, 2).await;
+    assert_eq!(fake.params("session/new").len(), 2, "fresh, not resumed");
+    let text = fake.params("session/prompt")[1]["prompt"][0]["text"].as_str().unwrap().to_string();
+    assert!(text.starts_with("fix the thing") && text.contains(&format!("Ticket {k} is now in project PSA")), "{text}");
+    until("the relaunch turn", || stored(&s) == 2).await;
+    let v = thread(&r, &k, "").await;
+    assert!(v["turns"][0]["shown"].is_null());
+    assert_eq!(v["turns"][0]["kind"], "seed", "the relaunch is a briefing: Clean shows the prompt once");
+    assert_eq!(fights::list(&s.ctx, &s.acp).unwrap().as_array().unwrap().len(), 1, "same fight");
 }

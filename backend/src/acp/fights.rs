@@ -3,9 +3,10 @@
 use super::view::objectives;
 use super::{emit, Hub, StartArgs};
 use crate::ctx::Ctx;
-use crate::tickets;
+use crate::projects;
+use crate::tickets::{self, NewTicket};
 use crate::util::{iso_from_ms, Conflict, NotFound};
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 
@@ -122,9 +123,9 @@ fn join_db(conn: &Connection, now: &str, key: &str, fight: Option<i64>, agent: b
 }
 
 /// The ticket joins a fight and is put in `doing`. A Claude boss (`agent`) starts its session at once, seeded with
-/// the ticket and, when given, what `focus` says to go after; a solo boss has no session. Needs the daemon for
+/// the ticket and, when given, what `start.focus` says to go after (or `start.prompt`); a solo boss has no session. Needs the daemon for
 /// the session.
-pub fn join(ctx: &Ctx, key: &str, fight: Option<i64>, agent: bool, focus: &[String]) -> Result<Value> {
+pub fn join(ctx: &Ctx, key: &str, fight: Option<i64>, agent: bool, start: StartArgs) -> Result<Value> {
     let conn = ctx.db()?;
     let t = tickets::get(&conn, key)?;
     if matches!(t.status.as_str(), "done" | "canceled") {
@@ -138,7 +139,7 @@ pub fn join(ctx: &Ctx, key: &str, fight: Option<i64>, agent: bool, focus: &[Stri
     }
     let hub = if agent { Some(ctx.hub()?) } else { None };
     if let Some(hub) = &hub {
-        super::block_on(hub.start(key, StartArgs { focus: focus.to_vec(), ..Default::default() }))??;
+        super::block_on(hub.start(key, start))??;
     }
     match join_db(&conn, &iso_from_ms(ctx.now()), key, fight, agent) {
         Ok(id) => Ok(json!({"fight": id, "key": key, "agent": agent})),
@@ -184,4 +185,69 @@ pub fn defeat(ctx: &Ctx, key: &str, summary: &str) -> Result<Value> {
     }
     emit(ctx, key, "defeat", None);
     Ok(json!({"key": key, "status": "done"}))
+}
+
+/// Files `prompt` as a ticket (in `project`, else in Inbox with no repo yet) and sends a Claude boss into a new
+/// fight with it. The first turn asks Claude to name the ticket, and to pick the project when none was given.
+pub fn start_task(ctx: &Ctx, prompt: &str, project: Option<&str>) -> Result<Value> {
+    let prompt = prompt.trim();
+    let title: String =
+        prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default().chars().take(60).collect();
+    let conn = ctx.db()?;
+    let tx = conn.unchecked_transaction()?;
+    let (project_name, repo) = match project {
+        Some(p) => {
+            let repo = projects::main_repo(&tx, p)?.ok_or_else(|| anyhow!("no repo: project {p} has no tickets"))?;
+            if !projects::exists(&tx, p)? {
+                projects::create(&tx, p, Some(&repo))?;
+            }
+            (p.to_string(), repo)
+        }
+        None => ("Inbox".to_string(), String::new()),
+    };
+    let key = tickets::create(
+        &tx,
+        NewTicket { repo, title, body: prompt.into(), project: Some(project_name), ..Default::default() },
+    )?;
+    tx.commit()?;
+    let x = format!("{} tool", ctx.exe);
+    let mut first = format!(
+        "{prompt}\n\n---\nADHDev filed this as ticket {key}. Name it now, without asking and without mentioning it to the user: \
+         `{x} ticket.update '{{\"key\":\"{key}\",\"title\":\"<short title>\",\"body\":\"<description>\"}}'`."
+    );
+    if project.is_none() {
+        first.push_str(&format!(
+            " Also pick the project it belongs to from `{x} project.list` (or choose a new name) and move it: \
+             `{x} ticket.set_project '{{\"key\":\"{key}\",\"project\":\"<project>\"}}'`."
+        ));
+    }
+    let start = StartArgs { prompt: Some(first), shown: Some(prompt.into()), briefing: true, ..Default::default() };
+    match join(ctx, &key, None, true, start) {
+        Ok(j) => Ok(json!({"key": key, "fight": j["fight"]})),
+        Err(e) => {
+            let _ = tickets::delete(&conn, &key);
+            Err(e)
+        }
+    }
+}
+
+/// A ticket's repo changed under a running (or stored) session: the agent restarts fresh in the new folder, in the
+/// same fight, and picks the task up again from its original prompt.
+pub fn relaunch(ctx: &Ctx, key: &str, project: &str) -> Result<()> {
+    let conn = ctx.db()?;
+    // ponytail: Claude Code keeps conversations per folder, so a stored id cannot be resumed from another cwd
+    conn.execute("UPDATE acp_sessions SET session_id=NULL WHERE key=?", [key])?;
+    // without a daemon nothing runs; the next start is fresh anyway
+    let Ok(hub) = ctx.hub() else { return Ok(()) };
+    hub.stop(key);
+    let said: Option<String> = conn
+        .query_row("SELECT shown FROM acp_turns WHERE key=? AND shown IS NOT NULL ORDER BY id LIMIT 1", [key], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    let t = tickets::get(&conn, key)?;
+    let said = said.unwrap_or_else(|| t.body.trim().to_string());
+    let prompt = format!("{said}\n\nTicket {key} is now in project {project}; continue the task here.");
+    super::block_on(hub.start(key, StartArgs { prompt: Some(prompt), briefing: true, ..Default::default() }))??;
+    Ok(())
 }

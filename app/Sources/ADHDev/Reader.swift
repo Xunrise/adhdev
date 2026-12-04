@@ -52,6 +52,7 @@ struct Reader: View {
     let escape: () -> Void
     @State private var atBottom = true
     @State private var latest = 0
+    @AppStorage(Prefs.Key.readerClean) private var clean = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -78,6 +79,7 @@ struct Reader: View {
                         .padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(skin.ink.primary.opacity(0.12)).overlay(Capsule().stroke(skin.ink.primary.opacity(0.5))))
                 }.buttonStyle(.plain)
             }
+            PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
             icon("magnifyingglass", help: "Search the thread ⌘F") { ui.searching.toggle(); if ui.searching { tab = .thread; focus.wrappedValue = .search } else { focus.wrappedValue = .input } }
             icon(ui.reading ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", help: "Reading mode ⎵") { ui.reading.toggle() }
         }
@@ -120,7 +122,7 @@ struct Reader: View {
                 if ui.reading {
                     ReadingMode(thread: thread, key: key, ui: ui, answer: answer, quote: quote)
                 } else {
-                    ThreadList(thread: thread, key: key, ui: ui, atBottom: $atBottom, latest: latest, answer: answer, quote: quote).id(key)
+                    ThreadList(thread: thread, key: key, ui: ui, clean: clean, atBottom: $atBottom, latest: latest, answer: answer, quote: quote).id(key)
                 }
             case .ticket: TicketTab(ticket: ticket)
             case .all: AllTab(keys: keys, target: key)
@@ -139,6 +141,8 @@ private struct ThreadList: View {
     let thread: ThreadModel
     let key: String
     let ui: FightUI
+    /// Passed in rather than read here: a second `@AppStorage` would break the toggle's animation.
+    let clean: Bool
     @Binding var atBottom: Bool
     let latest: Int
     let answer: (Int, String) -> Void
@@ -173,7 +177,8 @@ private struct ThreadList: View {
     }
 
     var body: some View {
-        let items = ui.searching && !ui.query.isEmpty ? thread.items.filter { ThreadSearch.matches($0.message, ui.query) } : thread.items
+        let all = clean ? thread.cleanItems : thread.items
+        let items = ui.searching && !ui.query.isEmpty ? all.filter { ThreadSearch.matches($0.message, ui.query) } : all
         ScrollViewReader { sv in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -190,6 +195,8 @@ private struct ThreadList: View {
                     }
                     ForEach(items) { item in
                         MessageView(item: item, key: key, pinned: pinned(in: item), answer: answer, quote: quote).id(item.id)
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .leading)), removal: .opacity.combined(with: .scale(scale: 0.96))))
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .leading)), removal: .opacity.combined(with: .scale(scale: 0.96))))
                     }
                     Color.clear.frame(height: 1).id("end")
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("thread")).minY } action: { y in
@@ -197,6 +204,7 @@ private struct ThreadList: View {
                         }
                         .onDisappear { if Date().timeIntervalSince(grew) > 0.4 { near = false; sync() } }
                 }
+                .animation(.spring(response: 0.35, dampingFraction: 0.82), value: clean)
                 .padding(14)
             }
             .coordinateSpace(name: "thread")

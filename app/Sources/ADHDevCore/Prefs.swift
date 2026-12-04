@@ -89,6 +89,8 @@ public enum Prefs {
         public static let typeRate = "battle.typeRate"
         public static let logSize = "combatLogSize"
         public static let logTargetOnly = "combatLogTargetOnly"
+        /// The Reader's chat shows the clean thread (true) or everything (false).
+        public static let readerClean = "reader.clean"
         public static let swipe = "nav.swipe"
         public static let undoSeconds = "nav.undoSeconds"
         public static let levelBanner = "nav.levelBanner"
@@ -119,7 +121,7 @@ public enum Prefs {
             case .focus:
                 [(Key.focusLength, Tuning.Focus.initial), (Key.presets, defaultPresets), (Key.countdown, true)]
             case .battle:
-                [(Key.typeRate, Tuning.Battle.revealRate), (Key.logSize, Tuning.Battle.logSizeDefault), (Key.logTargetOnly, false)]
+                [(Key.typeRate, Tuning.Battle.revealRate), (Key.logSize, Tuning.Battle.logSizeDefault), (Key.logTargetOnly, false), (Key.readerClean, true)]
             case .navigation:
                 [(Key.swipe, true), (Key.undoSeconds, Tuning.Feedback.undoToast), (Key.levelBanner, true)]
             case .appearance:

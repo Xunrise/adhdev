@@ -18,6 +18,8 @@ public struct Turn: Decodable, Equatable, Identifiable, Sendable {
     public let error: String?
     /// The round the turn was fought in, if any.
     public let round: Int?
+    /// What the user sees for this turn, apart from the text Claude got: the prompt they typed, or the ticket body for a seed.
+    public let shown: String?
 
     public var isSeed: Bool { kind == "seed" }
 }
@@ -110,6 +112,8 @@ public struct ThreadMessage: Equatable, Identifiable, Sendable {
     public let at: String?
     /// Still streaming: built from the live session view, not a stored turn.
     public let live: Bool
+    /// A briefing's user-facing text (`Turn.shown`), what Clean shows in its place.
+    public var shown: String? = nil
 
     /// The reply's markdown, `[[tag]]`-free: its text blocks, joined.
     public var text: String {
@@ -149,11 +153,13 @@ public enum Conversation {
         return ThreadMessage(id: "t\(turn.id)", role: .claude, blocks: blocks, turn: turn.id, round: turn.round, at: turn.ended ?? turn.started, live: false)
     }
 
-    /// The prompt of a stored turn: the briefing for a seed, otherwise what you typed.
+    /// The prompt of a stored turn: the full briefing for a seed (its `shown` text rides along for Clean), otherwise
+    /// what you saw: `shown`, else what you typed.
     public static func prompt(of turn: Turn) -> ThreadMessage? {
-        let p = turn.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = turn.shown?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        let p = (turn.isSeed ? turn.prompt : shown ?? turn.prompt).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !p.isEmpty else { return nil }
-        return ThreadMessage(id: "p\(turn.id)", role: turn.isSeed ? .briefing : .you, blocks: [.text(p)], turn: turn.id, round: turn.round, at: turn.started, live: false)
+        return ThreadMessage(id: "p\(turn.id)", role: turn.isSeed ? .briefing : .you, blocks: [.text(p)], turn: turn.id, round: turn.round, at: turn.started, live: false, shown: turn.isSeed ? shown : nil)
     }
 
     /// The thread, oldest first: each stored turn as prompt and reply, then the live turn while it is working or
@@ -167,8 +173,11 @@ public enum Conversation {
         }
         guard let v = live, v.state == .working || v.state == .needs else { return out }
         // The live view carries no prompt of its own; the newest `user` log line is it.
-        if let p = v.log.last(where: { $0.role == "user" })?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty {
-            out.append(ThreadMessage(id: "live-prompt", role: .you, blocks: [.text(p)], turn: nil, round: nil, at: nil, live: true))
+        if let line = v.log.last(where: { $0.role == "user" }),
+           let p = line.text?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty {
+            let seed = line.seed == true
+            let shown = seed ? line.shown?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty : nil
+            out.append(ThreadMessage(id: "live-prompt", role: seed ? .briefing : .you, blocks: [.text(p)], turn: nil, round: nil, at: nil, live: true, shown: shown))
         }
         let b = blocks(reply: v.message ?? "", tools: v.tools)
         if !b.isEmpty {
@@ -218,6 +227,36 @@ public enum Conversation {
         flushTools()
         return out
     }
+}
+
+// MARK: - Clean view
+
+public enum ThreadClean {
+    /// The thread without the machinery: a briefing becomes your message holding only what you saw (dropped when it
+    /// has none, and it asks nothing); tool runs and `warn` notes go; messages left empty go. Verbose is the input.
+    public static func messages(_ all: [ThreadMessage]) -> [ThreadMessage] {
+        all.compactMap { m in
+            var m = m
+            if m.role == .briefing {
+                guard let s = m.shown, !s.isEmpty else { return nil }
+                return ThreadMessage(id: m.id, role: .you, blocks: [.text(s)], turn: m.turn, round: m.round, at: m.at, live: m.live)
+            }
+            let blocks = m.blocks.filter {
+                switch $0 {
+                case .tools: false
+                case .note(let kind, _): kind != "warn"
+                default: true
+                }
+            }
+            guard !blocks.isEmpty else { return nil }
+            m = ThreadMessage(id: m.id, role: m.role, blocks: blocks, turn: m.turn, round: m.round, at: m.at, live: m.live)
+            return m
+        }
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 // MARK: - History list

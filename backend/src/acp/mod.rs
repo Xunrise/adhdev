@@ -248,8 +248,8 @@ impl Session {
         let Some(t) = rec else { return };
         let r = self.ctx.db().and_then(|c| {
             c.execute(
-                "INSERT INTO acp_turns(key, session, kind, started, ended, prompt, reply, tools, stop_reason, error)
-                 VALUES(?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO acp_turns(key, session, kind, started, ended, prompt, reply, tools, stop_reason, error, shown)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 params![
                     self.key,
                     sid,
@@ -260,7 +260,8 @@ impl Session {
                     t.reply,
                     t.tools.to_string(),
                     t.stop_reason,
-                    t.error
+                    t.error,
+                    t.shown
                 ],
             )?;
             Ok(())
@@ -281,9 +282,14 @@ impl Session {
     }
 
     /// A user turn (or the seed): returns at once, the agent's answer ends it in the background.
-    fn begin(self: &Arc<Self>, text: String, seed: bool) -> Result<()> {
+    fn begin(self: &Arc<Self>, text: String, seed: bool, shown: Option<String>) -> Result<()> {
         let at = self.at();
-        let sid = self.mutate(|v| v.begin_turn(&text, seed, &at).map(|()| v.session_id.clone()))?;
+        let sid = self.mutate(|v| {
+            v.begin_turn(&text, seed, &at).map(|()| {
+                v.show(shown);
+                v.session_id.clone()
+            })
+        })?;
         let s = self.clone();
         tokio::spawn(async move {
             let r = s
@@ -319,12 +325,17 @@ pub struct StartArgs {
     pub resume_only: bool,
     /// What this round should go after; listed at the end of a ticket session's default first turn.
     pub focus: Vec<String>,
+    /// What the user sees of the first turn when it differs from `prompt`.
+    pub shown: Option<String>,
+    /// `prompt` is ADHDev's text, not the user's: it is stored as a briefing (Clean shows only `shown`).
+    pub briefing: bool,
 }
 
 struct Prepared {
     cwd: String,
     system: String,
     seed: Option<String>,
+    shown: Option<String>,
     kind: &'static str,
     stored: Option<String>,
 }
@@ -389,7 +400,14 @@ impl Hub {
                 .flatten();
             let cwd = repo.and_then(|r| tickets::repo_path(&conn, &r).ok().flatten()).unwrap_or_else(home);
             let system = view::quest_giver_prompt(a.minutes.unwrap_or(25.0));
-            return Ok(Prepared { cwd, system, seed: a.prompt.clone(), kind: "quest", stored: stored_id });
+            return Ok(Prepared {
+                cwd,
+                system,
+                seed: a.prompt.clone(),
+                shown: a.shown.clone(),
+                kind: "quest",
+                stored: stored_id,
+            });
         }
         let t = tickets::get(&conn, key)?;
         if let Some(sid) = sessions::ticket_hook_live(&conn, key)? {
@@ -398,12 +416,14 @@ impl Hub {
             )));
         }
         let cwd = tickets::repo_path(&conn, &t.repo)?.unwrap_or_else(home);
+        let mut shown = a.shown.clone();
         let seed = a.prompt.clone().or_else(|| {
             let mut s = format!("Ticket {key}: {}\n\n{}", t.title, t.body);
             if !a.focus.is_empty() {
                 s.push_str("\n\nThis round, go after:");
                 a.focus.iter().for_each(|f| s.push_str(&format!("\n- {f}")));
             }
+            shown = Some(t.body.trim().to_string()).filter(|b| !b.is_empty());
             stored_id.is_none().then_some(s)
         });
         let workflow = match sessions::project_of(&conn, Some(&t), &t.repo)? {
@@ -414,6 +434,7 @@ impl Hub {
             cwd,
             system: view::system_prompt(key, &t.title, &t.body, &workflow),
             seed,
+            shown,
             kind: "ticket",
             stored: stored_id,
         })
@@ -439,7 +460,7 @@ impl Hub {
                 let first = p.seed.clone();
                 let took = a.prompt.is_some() && first.is_some();
                 if let Some(text) = first {
-                    s.begin(text, !took)?;
+                    s.begin(text, !took || a.briefing, p.shown.clone())?;
                 }
                 Ok((s, took))
             }
@@ -581,7 +602,7 @@ impl Hub {
         }
         let s = self.ensure(key).await?;
         let juggle = self.mate_working(key);
-        s.begin(text.to_string(), false)?;
+        s.begin(text.to_string(), false, None)?;
         if let Some(boss) = s.boss() {
             emit(&self.ctx, boss, "prompt", Some(text));
             if juggle {
@@ -686,7 +707,7 @@ impl Hub {
         let limit = limit.unwrap_or(THREAD_DEFAULT).clamp(1, THREAD_MAX);
         let mut turns = crate::db::rows(
             conn,
-            "SELECT t.id, t.session, t.kind, t.started, t.ended, t.prompt, t.reply, t.tools, t.stop_reason, t.error,
+            "SELECT t.id, t.session, t.kind, t.started, t.ended, t.prompt, t.shown, t.reply, t.tools, t.stop_reason, t.error,
                     (SELECT r.id FROM rounds r WHERE r.started <= t.started AND (r.ended IS NULL OR r.ended >= t.started)
                      ORDER BY r.id DESC LIMIT 1) AS round
              FROM acp_turns t WHERE t.key=?1 AND t.id < ?2 ORDER BY t.id DESC LIMIT ?3",

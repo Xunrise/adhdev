@@ -62,6 +62,36 @@ struct Chip: View {
     }
 }
 
+/// A segmented capsule: the selected option sits under a primary pill that slides to the one you tap.
+struct PillToggle<T: Hashable>: View {
+    @Environment(\.skin) private var skin
+    @Namespace private var ns
+    let options: [(T, String)]
+    @Binding var selection: T
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.0) { value, label in
+                let on = value == selection
+                Text(label).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).lineLimit(1)
+                    .foregroundColor(on ? skin.ink.shade : skin.ink.ink.opacity(0.6))
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background {
+                        if on { Capsule().fill(skin.ink.primary).glow(skin.ink.primary, 6).matchedGeometryEffect(id: "pill", in: ns) }
+                    }
+                    .contentShape(Capsule())
+                    .onTapGesture {
+                        guard !on else { return }
+                        Sound.click()
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { selection = value }
+                    }
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(skin.ink.ink.opacity(0.06)).overlay(Capsule().stroke(skin.ink.primary.opacity(0.3))))
+    }
+}
+
 /// The ☾ / ☕ switch of the top bars: Neon is the moon, Cozy is the cup. Writes `Prefs.skin`; every view follows live.
 struct SkinToggle: View {
     @Environment(\.skin) private var skin

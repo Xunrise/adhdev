@@ -20,6 +20,7 @@ struct BattleScreen: View {
     @State private var ticket: TicketInfo?
     @State private var lastEscape = Date.distantPast
     @AppStorage("fight.readerTab") private var tabRaw = ReaderTab.thread.rawValue
+    @AppStorage(Prefs.Key.readerClean) private var clean = true
     @FocusState private var focus: FightFocus?
 
     private var tab: Binding<ReaderTab> { Binding(get: { ReaderTab(rawValue: tabRaw) ?? .thread }, set: { tabRaw = $0.rawValue }) }
@@ -38,7 +39,7 @@ struct BattleScreen: View {
                         .frame(width: R.sideWidth)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                 }
-                StageView(keys: keys, battle: battle, target: target, ui: ui)
+                StageView(keys: keys, battle: battle, target: target, ui: ui, readerTab: tab.wrappedValue)
                     .frame(minWidth: reading ? Tuning.Stage.stripMaxWidth : 0, maxWidth: reading ? Tuning.Stage.stripMaxWidth : .infinity)
                 Reader(key: target, keys: keys, ui: ui, tab: tab, ticket: ticket.flatMap { $0.detail.key == target ? $0 : nil }, focus: $focus,
                        answer: { n, q in answer(n, q, key: target) }, quote: quote, escape: escape)
@@ -94,6 +95,7 @@ struct BattleScreen: View {
         Group {
             Button("", action: escape).keyboardShortcut(.cancelAction)
             Button("") { tab.wrappedValue = .ticket }.keyboardShortcut("i", modifiers: .command)
+            Button("") { Sound.click(); withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { clean.toggle() } }.keyboardShortcut(.tab, modifiers: .control)
             Button("") { tab.wrappedValue = .thread; ui.searching = true; focus = .search }.keyboardShortcut("f", modifiers: .command)
         }
         .opacity(0).allowsHitTesting(false)

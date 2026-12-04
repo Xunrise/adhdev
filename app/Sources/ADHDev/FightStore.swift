@@ -187,6 +187,18 @@ final class FightStore {
         return r?.fight
     }
 
+    private struct TaskStart: Encodable { let prompt: String; let project: String? }
+    private struct Started: Decodable, Sendable { let key: String; let fight: Int }
+
+    /// `task.start`: the daemon files a ticket for `prompt` (naming it, and picking a project when none is given) and
+    /// puts it in a new fight. Returns the fight id.
+    func startTask(prompt: String, project: String?) async -> Int? {
+        let r = await board.call("task.start", TaskStart(prompt: prompt, project: project), as: Started.self)
+        await settle()
+        if r != nil { Sound.start() }
+        return r?.fight
+    }
+
     /// Where the ticket goes (canceled, todo, backlog); its session stops.
     func flee(_ key: String, to status: String) async {
         _ = await board.call("fight.flee", Flee(key: key, status: status), as: Done.self)

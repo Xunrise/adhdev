@@ -184,10 +184,22 @@ pub const TOOLS: &[Tool] = &[
             let fields = json!({"project": project}).as_object().cloned().unwrap_or_default();
             let conn = c.db()?;
             let tx = conn.unchecked_transaction()?;
+            // a ticket without a repo gets the project's, and a session it has restarts there
+            let repo = projects::main_repo(&tx, &project)?;
+            let mut moved = vec![];
             for k in &keys {
                 tickets::update(&tx, k, &fields, None)?;
+                if let (Some(repo), true) = (&repo, tickets::get(&tx, k)?.repo.is_empty()) {
+                    tx.execute("UPDATE tickets SET repo=? WHERE key=?", params![repo, k])?;
+                    moved.push(k);
+                }
             }
             tx.commit()?;
+            for k in moved {
+                if conn.query_row("SELECT 1 FROM acp_sessions WHERE key=?", [k], |_| Ok(())).optional()?.is_some() {
+                    acp::fights::relaunch(c, k, &project)?;
+                }
+            }
             Ok(json!({"keys": keys, "project": project}))
         },
     },
@@ -271,7 +283,16 @@ pub const TOOLS: &[Tool] = &[
                     .and_then(|l| l.iter().map(|f| f.as_str().map(String::from)).collect())
                     .ok_or_else(|| anyhow!("focus must be a list of strings"))?,
             };
-            acp::fights::join(c, &str_arg(&a, "key")?, opt_int(&a, "fight")?, agent, &focus)
+            acp::fights::join(c, &str_arg(&a, "key")?, opt_int(&a, "fight")?, agent, acp::StartArgs { focus, ..Default::default() })
+        },
+    },
+    Tool {
+        name: "task.start",
+        desc: "Start a task from a prompt: files a ticket (in `project`, else in Inbox with no repo, where Claude picks the project) and sends a new Claude boss into a new fight with it. Returns {key, fight}. Needs the daemon",
+        params: &[("prompt", "what to do"), ("project", "optional project name; it needs a repo")],
+        run: |c, a| {
+            let prompt = str_arg(&a, "prompt")?;
+            acp::fights::start_task(c, &prompt, opt_str(&a, "project").as_deref())
         },
     },
     Tool {
@@ -421,6 +442,16 @@ pub const TOOLS: &[Tool] = &[
             let r = str_arg(&a, "ref")?;
             let taken = items::undo(&c.db()?, &r)?;
             Ok(json!({"ref": r, "taken": taken}))
+        },
+    },
+    Tool {
+        name: "item.unblock",
+        desc: "Take an item out of waiting (adhd:KEY or source:ext_id): a ticket goes to todo, an external item goes to todo and queues a `status` outbox row for the source. Errors when an external item is not waiting",
+        params: &[("ref", "item ref")],
+        run: |c, a| {
+            let r = str_arg(&a, "ref")?;
+            items::unblock(&c.db()?, &r)?;
+            Ok(json!({"ref": r, "status": "todo"}))
         },
     },
     Tool {
@@ -941,12 +972,14 @@ mod tests {
             "ticket.close",
             "item.done",
             "item.undo",
+            "item.unblock",
             "item.mirror",
             "item.set_due",
             "project.set_account",
             "account.update",
             "board_project.update",
             "fight.join",
+            "task.start",
             "fight.flee",
             "fight.defeat",
             "focus.start",

@@ -72,7 +72,7 @@ struct ProjectScreen: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 if flat { Circle().fill(color).frame(width: 12, height: 12).glow(color, 6) }
                 Text(flat ? a.title : p.name).font(skin.font(.numeral, 24, .black)).lineLimit(1)
-                Text("\(ProjectTable.count(p, tab: .open)) open · \(ProjectTable.count(p, tab: .waiting)) waiting").font(skin.font(.label, 12)).opacity(skin.dim(0.55))
+                Text("\(ProjectTable.count(p, tab: .open)) open · \(ProjectTable.count(p, tab: .waiting)) blockers").font(skin.font(.label, 12)).opacity(skin.dim(0.55))
                 Spacer()
                 NavButton(label: skin.wording.manageButton) { open(a, p) }
             }
@@ -188,7 +188,7 @@ private struct ProjectRow: View {
                 HStack(spacing: 8) {
                     Text(it.source).opacity(skin.dim(0.4))
                     if let t = it.ticket, ProjectTable.isExternal(it) { Text("→ \(t)").foregroundColor(skin.ink.good) }
-                    if waiting { Text("waiting on them").foregroundColor(skin.ink.warn) }
+                    if waiting { Label("blocker", systemImage: "hand.raised.fill").foregroundColor(skin.ink.warn) }
                 }.font(skin.font(.label, 10))
             }
             .contentShape(Rectangle())
@@ -203,7 +203,12 @@ private struct ProjectRow: View {
                     Task { _ = await store.setDues([it.ref: d]) }
                 }
                 .frame(width: 104, alignment: .trailing)
-                CompleteCheck(color: color) { await store.complete(it.ref) }
+                if waiting {
+                    Button("Unblocked") { Task { await store.unblock(it.ref) } }.buttonStyle(.plain)
+                        .font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.warn).frame(width: Tuning.Check.slot)
+                } else {
+                    CompleteCheck(color: color) { await store.complete(it.ref) }
+                }
             }
         }
         .padding(.vertical, 8).padding(.horizontal, 10)

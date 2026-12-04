@@ -28,6 +28,15 @@ private func view(_ state: String, message: String, tools: [ToolCall] = [], user
 }
 
 struct ConversationTests {
+    @Test func aLiveBriefingIsCleanedToWhatYouSaw() throws {
+        let json = #"{"key":"K-1","state":"working","message":"","log":[{"role":"user","text":"fix it\n\n---\nname the ticket","seed":true,"shown":"fix it"}]}"#
+        let v = try Board.decoder.decode(SessionView.self, from: Data(json.utf8))
+        let all = Conversation.assemble(stored: [], live: v)
+        #expect(all.map(\.role) == [.briefing])
+        #expect(ThreadClean.messages(all).map(\.plainText) == ["fix it"])
+        #expect(ThreadClean.messages(all).map(\.role) == [.you])
+    }
+
     @Test func tagsAreStrippedAndStatusDropped() {
         let p = ReplyTags.split("[[status]] reading files\n[[say]] Hello there\nsecond line\n[[ask]]\nwhich branch?\n[[warn]] careful")
         #expect(p == [
@@ -153,5 +162,45 @@ struct ConversationTests {
         #expect(seed.tools.first?.offset == 20 && seed.tools.first?.title == "Read it")
         let m = Conversation.message(from: seed)
         #expect(m.blocks == [.text("first\n\n    indented"), .tools(1, ["Read it"]), .text("then more")])
+    }
+}
+
+// MARK: - Clean view
+
+private func seedTurn(shown: String?) -> Turn {
+    var o: [String: Any] = ["id": 1, "session": "s", "kind": "seed", "started": "2026-12-02T10:00:00.000Z", "prompt": "Ticket K-1: t\n\nbody?", "reply": "[[ask]] which one?\n[[warn]] careful\n[[error]] bad", "stop_reason": "end_turn", "tools": [["id": "x", "title": "Read", "kind": "read", "status": "completed", "offset": 0]]]
+    o["shown"] = shown
+    return try! Board.decoder.decode(Turn.self, from: JSONSerialization.data(withJSONObject: o))
+}
+
+@Suite struct ThreadCleanTests {
+    @Test func promptUsesShownExceptForTheSeed() {
+        let typed = try! Board.decoder.decode(Turn.self, from: Data(#"{"id":2,"kind":"user","started":"s","prompt":"raw","shown":"what you saw","reply":"","tools":[]}"#.utf8))
+        #expect(Conversation.prompt(of: typed)?.text == "what you saw")
+        let plain = try! Board.decoder.decode(Turn.self, from: Data(#"{"id":2,"kind":"user","started":"s","prompt":"raw","reply":"","tools":[]}"#.utf8))
+        #expect(Conversation.prompt(of: plain)?.text == "raw")
+        let seed = Conversation.prompt(of: seedTurn(shown: "fix it"))
+        #expect(seed?.role == .briefing && seed?.text == "Ticket K-1: t\n\nbody?" && seed?.shown == "fix it")
+    }
+
+    @Test func aBriefingBecomesWhatYouSaw() {
+        let all = Conversation.assemble(stored: [seedTurn(shown: "fix it")], live: nil)
+        let clean = ThreadClean.messages(all)
+        #expect(clean.first?.role == .you && clean.first?.text == "fix it" && clean.first?.questions.isEmpty == true)
+    }
+
+    @Test func aBriefingWithoutShownTextIsDropped() {
+        let clean = ThreadClean.messages(Conversation.assemble(stored: [seedTurn(shown: nil)], live: nil))
+        #expect(clean.map(\.role) == [.claude])
+    }
+
+    @Test func toolsAndWarningsGoErrorsStay() {
+        let clean = ThreadClean.messages(Conversation.assemble(stored: [seedTurn(shown: nil)], live: nil))
+        #expect(clean[0].blocks == [.ask("which one?"), .note(kind: "error", text: "bad")])
+    }
+
+    @Test func messagesLeftEmptyGo() {
+        let m = ThreadMessage(id: "a", role: .claude, blocks: [.tools(2, ["a", "b"]), .note(kind: "warn", text: "w")], turn: nil, round: nil, at: nil, live: false)
+        #expect(ThreadClean.messages([m]).isEmpty)
     }
 }
