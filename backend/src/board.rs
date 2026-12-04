@@ -36,6 +36,9 @@ struct Raw {
     priority: Option<i64>,
     account: String,
     project: String,
+    phase: Option<String>,
+    ready: bool,
+    confirmed: bool,
 }
 
 impl Raw {
@@ -46,6 +49,7 @@ impl Raw {
         json!({
             "ref": self.r#ref, "source": self.source, "title": self.title, "status": self.status,
             "due": self.due, "url": self.url, "done_at": self.done_at, "ticket": self.ticket, "priority": self.priority,
+            "phase": self.phase, "ready": self.ready, "confirmed": self.confirmed,
             "overdue": due.is_some_and(|d| d < today),
             "due_this_week": due.is_some_and(|d| d >= today && d <= today + Days::new(6)),
         })
@@ -56,7 +60,7 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
     let mut out = vec![];
     // ADHDev tickets, except those that only mirror an external item (the item stands for them)
     let mut st = conn.prepare(
-        "SELECT t.key, t.title, t.status, t.updated, t.priority, COALESCE(t.project, t.repo), p.account, t.due
+        "SELECT t.key, t.title, t.status, t.updated, t.priority, COALESCE(t.project, t.repo), p.account, t.due, t.phase, t.ready, t.confirmed
          FROM tickets t LEFT JOIN projects p ON p.name = t.project
          WHERE (t.status IN ('todo','doing','backlog') OR (t.status='done' AND t.updated > ?))
            AND t.key NOT IN (SELECT ticket FROM items WHERE ticket IS NOT NULL)",
@@ -75,6 +79,9 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
             account: r.get::<_, Option<String>>(6)?.unwrap_or_else(|| "Internal".into()),
             project: r.get(5)?,
             status,
+            phase: r.get(8)?,
+            ready: r.get(9)?,
+            confirmed: r.get(10)?,
         })
     })?;
     for r in rows {
@@ -86,7 +93,7 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
                 CASE WHEN t.status IN ('done','canceled') THEN 'done' WHEN t.status='doing' THEN 'doing' ELSE i.status END,
                 CASE WHEN i.due_local IS NULL THEN i.due ELSE NULLIF(i.due_local,'') END,
                 i.url, COALESCE(i.done_at, CASE WHEN t.status='done' THEN t.updated END), i.ticket,
-                i.account, i.project
+                i.account, i.project, t.phase, t.ready, t.confirmed
          FROM items i LEFT JOIN tickets t ON t.key = i.ticket",
     )?;
     let rows = st.query_map([], |r| {
@@ -103,6 +110,9 @@ fn load(conn: &Connection, cutoff: &str) -> Result<Vec<Raw>> {
             priority: None,
             account: r.get::<_, Option<String>>(8)?.unwrap_or_else(|| "Unassigned".into()),
             project: r.get::<_, Option<String>>(9)?.unwrap_or_else(|| "Misc".into()),
+            phase: r.get(10)?,
+            ready: r.get::<_, Option<bool>>(11)?.unwrap_or(false),
+            confirmed: r.get::<_, Option<bool>>(12)?.unwrap_or(false),
         })
     })?;
     for r in rows {

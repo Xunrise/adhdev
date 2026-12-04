@@ -7,7 +7,10 @@ use serde_json::{Map, Value};
 use std::path::Path;
 
 pub const STATUSES: [&str; 5] = ["backlog", "todo", "doing", "done", "canceled"];
-const EDITABLE: [&str; 8] = ["title", "body", "status", "priority", "project", "blocked_by", "rank", "cluster"];
+/// The workflow's phases in order; a ticket's phase is NULL until it enters the workflow.
+pub const PHASES: [&str; 5] = ["proto", "spec", "plan", "build", "ship"];
+const EDITABLE: [&str; 11] =
+    ["title", "body", "status", "priority", "project", "blocked_by", "rank", "cluster", "phase", "ready", "confirmed"];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Ticket {
@@ -24,9 +27,13 @@ pub struct Ticket {
     pub rank: f64,
     pub created: String,
     pub updated: String,
+    pub phase: Option<String>,
+    pub ready: bool,
+    pub confirmed: bool,
 }
 
-const COLS: &str = "key,repo,title,body,status,priority,project,cluster,blocked_by,session,rank,created,updated";
+const COLS: &str =
+    "key,repo,title,body,status,priority,project,cluster,blocked_by,session,rank,created,updated,phase,ready,confirmed";
 
 impl Ticket {
     pub fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Self> {
@@ -44,6 +51,9 @@ impl Ticket {
             rank: r.get(10)?,
             created: r.get(11)?,
             updated: r.get(12)?,
+            phase: r.get(13)?,
+            ready: r.get(14)?,
+            confirmed: r.get(15)?,
         })
     }
 }
@@ -183,6 +193,14 @@ fn check_status(s: &str) -> Result<()> {
     }
 }
 
+fn check_phase(s: &str) -> Result<()> {
+    if PHASES.contains(&s) {
+        Ok(())
+    } else {
+        bail!("phase must be one of {} (or null)", PHASES.join("|"))
+    }
+}
+
 fn check_priority(p: i64) -> Result<()> {
     if (1..=4).contains(&p) {
         Ok(())
@@ -222,7 +240,8 @@ pub fn create(conn: &Connection, t: NewTicket) -> Result<String> {
     Ok(key)
 }
 
-/// Applies editable fields; empty strings clear. Status changes are logged.
+/// Applies editable fields; empty strings clear. Status and phase changes are logged. A phase change clears `ready`
+/// and `confirmed` unless the same call sets them. Callers that need all-or-nothing wrap this in a transaction.
 pub fn update(conn: &Connection, key: &str, fields: &Map<String, Value>, session: Option<&str>) -> Result<Ticket> {
     let before = get(conn, key)?;
     for (k, v) in fields {
@@ -236,6 +255,15 @@ pub fn update(conn: &Connection, key: &str, fields: &Map<String, Value>, session
                 p.into()
             }
             ("rank", v) => v.as_f64().ok_or_else(|| anyhow!("rank must be a number"))?.into(),
+            ("ready" | "confirmed", v) => {
+                (v.as_bool().ok_or_else(|| anyhow!("{k} must be true or false"))? as i64).into()
+            }
+            ("phase", Value::Null) => rusqlite::types::Value::Null,
+            ("phase", Value::String(s)) if s.is_empty() => rusqlite::types::Value::Null,
+            ("phase", v) => {
+                check_phase(v.as_str().ok_or_else(|| anyhow!("phase must be a string"))?)?;
+                v.as_str().unwrap_or_default().to_string().into()
+            }
             (_, Value::Null) => rusqlite::types::Value::Null,
             (_, Value::String(s)) if s.is_empty() && !matches!(k.as_str(), "title" | "body" | "status") => {
                 rusqlite::types::Value::Null
@@ -261,7 +289,30 @@ pub fn update(conn: &Connection, key: &str, fields: &Map<String, Value>, session
             event(conn, key, session, "status", &format!("{} → {}", before.status, v.as_str().unwrap_or_default()))?;
         }
     }
+    let after = get(conn, key)?;
+    if after.phase != before.phase {
+        phase_moved(conn, key, session, &before, &after, fields)?;
+    }
     get(conn, key)
+}
+
+/// The side effects of a phase change: the event and the flags back to false.
+fn phase_moved(
+    conn: &Connection,
+    key: &str,
+    session: Option<&str>,
+    before: &Ticket,
+    after: &Ticket,
+    fields: &Map<String, Value>,
+) -> Result<()> {
+    let name = |p: &Option<String>| p.clone().unwrap_or_else(|| "none".into());
+    event(conn, key, session, "phase", &format!("{} → {}", name(&before.phase), name(&after.phase)))?;
+    for f in ["ready", "confirmed"] {
+        if !fields.contains_key(f) {
+            conn.execute(&format!("UPDATE tickets SET {f}=0 WHERE key=?"), [key])?;
+        }
+    }
+    Ok(())
 }
 
 pub fn claim(conn: &Connection, key: &str, session: &str) -> Result<()> {
@@ -466,6 +517,25 @@ pub mod tests {
         assert_eq!(n, 1);
         let t = update(&c, &k, json!({"cluster":""}).as_object().unwrap(), None).unwrap();
         assert_eq!(t.cluster, None);
+    }
+
+    #[test]
+    fn a_phase_move_is_logged_validated_and_clears_the_gate_flags() {
+        let (_d, c) = temp_db();
+        let k = create(&c, new("r", "t")).unwrap();
+        let up = |v: Value| update(&c, &k, v.as_object().unwrap(), None);
+        let t = up(json!({"phase":"proto","ready":true,"confirmed":true})).unwrap();
+        assert_eq!((t.phase.as_deref(), t.ready, t.confirmed), (Some("proto"), true, true), "the call sets them");
+        let t = up(json!({"phase":"spec"})).unwrap();
+        assert_eq!((t.phase.as_deref(), t.ready, t.confirmed), (Some("spec"), false, false));
+        assert_eq!(events(&c, &k).unwrap().last().unwrap()["text"], "proto → spec");
+        up(json!({"ready":true})).unwrap();
+        let t = up(json!({"phase":"spec"})).unwrap();
+        assert!(t.ready, "no change, no reset");
+        assert!(up(json!({"phase":"nope"})).is_err() && up(json!({"phase":3})).is_err());
+        assert!(up(json!({"ready":"yes"})).is_err());
+        assert_eq!(get(&c, &k).unwrap().phase.as_deref(), Some("spec"));
+        assert_eq!(up(json!({"phase":null})).unwrap().phase, None);
     }
 
     #[test]

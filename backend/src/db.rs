@@ -87,6 +87,13 @@ const MIGRATIONS: &[&str] = &[
     "UPDATE sessions SET tmux_pane = 'adhd:' || substr(tmux_pane, 9) WHERE tmux_pane LIKE 'cockpit:%';
      UPDATE xp SET ref = 'adhd:' || substr(ref, 9) WHERE ref LIKE 'cockpit:%';
      UPDATE focus SET ref = 'adhd:' || substr(ref, 9) WHERE ref LIKE 'cockpit:%';",
+    // v11: workflow. A ticket's phase (NULL = no workflow) and the two flags Claude sets at a gate; a project's ship
+    // mode (NULL = local) and the command that runs after a local ship
+    "ALTER TABLE tickets ADD COLUMN phase TEXT;
+     ALTER TABLE tickets ADD COLUMN ready INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE tickets ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE projects ADD COLUMN ship_mode TEXT;
+     ALTER TABLE projects ADD COLUMN after_ship TEXT;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -189,6 +196,27 @@ mod tests {
         );
         assert_eq!(col("SELECT ref FROM xp ORDER BY id"), [Some("adhd:A-1".into()), Some("secretary:n1".into())]);
         assert_eq!(col("SELECT ref FROM focus ORDER BY id"), [Some("adhd:A-1".into()), None]);
+    }
+
+    #[test]
+    fn v11_adds_the_workflow_columns_with_old_rows_unchanged() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(10).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO tickets(key,repo,title,created,updated) VALUES('A-1','r','t','x','x');
+             INSERT INTO projects(name) VALUES('P');",
+        )
+        .unwrap();
+        drop(c);
+        let c = open(&path).unwrap();
+        let t = rows(&c, "SELECT phase, ready, confirmed FROM tickets", []).unwrap();
+        assert_eq!(t[0], serde_json::json!({"phase": null, "ready": 0, "confirmed": 0}));
+        let p = rows(&c, "SELECT ship_mode, after_ship FROM projects", []).unwrap();
+        assert_eq!(p[0], serde_json::json!({"ship_mode": null, "after_ship": null}));
     }
 
     #[test]
