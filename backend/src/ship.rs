@@ -5,10 +5,11 @@ use crate::projects;
 use crate::tickets::{self, Ticket};
 use crate::tools::key_in_branch;
 use crate::util::git;
-use anyhow::Result;
+use crate::util::{Conflict, NotFound};
+use anyhow::{bail, Result};
 use rusqlite::Connection;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 /// A PR lookup is a network call: a ticket's is repeated at most this often (ms) while the app polls fights.
@@ -19,15 +20,16 @@ fn branches(repo: &str) -> Vec<String> {
     git(repo, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]).lines().map(String::from).collect()
 }
 
+/// The worktrees of a repo as (path, branch); the first is the main checkout. A detached one has no branch.
+fn worktrees(repo: &str) -> Vec<(String, Option<String>)> {
+    let list = git(repo, &["worktree", "list", "--porcelain"]);
+    let field = |b: &str, k: &str| b.lines().find_map(|l| l.strip_prefix(k)).map(String::from);
+    list.split("\n\n").filter_map(|b| Some((field(b, "worktree ")?, field(b, "branch refs/heads/")))).collect()
+}
+
 /// The worktree a branch is checked out in.
 fn worktree_of(repo: &str, branch: &str) -> Option<String> {
-    let list = git(repo, &["worktree", "list", "--porcelain"]);
-    let want = format!("branch refs/heads/{branch}");
-    list.split("\n\n")
-        .find(|b| b.lines().any(|l| l == want))?
-        .lines()
-        .find_map(|l| l.strip_prefix("worktree "))
-        .map(String::from)
+    worktrees(repo).into_iter().find(|(_, b)| b.as_deref() == Some(branch)).map(|(p, _)| p)
 }
 
 /// Commits on `branch` that the default branch does not have.
@@ -120,6 +122,114 @@ fn pr_cached(ctx: &Ctx, key: &str, repo: &str, branch: &str) -> Option<Value> {
     let pr = pr_of(repo, branch);
     CACHE.lock().ok()?.get_or_insert_default().insert(id, (now, pr.clone()));
     pr
+}
+
+/// Runs git and fails with its message.
+fn run_git(repo: &str, args: &[&str]) -> Result<()> {
+    let o = std::process::Command::new("git").args(args).current_dir(repo).output()?;
+    if !o.status.success() {
+        bail!("git {}: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim());
+    }
+    Ok(())
+}
+
+/// `3d`, `5h` or `12m`: how long ago a commit was made.
+fn age(ctx: &Ctx, repo: &str, branch: &str) -> String {
+    let at: i64 = git(repo, &["log", "-1", "--format=%ct", branch]).parse().unwrap_or(0);
+    let mins = ((ctx.now() / 1000 - at) / 60).max(0);
+    match mins {
+        0..=59 => format!("{mins}m"),
+        60..=2879 => format!("{}h", mins / 60),
+        _ => format!("{}d", mins / 1440),
+    }
+}
+
+/// The work lying around: `unmerged` (branches or worktrees with commits the default branch lacks, or with
+/// uncommitted changes), `merged` (merged but never removed) and `doing` (tickets in doing that no Claude session is
+/// running). Covers the repos of one project, or of every project with a repo. Read only.
+pub fn loose_ends(ctx: &Ctx, conn: &Connection, project: Option<&str>) -> Result<Value> {
+    let names: Vec<String> = match project {
+        Some(p) => vec![p.to_string()],
+        None => crate::db::rows(conn, "SELECT name FROM projects ORDER BY name", [])?
+            .iter()
+            .filter_map(|r| r["name"].as_str().map(String::from))
+            .collect(),
+    };
+    let mut repos: BTreeMap<String, (String, String)> = BTreeMap::new(); // path -> (repo, project)
+    for p in &names {
+        let repo = projects::main_repo(conn, p)?;
+        if let Some((repo, path)) = repo.and_then(|r| tickets::repo_path(conn, &r).ok().flatten().map(|path| (r, path)))
+        {
+            repos.entry(path).or_insert((repo, p.clone()));
+        }
+    }
+    let (mut unmerged, mut merged) = (vec![], vec![]);
+    for (path, (repo, project)) in &repos {
+        let default = projects::default_branch(path);
+        let trees = worktrees(path);
+        let mut found: Vec<(String, Option<String>)> = trees
+            .iter()
+            .skip(1) // the main checkout is not loose
+            .filter_map(|(p, b)| Some((b.clone()?, Some(p.clone()))))
+            .collect();
+        for b in branches(path) {
+            if !trees.iter().any(|(_, tb)| tb.as_deref() == Some(&b)) {
+                found.push((b, None));
+            }
+        }
+        for (branch, worktree) in found.into_iter().filter(|(b, _)| b != &default) {
+            let ahead = ahead(path, &default, &branch).unwrap_or(0);
+            let dirty = worktree.as_deref().is_some_and(|w| !git(w, &["status", "--porcelain"]).is_empty());
+            let key = key_in_branch(&branch);
+            let ticket_project =
+                key.as_deref().and_then(|k| tickets::find(conn, k).ok().flatten()).and_then(|t| t.project);
+            let row = json!({
+                "repo": repo, "repo_path": path, "branch": branch, "worktree": worktree, "ahead": ahead, "dirty": dirty,
+                "age": age(ctx, path, &branch), "key": key, "project": ticket_project.unwrap_or_else(|| project.clone()),
+            });
+            if ahead > 0 || dirty { &mut unmerged } else { &mut merged }.push(row);
+        }
+    }
+    let mut doing = vec![];
+    for t in tickets::list(conn, project)?.into_iter().filter(|t| t.status == "doing") {
+        if crate::sessions::ticket_hook_live(conn, &t.key)?.is_none() && !crate::acp::is_live(conn, &t.key) {
+            doing.push(json!({"key": t.key, "title": t.title, "session": t.session, "since": t.updated}));
+        }
+    }
+    Ok(json!({"scanned": crate::util::iso_from_ms(ctx.now()), "unmerged": unmerged, "merged": merged, "doing": doing}))
+}
+
+/// Removes a branch and its worktree. `repo_path` must be a known repo and `branch` not its default branch. Without
+/// `force`, a branch with commits the default branch lacks, or a worktree with changes, is refused.
+pub fn clean(conn: &Connection, repo_path: &str, branch: &str, force: bool) -> Result<Value> {
+    let known: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM repos WHERE path=?)", [repo_path], |r| r.get(0))?;
+    if !known {
+        bail!("{repo_path} is not a known repo");
+    }
+    let default = projects::default_branch(repo_path);
+    if branch == default {
+        bail!("{branch} is the default branch");
+    }
+    if !branches(repo_path).iter().any(|b| b == branch) {
+        return Err(NotFound(format!("no branch {branch} in {repo_path}")).into());
+    }
+    let n = ahead(repo_path, &default, branch).unwrap_or(0);
+    if n > 0 && !force {
+        bail!(Conflict(format!("{branch} has {n} commit(s) that {default} lacks; clean with force to drop them")));
+    }
+    let worktree = worktree_of(repo_path, branch);
+    if let Some(w) = &worktree {
+        run_git(
+            repo_path,
+            &["worktree", "remove", w, "--force"]
+                .iter()
+                .copied()
+                .filter(|a| force || *a != "--force")
+                .collect::<Vec<_>>(),
+        )?;
+    }
+    run_git(repo_path, &["branch", if force { "-D" } else { "-d" }, branch])?;
+    Ok(json!({"removed": {"worktree": worktree, "branch": branch}}))
 }
 
 /// For a boss in Ship of a PR project: its PR, after closing and defeating it when the PR has merged. Never fails
@@ -238,5 +348,86 @@ mod tests {
         assert_eq!(crate::db::rows(&conn, "SELECT 1 FROM xp WHERE kind='item'", []).unwrap().len(), 1);
         // the repo has no remote, so the real lookup finds no PR
         assert!(where_is(&c, &conn, &key).unwrap()["pr"].is_null());
+    }
+
+    #[test]
+    fn loose_ends_list_unmerged_then_merged_worktrees_and_doing_tickets_without_a_session() {
+        let d = Dir::new();
+        let c = ctx(&d);
+        let (repo, key) = repo(&d, &c);
+        let conn = c.db().unwrap();
+        projects::create(&conn, "P", Some("demo")).unwrap();
+        let wt = d.path().join("demo-dem-1-x");
+        g(&repo, &["worktree", "add", "-q", wt.to_str().unwrap(), "-b", "feat/dem-1-x"]);
+        g(&wt, &["commit", "-q", "--allow-empty", "-m", "work"]);
+        g(&repo, &["branch", "stray"]); // a branch alone, nothing on it
+        let v = loose_ends(&c, &conn, None).unwrap();
+        let rows = |v: &Value, k: &str| v[k].as_array().unwrap().clone();
+        let u = rows(&v, "unmerged");
+        assert_eq!(u.len(), 1, "{v}");
+        assert_eq!(
+            (u[0]["branch"].as_str(), u[0]["ahead"].as_i64(), u[0]["dirty"].as_bool()),
+            (Some("feat/dem-1-x"), Some(1), Some(false))
+        );
+        assert_eq!(
+            (u[0]["key"].as_str(), u[0]["project"].as_str(), u[0]["repo"].as_str()),
+            (Some("DEM-1"), Some("P"), Some("demo"))
+        );
+        assert!(u[0]["worktree"].is_string() && u[0]["age"].is_string() && u[0]["repo_path"].is_string());
+        let m = rows(&v, "merged");
+        assert_eq!(m.len(), 1, "the main checkout and the default branch are not loose: {v}");
+        assert_eq!((m[0]["branch"].as_str(), m[0]["worktree"].is_null()), (Some("stray"), true));
+        // merged: it moves over; uncommitted work in a merged worktree stays unmerged
+        g(&repo, &["merge", "-q", "--no-ff", "-m", "merge", "feat/dem-1-x"]);
+        let v = loose_ends(&c, &conn, Some("P")).unwrap();
+        assert_eq!((rows(&v, "unmerged").len(), rows(&v, "merged").len()), (0, 2));
+        std::fs::write(wt.join("scratch"), "x").unwrap();
+        let v = loose_ends(&c, &conn, Some("P")).unwrap();
+        assert_eq!((rows(&v, "unmerged")[0]["dirty"].as_bool(), rows(&v, "merged").len()), (Some(true), 1));
+        assert!(loose_ends(&c, &conn, Some("other")).unwrap()["merged"].as_array().unwrap().is_empty());
+        // doing: only without a live session
+        conn.execute("UPDATE tickets SET status='doing', session='s1'", []).unwrap();
+        conn.execute("INSERT INTO sessions(id,repo,cwd,state) VALUES('s1','demo','/tmp','working')", []).unwrap();
+        assert!(rows(&loose_ends(&c, &conn, None).unwrap(), "doing").is_empty());
+        conn.execute("UPDATE sessions SET ended='2026-12-02T10:00:00.000Z', state='ended'", []).unwrap();
+        let doing = rows(&loose_ends(&c, &conn, None).unwrap(), "doing");
+        assert_eq!(
+            (doing[0]["key"].as_str(), doing[0]["session"].as_str(), doing[0]["title"].as_str()),
+            (Some(key.as_str()), Some("s1"), Some("t"))
+        );
+        conn.execute("INSERT INTO acp_sessions(key,cwd,kind,started) VALUES(?,'/tmp','claude','x')", [&key]).unwrap();
+        assert!(rows(&loose_ends(&c, &conn, None).unwrap(), "doing").is_empty(), "a live ACP session counts");
+    }
+
+    #[test]
+    fn clean_refuses_unmerged_work_and_the_default_branch_unless_forced() {
+        let d = Dir::new();
+        let c = ctx(&d);
+        let (repo, _) = repo(&d, &c);
+        let conn = c.db().unwrap();
+        let rp = repo.to_str().unwrap();
+        let wt = d.path().join("wt");
+        g(&repo, &["worktree", "add", "-q", wt.to_str().unwrap(), "-b", "feat/dem-1-x"]);
+        g(&wt, &["commit", "-q", "--allow-empty", "-m", "work"]);
+        let err = |r: Result<Value>| r.unwrap_err().to_string();
+        assert!(err(clean(&conn, rp, "main", true)).contains("default branch"));
+        assert!(err(clean(&conn, "/elsewhere", "feat/dem-1-x", true)).contains("not a known repo"));
+        assert!(err(clean(&conn, rp, "nope", true)).contains("no branch"));
+        assert!(err(clean(&conn, rp, "feat/dem-1-x", false)).contains("1 commit"));
+        assert!(wt.exists() && branches(rp).contains(&"feat/dem-1-x".to_string()), "nothing was touched");
+        let v = clean(&conn, rp, "feat/dem-1-x", true).unwrap();
+        assert_eq!(v["removed"]["branch"], "feat/dem-1-x");
+        assert!(
+            v["removed"]["worktree"].is_string() && !wt.exists() && !branches(rp).contains(&"feat/dem-1-x".to_string())
+        );
+        // merged work goes without force; a worktree with changes does not
+        let wt = d.path().join("wt2");
+        g(&repo, &["worktree", "add", "-q", wt.to_str().unwrap(), "-b", "done"]);
+        std::fs::write(wt.join("scratch"), "x").unwrap();
+        assert!(clean(&conn, rp, "done", false).is_err() && wt.exists());
+        std::fs::remove_file(wt.join("scratch")).unwrap();
+        assert_eq!(clean(&conn, rp, "done", false).unwrap()["removed"]["branch"], "done");
+        g(&repo, &["branch", "bare"]);
+        assert!(clean(&conn, rp, "bare", false).unwrap()["removed"]["worktree"].is_null());
     }
 }

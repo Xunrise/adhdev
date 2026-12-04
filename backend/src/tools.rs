@@ -80,6 +80,18 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "project.loose_ends",
+        desc: "Work lying around in a project's repos (every project's without `project`): unmerged and merged-but-not-removed branches and worktrees, and doing tickets without a running Claude session. Read only",
+        params: &[("project", "optional project name")],
+        run: |c, a| crate::ship::loose_ends(c, &c.db()?, opt_str(&a, "project").as_deref()),
+    },
+    Tool {
+        name: "project.clean",
+        desc: "Remove a branch and its worktree from a known repo (never the default branch). Refused for commits the default branch lacks, or changes in the worktree, unless force",
+        params: &[("repo_path", "repo path, as in project.loose_ends"), ("branch", "branch name"), ("force", "optional: true to drop unmerged work")],
+        run: |c, a| crate::ship::clean(&c.db()?, &str_arg(&a, "repo_path")?, &str_arg(&a, "branch")?, a["force"].as_bool().unwrap_or(false)),
+    },
+    Tool {
         name: "project.housekeep",
         desc: "Start a Claude session that tidies a project's planned tickets: duplicates, clusters, titles, stale items",
         params: &[("project", "project name")],
@@ -915,6 +927,8 @@ mod tests {
             "project.link_palaver",
             "project.set_services",
             "project.set_ship",
+            "project.loose_ends",
+            "project.clean",
             "project.housekeep",
             "ticket.get",
             "ticket.where",
