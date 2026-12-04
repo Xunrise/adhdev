@@ -182,6 +182,7 @@ public enum CombatLog {
         case "tool": ("⚙", .good)
         case "answer": ("✓", .good)
         case "turn": ("■", .quiet)
+        case "phase": ("⚔", .good)
         default: ("·", .quiet)
         }
     }

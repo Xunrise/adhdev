@@ -114,10 +114,10 @@ public enum RewardPreview {
         public func floor(tier: Double) -> Int { Int((base * tier + prep).rounded()) }
     }
 
-    public static func estimate(_ lineup: [Slot], minutes: Int, prep: Int) -> Result {
+    public static func estimate(_ lineup: [Slot], minutes: Int, prep: Int, clears: Int = 0) -> Result {
         let b = lineup.reduce(0.0) { $0 + ($1.solo ? Tuning.Round.bountySolo : Tuning.Round.bountyClaude) * ($1.objectives ? Tuning.Round.objectivesBonus : 1) }
         let sweep = lineup.isEmpty ? 1 : 1 + Tuning.Round.sweepPerBoss * Double(lineup.count)
-        return Result(base: Double(minutes) * Tuning.Round.xpPerMinute, bounties: b, sweep: sweep, prep: Double(prep))
+        return Result(base: Double(minutes) * Tuning.Round.xpPerMinute, bounties: b + Double(clears * Tuning.phaseClearXP), sweep: sweep, prep: Double(prep))
     }
 }
 

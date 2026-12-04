@@ -2,6 +2,9 @@ import Foundation
 
 /// Every tuned number of the app, pinned by `TuningTests`. Changing one is a design decision, not a refactor.
 public enum Tuning {
+    /// XP per workflow phase clear (placeholder; the daemon's `PHASE_XP`).
+    public static let phaseClearXP = 60
+
     public enum Poll {
         public static let board: TimeInterval = 2
         public static let clock: TimeInterval = 1

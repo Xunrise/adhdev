@@ -101,6 +101,11 @@ public struct Boss: Decodable, Equatable, Identifiable, Sendable {
     public let joined: String
     public let objectives: Objectives
     public let session: Card
+    @Lossy public var phase: Phase? = nil
+    public let ready: Bool?
+    public let confirmed: Bool?
+    /// The open PR's number (Ship by PR).
+    public let pr: Int?
     public var id: String { key }
 }
 
