@@ -9,10 +9,13 @@ import SwiftUI
 /// - `ADHDEV_SELECT=<n>` ticks the first n open rows of a project screen;
 /// - `ADHDEV_SIZE=<w>x<h>` sizes the window's content and pins its origin;
 /// - `ADHDEV_SNAP=<png>` writes the key window's contents to that file every 2 s;
+/// - `ADHDEV_PHASE=<proto|spec|plan|build|ship>` draws every boss in that workflow form;
 /// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, a space waits 1.5 s.
 @MainActor
 enum DebugHooks {
     private static var timer: Timer?
+    /// Read by the boss art on any thread.
+    nonisolated static let phase = ProcessInfo.processInfo.environment["ADHDEV_PHASE"].flatMap(Phase.init(rawValue:))
 
     static func install(nav: Navigator) {
         let env = ProcessInfo.processInfo.environment

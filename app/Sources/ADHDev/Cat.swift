@@ -22,7 +22,9 @@ struct CatPose {
 enum CatArt {
     static let curlAt = 0.55
 
-    static func draw(_ ctx: inout GraphicsContext, skin: Skin, key: String, among: [String] = [], look: BossLook, pose p: CatPose, scale k: CGFloat) {
+    static func draw(_ ctx: inout GraphicsContext, skin: Skin, key: String, among: [String] = [], look: BossLook, pose: CatPose, scale k: CGFloat, phase: Phase? = nil) {
+        var p = pose
+        if phase == .ship, !p.mini { p.tuck = 1 }   // Serve: tucked in under the blanket
         let ink = skin.ink, fur = skin.fur(key: key, among: among)
         let curled = look.pill == .off || p.tuck > curlAt
         let needs = look.pill == .needs
@@ -51,6 +53,43 @@ enum CatArt {
         let lid = lidClosed(look, p)
         if curled { curledCat(&l, skin, fur, p, lid: lid) } else { sittingCat(&l, skin, fur, look, p, tall: needs, lid: lid) }
         if p.tuck > 0, !p.mini { blanket(&l, skin, p, curled: curled) }
+        if !p.mini {
+            // the prop sits at the cat's left foot, inside its box
+            let y = feetY - 12
+            switch phase {
+            case .proto:   // a ball of yarn
+                l.fill(Path(ellipseIn: CGRect(x: 2, y: y - 10, width: 22, height: 22)), with: .color(ink.hp))
+                var thread = Path()
+                thread.addArc(center: CGPoint(x: 13, y: y + 1), radius: 7, startAngle: .degrees(200), endAngle: .degrees(340), clockwise: false)
+                thread.move(to: CGPoint(x: 6, y: y - 2)); thread.addQuadCurve(to: CGPoint(x: 20, y: y + 4), control: CGPoint(x: 12, y: y + 6))
+                l.stroke(thread, with: .color(ink.shade.opacity(0.7)), lineWidth: 1.5)
+            case .spec:   // a recipe card
+                let card = Path(roundedRect: CGRect(x: 0, y: y - 8, width: 24, height: 20), cornerRadius: 3)
+                l.fill(card, with: .color(ink.shade))
+                l.stroke(card, with: .color(ink.ink.opacity(0.25)), lineWidth: 1)
+                for i in 0..<3 { l.fill(Path(CGRect(x: 4, y: y - 3 + CGFloat(i) * 5, width: i == 0 ? 12 : 16, height: 1.5)), with: .color(ink.muted)) }
+            case .plan:   // a mug
+                l.fill(Path(roundedRect: CGRect(x: 2, y: y - 4, width: 17, height: 16), cornerRadius: 4), with: .color(ink.primary))
+                l.stroke(Path(ellipseIn: CGRect(x: 14, y: y, width: 9, height: 8)), with: .color(ink.primary), lineWidth: 2.2)
+                var steam = Path()
+                steam.move(to: CGPoint(x: 8, y: y - 8)); steam.addQuadCurve(to: CGPoint(x: 10, y: y - 16), control: CGPoint(x: 4, y: y - 12))
+                l.stroke(steam, with: .color(ink.muted), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            case .build:   // a warm loaf
+                l.fill(Path(roundedRect: CGRect(x: 0, y: y - 3, width: 27, height: 15), cornerRadius: 7), with: .color(ink.warn))
+                for x in [7.0, 13.0, 19.0] {
+                    var cut = Path()
+                    cut.move(to: CGPoint(x: x, y: y)); cut.addLine(to: CGPoint(x: x + 3, y: y + 4))
+                    l.stroke(cut, with: .color(ink.shade.opacity(0.6)), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                }
+            case .ship:    // a bow on the blanket
+                var bow = Path()
+                bow.move(to: CGPoint(x: 134, y: 66)); bow.addLine(to: CGPoint(x: 120, y: 58)); bow.addLine(to: CGPoint(x: 120, y: 74)); bow.closeSubpath()
+                bow.move(to: CGPoint(x: 134, y: 66)); bow.addLine(to: CGPoint(x: 148, y: 58)); bow.addLine(to: CGPoint(x: 148, y: 74)); bow.closeSubpath()
+                l.fill(bow, with: .color(ink.hp))
+                l.fill(Path(ellipseIn: CGRect(x: 130, y: 62, width: 8, height: 8)), with: .color(ink.primary))
+            case nil: break
+            }
+        }
     }
 
     // MARK: sitting
@@ -193,36 +232,42 @@ enum CatArt {
 enum BossArt {
     /// Battle size, around the origin of the boss's footprint. `flash` whitens a crab for a frame; `fade` is the
     /// crab's defeat fade.
-    static func draw(_ ctx: inout GraphicsContext, skin: Skin, key: String, among: [String] = [], look: BossLook, pose: CatPose, flash: Bool = false, fade: Double = 1) {
+    static func draw(_ ctx: inout GraphicsContext, skin: Skin, key: String, among: [String] = [], look: BossLook, pose: CatPose, flash: Bool = false, fade: Double = 1, phase: Phase? = nil) {
+        let phase = override(phase)
         switch skin.id {
         case .neon:
             var l = ctx
-            let col = flash ? skin.ink.ink : skin.crab(look)
-            let p = CrabArt.paths(center: CGPoint(x: 0, y: 0), px: 7, step: Int(pose.t * (look.scurries ? 10 : 3)) % 2 == 0, blink: pose.t.truncatingRemainder(dividingBy: 4) < 0.12)
             l.opacity = fade
-            l.drawLayer { g in g.addFilter(.blur(radius: 18)); g.fill(p.body, with: .color(col.opacity(0.9))) }
-            l.fill(p.body, with: .color(col))
-            l.fill(p.eyes, with: .color(skin.ink.eye))
+            CrabArt.draw(&l, skin: skin, col: flash ? skin.ink.ink : skin.crab(look), flash: flash, center: .zero, px: 7,
+                         step: Int(pose.t * (look.scurries ? 10 : 3)) % 2 == 0, blink: pose.t.truncatingRemainder(dividingBy: 4) < 0.12,
+                         phase: phase, glow: 18, glowAlpha: 0.9)
         case .cozy:
-            CatArt.draw(&ctx, skin: skin, key: key, among: among, look: look, pose: pose, scale: 0.8)
+            CatArt.draw(&ctx, skin: skin, key: key, among: among, look: look, pose: pose, scale: 0.8, phase: phase)
         }
     }
 
     /// Top bar and task view: a crab of 2 pt pixels or a small cat.
-    static func drawMini(_ ctx: inout GraphicsContext, _ size: CGSize, skin: Skin, key: String, among: [String] = [], look: BossLook, t: Double) {
+    static func drawMini(_ ctx: inout GraphicsContext, _ size: CGSize, skin: Skin, key: String, among: [String] = [], look: BossLook, t: Double, phase: Phase? = nil) {
+        let phase = override(phase)
         switch skin.id {
         case .neon:
             var c = CGPoint(x: size.width / 2, y: size.height / 2 + 1)
             if look.shakes { c.x += sin(t * 40) * 1.2 }
-            let p = CrabArt.paths(center: c, px: 2, step: Int(t * (look.scurries ? 10 : 3)) % 2 == 0, blink: t.truncatingRemainder(dividingBy: 4) < 0.2)
-            let col = skin.crab(look)
-            ctx.drawLayer { l in l.addFilter(.blur(radius: 3)); l.fill(p.body, with: .color(col)) }
-            ctx.fill(p.body, with: .color(col))
-            ctx.fill(p.eyes, with: .color(skin.ink.eye))
+            CrabArt.draw(&ctx, skin: skin, col: skin.crab(look), center: c, px: 2, step: Int(t * (look.scurries ? 10 : 3)) % 2 == 0,
+                         blink: t.truncatingRemainder(dividingBy: 4) < 0.2, phase: phase, mini: true, glow: 3)
         case .cozy:
             var l = ctx
             l.translateBy(x: size.width / 2, y: size.height / 2)
-            CatArt.draw(&l, skin: skin, key: key, among: among, look: look, pose: CatPose(t: t, mini: true), scale: 0.2)
+            CatArt.draw(&l, skin: skin, key: key, among: among, look: look, pose: CatPose(t: t, mini: true), scale: 0.2, phase: phase)
         }
+    }
+
+    /// Debug builds: `ADHDEV_PHASE` forces a form on every boss, to look at them without a workflow ticket.
+    private static func override(_ phase: Phase?) -> Phase? {
+#if DEBUG
+        phase ?? DebugHooks.phase
+#else
+        phase
+#endif
     }
 }
