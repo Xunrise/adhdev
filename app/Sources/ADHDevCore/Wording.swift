@@ -78,6 +78,19 @@ public struct Wording: Sendable {
     public let manageUnsaved, manageSave: @Sendable (Int) -> String
     public let manageWas: @Sendable (String) -> String
 
+    // MARK: Workflow
+    public let phases: [Phase: String]
+    public let gates: [Gate: String]
+    public let phaseClear: @Sendable (Int) -> String
+    public let defeatLocked, fleeing, looseEnds, cleanUp: String
+    /// Unmerged, merged and not removed, doing with the session ended.
+    public let looseGroups: [String]
+    public let shipTitle, shipLocal, shipPR, afterShip: String
+    /// The gate box's lead: "Next · build → ship" (the two phase labels).
+    public let nextLead: @Sendable (_ from: String, _ to: String) -> String
+    public let orTypeReply: String
+    public let whereLabel: @Sendable (_ branch: String, _ state: WhereState) -> String
+
     public func state(_ s: SessionState) -> String {
         switch s {
         case .needs: stateNeeds
@@ -168,7 +181,23 @@ public extension Wording {
         groupBattle: "Battle", groupFocus: "Focus & rounds", soundLevelUp: "Level up", soundAttack: "Boss attack",
         soundRoundTick: "Round summary tick",
         manageButton: "⚙ Manage", manageRevert: "Revert", manageCancel: "Cancel",
-        manageUnsaved: { "● \($0) unsaved" }, manageSave: { "Save · \($0)" }, manageWas: { "was: \($0)" })
+        manageUnsaved: { "● \($0) unsaved" }, manageSave: { "Save · \($0)" }, manageWas: { "was: \($0)" },
+        phases: [.proto: "Proto", .spec: "Spec", .plan: "Plan", .build: "Build", .ship: "Ship"],
+        gates: [.feelsRight: "Feels right", .writeRequirements: "Write requirements", .planIt: "Plan it", .buildIt: "Build it", .shipIt: "Ship it"],
+        phaseClear: { "Phase clear +\($0) XP" },
+        defeatLocked: "Defeat · unlocks at Ship", fleeing: "Fleeing to CI", looseEnds: "Loose ends", cleanUp: "Clean up",
+        looseGroups: ["Unmerged", "Merged, not removed", "Doing, session ended"],
+        shipTitle: "Ship", shipLocal: "Local merge", shipPR: "Pull request", afterShip: "After ship, run",
+        nextLead: { "Next · \($0) → \($1)" }, orTypeReply: "or type a reply",
+        whereLabel: { branch, state in
+            switch state {
+            case .throwaway: "\(branch) · throwaway"
+            case .ahead(let n): "\(branch) · \(n) ahead · not on main"
+            case .prOpen(let n): "\(branch) · PR #\(n) open"
+            case .onMain: "on main ✓"
+            case .worktreeLeft: "\(branch) · merged · worktree left"
+            }
+        })
 }
 
 // MARK: - Cozy
@@ -231,5 +260,21 @@ public extension Wording {
         groupBattle: "Visit", groupFocus: "Focus & tea breaks", soundLevelUp: "Cozy level up", soundAttack: "Cat reply",
         soundRoundTick: "Tea break summary tick",
         manageButton: "⚙ Tidy up", manageRevert: "Undo changes", manageCancel: "Never mind",
-        manageUnsaved: { "● \($0) changed" }, manageSave: { "Keep · \($0)" }, manageWas: { "was: \($0)" })
+        manageUnsaved: { "● \($0) changed" }, manageSave: { "Keep · \($0)" }, manageWas: { "was: \($0)" },
+        phases: [.proto: "Sketch", .spec: "Recipe", .plan: "Plan", .build: "Bake", .ship: "Serve"],
+        gates: [.feelsRight: "Feels right", .writeRequirements: "Write the recipe", .planIt: "Plan it", .buildIt: "Bake it", .shipIt: "Serve it"],
+        phaseClear: { "Moved on · +\($0) warmth" },
+        defeatLocked: "Tuck in · once it's served", fleeing: "Waiting for a taste", looseEnds: "Loose threads", cleanUp: "Tidy up",
+        looseGroups: ["Not on main yet", "On main, still lying around", "Asleep, still in progress"],
+        shipTitle: "How this project serves", shipLocal: "Merge it here", shipPR: "Open a pull request", afterShip: "Once it's served, run",
+        nextLead: { "Next up · \($0) → \($1)" }, orTypeReply: "or just say something",
+        whereLabel: { branch, state in
+            switch state {
+            case .throwaway: "\(branch) · just a sketch"
+            case .ahead(let n): "\(branch) · \(n) ahead · not on main yet"
+            case .prOpen(let n): "\(branch) · PR #\(n) waiting"
+            case .onMain: "on main ✓"
+            case .worktreeLeft: "\(branch) · on main · worktree still out"
+            }
+        })
 }
