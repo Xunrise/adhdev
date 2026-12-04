@@ -13,6 +13,7 @@ struct BattleBoss {
     var hp: Double { BossBars.hp(objectives) }
     let manaFree: Double?
     let manaLevel: BossBars.ManaLevel
+    let phase: Phase?
 }
 
 extension Battle {
@@ -63,7 +64,7 @@ extension Battle {
                 pose.landed = a.landedAt.map { now.timeIntervalSince($0) } ?? 9
                 pose.swish = attacks[k].map { max(0, 1 - now.timeIntervalSince($0) / 1.2) } ?? 0
                 pose.tuck = cozy && dead >= 0 ? min(1, dead / Tuning.Cozy.tuckDuration) : 0
-                BossArt.draw(&l, skin: skin, key: k, among: bosses.map(\.key), look: boss.look, pose: pose, flash: flash, fade: dead < 0 ? 1 : 1 - dead / 0.6)
+                BossArt.draw(&l, skin: skin, key: k, among: bosses.map(\.key), look: boss.look, pose: pose, flash: flash, fade: dead < 0 ? 1 : 1 - dead / 0.6, phase: boss.phase)
                 if k == target, dead < 0 { reticle(&l, t) }
                 hud(&l, boss, a, on: k == target)
             }
@@ -121,6 +122,18 @@ extension Battle {
         ctx.fill(Path(roundedRect: pillRect, cornerRadius: pillRect.height / 2), with: .color(pill.fill))
         ctx.draw(label, at: CGPoint(x: pillRect.midX, y: pillRect.midY))
 
+        if let phase = boss.phase, let at = Phase.allCases.firstIndex(of: phase) {
+            let step = 9.0, label = ctx.resolve(text("\(skin.wording.phases[phase] ?? "") · \(at + 1)/\(Phase.allCases.count)", 9, .heavy, skin.ink.primary))
+            let ls = label.measure(in: CGSize(width: 300, height: 30)), pips = step * Double(Phase.allCases.count)
+            let x0 = -(pips + 4 + ls.width) / 2, py = y - 16
+            for i in Phase.allCases.indices {
+                let r = CGRect(x: x0 + Double(i) * step, y: py - 3, width: 6, height: 6)
+                if i < at { ctx.fill(Path(ellipseIn: r), with: .color(skin.ink.good)) }
+                else if i == at { ctx.fill(Path(ellipseIn: r), with: .color(skin.ink.primary)) }
+                else { ctx.stroke(Path(ellipseIn: r.insetBy(dx: 0.5, dy: 0.5)), with: .color(skin.ink.ink.opacity(0.4)), lineWidth: 1) }
+            }
+            ctx.draw(label, at: CGPoint(x: x0 + pips + 4, y: py), anchor: .leading)
+        }
         guard a.hud > 0.01 else { ctx.opacity = 1; return }
         ctx.opacity = a.hud * 0.85
         let back = CGRect(x: -bw / 2 - 8, y: 34, width: bw + 16, height: 40)

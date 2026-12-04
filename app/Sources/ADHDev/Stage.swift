@@ -48,7 +48,7 @@ struct StageView: View {
             let face = Face(card: b.session, view: fights.session(k)?.view)
             let free = BossBars.manaFree(face.context)
             return BattleBoss(key: k, title: b.title, face: face, look: BossLook.of(face.state), objectives: b.objectives,
-                              manaFree: free, manaLevel: free.map { BossBars.manaLevel(free: $0) } ?? .normal)
+                              manaFree: free, manaLevel: free.map { BossBars.manaLevel(free: $0) } ?? .normal, phase: b.phase)
         }
     }
 }

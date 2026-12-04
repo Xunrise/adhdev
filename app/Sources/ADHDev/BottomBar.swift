@@ -28,8 +28,15 @@ struct BottomBar: View {
                 if let t = target { Interrupt(key: t) }
                 NavButton(label: skin.wording.flee) { fleeing = true }
                     .popover(isPresented: $fleeing) { fleeMenu }
-                Text(skin.cased(skin.wording.defeat) + " \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.5))
-                HoldRelease(color: skin.ink.boss, doneLabel: skin.cased(skin.wording.defeat)) { await victory() }.id(target)
+                if Workflow.defeatUnlocked(phase: target.flatMap { fights.boss($0)?.boss.phase }) {
+                    Text(skin.cased(skin.wording.defeat) + " \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.5))
+                    HoldRelease(color: skin.ink.boss, doneLabel: skin.cased(skin.wording.defeat)) { await victory() }.id(target)
+                } else {
+                    Text(skin.wording.defeatLocked).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(width: Tuning.Hold.width, height: Tuning.Hold.height)
+                        .background(Capsule().stroke(skin.ink.boss.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                        .opacity(skin.dim(0.5))
+                }
             }
             hints
         }
@@ -106,7 +113,9 @@ struct BottomBar: View {
         return ZStack {
             TextField("", text: $text, axis: .vertical).textFieldStyle(.plain).focused(focus, equals: .input).opacity(0.02)
                 .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.contains(.shift) { text += "\n" } else { fire() }
+                    if press.modifiers.contains(.command) {
+                        if let t = target, let g = fights.gate(of: t), g.enabled { Sound.relief(); Task { await fights.prompt(t, g.gate.text) } }
+                    } else if press.modifiers.contains(.shift) { text += "\n" } else { fire() }
                     return .handled
                 }
                 .onKeyPress(.tab) { fights.cycleTarget(by: NSEvent.modifierFlags.contains(.shift) ? -1 : 1); return .handled }
@@ -230,6 +239,16 @@ private struct Interrupt: View {
     }
 }
 
+extension FightStore {
+    /// The target's workflow gate; nil while a permission request waits (it takes the strip, and ⌘⏎).
+    func gate(of key: String) -> (gate: Gate, enabled: Bool)? {
+        guard let b = boss(key)?.boss else { return nil }
+        let face = Face(card: b.session, view: session(key)?.view)
+        if face.state == .needs, face.permission != nil { return nil }
+        return Workflow.gate(phase: b.phase, ready: b.ready, confirmed: b.confirmed, state: face.state)
+    }
+}
+
 /// When the target asks for a permission: the request and Allow / Always / Deny, marked y / a / n.
 struct PermissionStrip: View {
     @Environment(\.skin) private var skin
@@ -254,9 +273,27 @@ struct PermissionStrip: View {
                 .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.danger.opacity(0.1)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.danger.opacity(0.6), lineWidth: 1.5)))
                 .padding(.horizontal, 16)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let phase = fights.boss(key)?.boss.phase, let g = fights.gate(of: key) {
+                gateStrip(phase, g)
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: face?.permission)
+    }
+
+    private func gateStrip(_ phase: Phase, _ g: (gate: Gate, enabled: Bool)) -> some View {
+        let w = skin.wording
+        return HStack(spacing: 10) {
+            Text(key).font(skin.font(.code, 12, .black)).foregroundColor(skin.ink.primary)
+            Text("\(w.phases[phase] ?? "") · \(g.enabled ? "ready" : "working…")").font(skin.font(.label, 11, .heavy)).textCase(skin.caps)
+            Text("sends “\(g.gate.text)”").font(skin.font(.body, 11)).opacity(skin.dim(0.6)).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(w.orTypeReply).font(skin.font(.label, 10)).opacity(skin.dim(0.5))
+            GateButton(key: key, gate: g.gate, enabled: g.enabled, shortcut: false)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.primary.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.primary.opacity(0.4), lineWidth: 1.5)))
+        .padding(.horizontal, 16)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private func mark(_ o: PermissionOption) -> String {

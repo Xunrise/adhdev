@@ -41,7 +41,7 @@ struct ClaudePanel: View {
         let state = v.state
         let look = BossLook.of(state)
         HStack(spacing: 10) {
-            MiniBoss(key: key, state: state).frame(width: 34, height: 24)
+            MiniBoss(key: key, state: state, phase: detail?.phase).frame(width: 34, height: 24)
             Text(skin.wording.state(state)).font(skin.font(.label, 12, .heavy)).textCase(skin.caps).foregroundColor(skin.tone(look.pill).text)
                 .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(skin.tone(look.pill).fill))
             if let s = v.status, state == .working { Text("⟳ " + s).font(skin.font(.label, 11)).foregroundColor(skin.ink.primary).lineLimit(1) }
@@ -145,6 +145,8 @@ struct GateButton: View {
     let key: String
     let gate: Gate
     let enabled: Bool
+    /// False where the reply field carries ⌘⏎ itself (the fight).
+    var shortcut = true
     var body: some View {
         let go = { Sound.relief(); Task { await fights.prompt(key, gate.text) } }
         JuicyButton(color: skin.ink.primary, lift: 1.05, radius: 12, action: go) {
@@ -156,7 +158,7 @@ struct GateButton: View {
                 .contentShape(Rectangle())
         }
         .opacity(enabled ? 1 : 0.35).allowsHitTesting(enabled)
-        .background(Button("") { if enabled { go() } }.keyboardShortcut(.return, modifiers: .command).opacity(0))
+        .background { if shortcut { Button("") { if enabled { go() } }.keyboardShortcut(.return, modifiers: .command).opacity(0) } }
     }
 }
 
