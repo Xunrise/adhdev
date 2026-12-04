@@ -523,7 +523,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 /// The tools are synchronous and run on a blocking thread of the daemon, as here.
 async fn join(h: &H, key: &str, fight: Option<i64>, agent: bool) -> Result<Value> {
     let (ctx, key) = (h.ctx.clone(), key.to_string());
-    blocking(move || fights::join(&ctx, &key, fight, agent, &[])).await
+    blocking(move || fights::join(&ctx, &key, fight, agent, Default::default())).await
 }
 
 async fn flee(h: &H, key: &str, status: &str) -> Result<Value> {
@@ -1070,4 +1070,35 @@ async fn focus_reaches_the_seed() {
     let (st, _) =
         send(&r, req("POST", "/api/tools/fight.join", H, true, &format!(r#"{{"key":"{k}","focus":"nope"}}"#))).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+async fn tool(r: &axum::Router, name: &str, body: &str) -> (StatusCode, Value) {
+    send(r, req("POST", &format!("/api/tools/{name}"), H, true, body)).await
+}
+
+#[tokio::test]
+async fn task_start_files_a_ticket_in_the_project_and_shows_the_prompt() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let conn = s.ctx.db().unwrap();
+    tickets::remember_repo(&conn, "/tmp").unwrap();
+    conn.execute("INSERT INTO projects(name, repo) VALUES('PSA', 'tmp')", []).unwrap();
+    let (st, v) = tool(&r, "task.start", r#"{"prompt":"\n  add a login page\nwith oauth","project":"PSA"}"#).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let k = v["key"].as_str().unwrap();
+    let t = tickets::get(&conn, k).unwrap();
+    assert_eq!((t.project.as_deref(), t.repo.as_str(), t.title.as_str()), (Some("PSA"), "tmp", "add a login page"));
+    assert_eq!(t.body, "add a login page\nwith oauth");
+    let fights = fights::list(&s.ctx, &s.acp).unwrap();
+    assert_eq!(fights[0]["id"], v["fight"]);
+    assert_eq!(fights[0]["bosses"][0]["key"], k);
+    until_prompts(&fake, 1).await;
+    let sent = fake.params("session/prompt")[0]["prompt"][0]["text"].as_str().unwrap().to_string();
+    assert!(sent.starts_with("add a login page") && sent.contains(&format!("ticket.update '{{\"key\":\"{k}\"")));
+    assert!(!sent.contains("set_project"));
+    until("the seed turn", || stored(&s) == 1).await;
+    assert_eq!(thread(&r, k, "").await["turns"][0]["shown"], "add a login page\nwith oauth");
+    // a project without a repo is refused, and leaves no ticket behind
+    let (st, _) = tool(&r, "task.start", r#"{"prompt":"x","project":"Nowhere"}"#).await;
+    assert_eq!((st, tickets::all(&conn).unwrap().len()), (StatusCode::BAD_REQUEST, 1));
 }

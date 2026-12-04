@@ -271,7 +271,16 @@ pub const TOOLS: &[Tool] = &[
                     .and_then(|l| l.iter().map(|f| f.as_str().map(String::from)).collect())
                     .ok_or_else(|| anyhow!("focus must be a list of strings"))?,
             };
-            acp::fights::join(c, &str_arg(&a, "key")?, opt_int(&a, "fight")?, agent, &focus)
+            acp::fights::join(c, &str_arg(&a, "key")?, opt_int(&a, "fight")?, agent, acp::StartArgs { focus, ..Default::default() })
+        },
+    },
+    Tool {
+        name: "task.start",
+        desc: "Start a task from a prompt: files a ticket (in `project`, else in Inbox with no repo, where Claude picks the project) and sends a new Claude boss into a new fight with it. Returns {key, fight}. Needs the daemon",
+        params: &[("prompt", "what to do"), ("project", "optional project name; it needs a repo")],
+        run: |c, a| {
+            let prompt = str_arg(&a, "prompt")?;
+            acp::fights::start_task(c, &prompt, opt_str(&a, "project").as_deref())
         },
     },
     Tool {
@@ -947,6 +956,7 @@ mod tests {
             "account.update",
             "board_project.update",
             "fight.join",
+            "task.start",
             "fight.flee",
             "fight.defeat",
             "focus.start",
