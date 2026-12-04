@@ -132,6 +132,9 @@ public struct SessionLogEntry: Decodable, Equatable, Sendable {
     public let at: String?
     /// XP a `phase` entry paid; 0 for a repeat or backward move.
     public var xp: Int? = nil
+    /// On a `user` line: the turn is ADHDev's briefing, and what the user sees of it.
+    public var seed: Bool? = nil
+    public var shown: String? = nil
 }
 
 /// The full per-session view: `GET /api/acp/:key` and the answer of every ACP route. A ticket without a session

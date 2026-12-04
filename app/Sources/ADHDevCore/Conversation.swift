@@ -173,8 +173,11 @@ public enum Conversation {
         }
         guard let v = live, v.state == .working || v.state == .needs else { return out }
         // The live view carries no prompt of its own; the newest `user` log line is it.
-        if let p = v.log.last(where: { $0.role == "user" })?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty {
-            out.append(ThreadMessage(id: "live-prompt", role: .you, blocks: [.text(p)], turn: nil, round: nil, at: nil, live: true))
+        if let line = v.log.last(where: { $0.role == "user" }),
+           let p = line.text?.trimmingCharacters(in: .whitespacesAndNewlines), !p.isEmpty {
+            let seed = line.seed == true
+            let shown = seed ? line.shown?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty : nil
+            out.append(ThreadMessage(id: "live-prompt", role: seed ? .briefing : .you, blocks: [.text(p)], turn: nil, round: nil, at: nil, live: true, shown: shown))
         }
         let b = blocks(reply: v.message ?? "", tools: v.tools)
         if !b.isEmpty {

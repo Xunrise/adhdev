@@ -28,6 +28,15 @@ private func view(_ state: String, message: String, tools: [ToolCall] = [], user
 }
 
 struct ConversationTests {
+    @Test func aLiveBriefingIsCleanedToWhatYouSaw() throws {
+        let json = #"{"key":"K-1","state":"working","message":"","log":[{"role":"user","text":"fix it\n\n---\nname the ticket","seed":true,"shown":"fix it"}]}"#
+        let v = try Board.decoder.decode(SessionView.self, from: Data(json.utf8))
+        let all = Conversation.assemble(stored: [], live: v)
+        #expect(all.map(\.role) == [.briefing])
+        #expect(ThreadClean.messages(all).map(\.plainText) == ["fix it"])
+        #expect(ThreadClean.messages(all).map(\.role) == [.you])
+    }
+
     @Test func tagsAreStrippedAndStatusDropped() {
         let p = ReplyTags.split("[[status]] reading files\n[[say]] Hello there\nsecond line\n[[ask]]\nwhich branch?\n[[warn]] careful")
         #expect(p == [

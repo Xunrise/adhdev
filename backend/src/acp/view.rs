@@ -373,6 +373,11 @@ impl View {
     /// Sets what the user sees for the turn in progress.
     pub fn show(&mut self, shown: Option<String>) {
         if let Some(t) = &mut self.turn {
+            // The live log's prompt line says the same, so the live thread draws a briefing as one before it is stored.
+            if let Some(l) = self.log.iter_mut().rev().find(|l| l["role"] == "user") {
+                l["seed"] = json!(t.seed);
+                l["shown"] = json!(shown);
+            }
             t.shown = shown;
         }
     }
@@ -898,5 +903,14 @@ mod tests {
         v.begin_turn("briefing", true, AT).unwrap();
         v.show(Some("what the user typed".into()));
         assert_eq!(v.turn_record(AT).unwrap().shown.as_deref(), Some("what the user typed"));
+        let mut v = ready();
+        v.begin_turn("briefing", true, AT).unwrap();
+        v.show(Some("typed".into()));
+        let line = v.log.iter().rev().find(|l| l["role"] == "user").unwrap();
+        assert_eq!(
+            (&line["seed"], &line["shown"]),
+            (&json!(true), &json!("typed")),
+            "the live line says it is a briefing"
+        );
     }
 }

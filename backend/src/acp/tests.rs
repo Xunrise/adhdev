@@ -1098,7 +1098,11 @@ async fn task_start_files_a_ticket_in_the_project_and_shows_the_prompt() {
     assert!(!sent.contains("set_project"));
     until("the seed turn", || stored(&s) == 1).await;
     assert_eq!(thread(&r, k, "").await["turns"][0]["shown"], "add a login page\nwith oauth");
-    assert_eq!(thread(&r, k, "").await["turns"][0]["kind"], "seed", "the prompt plus ADHDev's instructions is a briefing");
+    assert_eq!(
+        thread(&r, k, "").await["turns"][0]["kind"],
+        "seed",
+        "the prompt plus ADHDev's instructions is a briefing"
+    );
     // a project without a repo is refused, and leaves no ticket behind
     let (st, _) = tool(&r, "task.start", r#"{"prompt":"x","project":"Nowhere"}"#).await;
     assert_eq!((st, tickets::all(&conn).unwrap().len()), (StatusCode::BAD_REQUEST, 1));
