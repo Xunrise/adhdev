@@ -28,7 +28,10 @@ struct BottomBar: View {
                 if let t = target { Interrupt(key: t) }
                 NavButton(label: skin.wording.flee) { fleeing = true }
                     .popover(isPresented: $fleeing) { fleeMenu }
-                if Workflow.defeatUnlocked(phase: target.flatMap { fights.boss($0)?.boss.phase }) {
+                let boss = target.flatMap { fights.boss($0)?.boss }
+                if Workflow.fleeing(phase: boss?.phase, pr: boss?.pr) {
+                    EmptyView()
+                } else if Workflow.defeatUnlocked(phase: boss?.phase) {
                     Text(skin.cased(skin.wording.defeat) + " \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.5))
                     HoldRelease(color: skin.ink.boss, doneLabel: skin.cased(skin.wording.defeat)) { await victory() }.id(target)
                 } else {

@@ -14,6 +14,9 @@ struct BattleBoss {
     let manaFree: Double?
     let manaLevel: BossBars.ManaLevel
     let phase: Phase?
+    let pr: Int?
+    /// Shipped by PR and waiting for the merge: faded, and nothing left to do.
+    var fleeing: Bool { Workflow.fleeing(phase: phase, pr: pr) }
 }
 
 extension Battle {
@@ -57,6 +60,7 @@ extension Battle {
             let dead = a.victoryAt.map { now.timeIntervalSince($0) } ?? -1
             if cozy || dead < 0.6 {
                 var l = ctx
+                if boss.fleeing { l.opacity = 0.4 }
                 l.translateBy(x: c.x, y: c.y)
                 l.scaleBy(x: s, y: s)
                 let flash = !cozy && now.timeIntervalSince(a.hitAt) < 0.1
@@ -114,7 +118,7 @@ extension Battle {
         let y = -66.0, bw = 110.0
         let pill = skin.tone(boss.look.pill)
         let name = ctx.resolve(text(boss.key, 11, .black, skin.ink.ink, role: .code))
-        let label = ctx.resolve(text(skin.cased(skin.wording.state(boss.face.state)), 9, .heavy, pill.text))
+        let label = ctx.resolve(text(skin.cased(boss.fleeing ? "\(skin.wording.fleeing) · PR #\(boss.pr ?? 0)" : skin.wording.state(boss.face.state)), 9, .heavy, pill.text))
         let (ns, ls) = (name.measure(in: CGSize(width: 300, height: 30)), label.measure(in: CGSize(width: 300, height: 30)))
         let total = ns.width + 6 + ls.width + 10
         ctx.draw(name, at: CGPoint(x: -total / 2, y: y), anchor: .leading)
