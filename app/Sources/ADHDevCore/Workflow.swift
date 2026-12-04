@@ -49,6 +49,9 @@ public enum Workflow {
     /// A shipped boss waiting on its PR is fleeing, not defeated.
     public static func fleeing(phase: Phase?, pr: Int?) -> Bool { phase == .ship && pr != nil }
 
+    /// Gates the lineup still has to pass: one clear each (a boss without a workflow or at Ship has none).
+    public static func clears(_ phases: [Phase?]) -> Int { phases.compactMap { $0 }.compactMap { nextGate(after: $0) }.count }
+
     /// The next gate of each lineup boss, for the Start line; bosses without one are skipped, repeats kept once.
     public static func nextGates(_ phases: [Phase?]) -> [Gate] {
         var out: [Gate] = []
@@ -56,7 +59,7 @@ public enum Workflow {
         return out
     }
 
-    private static func nextGate(after p: Phase) -> Gate? {
+    public static func nextGate(after p: Phase) -> Gate? {
         switch p {
         case .proto: .feelsRight
         case .spec: .planIt

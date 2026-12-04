@@ -132,3 +132,10 @@ struct PhaseLogTests {
         #expect(decoded.xp == 60)
     }
 }
+
+struct ClearsTests {
+    @Test func everyBossWithAGateLeftIsOneClear() {
+        #expect(Workflow.clears([.proto, .build, .ship, nil]) == 2)
+        #expect(Workflow.clears([]) == 0)
+    }
+}

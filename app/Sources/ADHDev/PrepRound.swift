@@ -73,15 +73,17 @@ struct PrepRoundColumn: View {
     private var receipt: some View {
         let minutes = store.focusLength
         let lineup = rounds.lineup
-        let est = RewardPreview.estimate(lineup.map { .init(solo: !$0.agent, objectives: $0.objectives) }, minutes: minutes, prep: rounds.prepPending)
+        let clears = Workflow.clears(lineup.map { rounds.item(of: $0.key)?.phase })
+        let est = RewardPreview.estimate(lineup.map { .init(solo: !$0.agent, objectives: $0.objectives) }, minutes: minutes, prep: rounds.prepPending, clears: clears)
         let plain = RewardPreview.estimate(lineup.map { .init(solo: !$0.agent, objectives: false) }, minutes: minutes, prep: 0)
-        let extra = Int(est.bounties - plain.bounties), n = lineup.filter(\.objectives).count
+        let extra = Int(est.bounties - plain.bounties) - clears * Tuning.phaseClearXP, n = lineup.filter(\.objectives).count
         let w = skin.wording
         return VStack(alignment: .leading, spacing: 5) {
             Text(skin.cased(w.xp) + " · " + w.roundPreviewNote).font(skin.font(.label, 9, .heavy)).opacity(skin.dim(0.5))
             line(w.receiptBase, "\(Int(est.base))")
             line(w.sumBounties + (lineup.isEmpty ? "" : " · \(lineup.count)"), "\(Int(plain.bounties))")
             if extra > 0 { line("\(w.objectivesBonus) · \(n)", "+\(extra)") }
+            if clears > 0 { line("\(w.phaseClear(Tuning.phaseClearXP)) × \(clears)", "+\(clears * Tuning.phaseClearXP)") }
             line(w.sumPrep, "+\(Int(est.prep))")
             line(w.sumSweep, String(format: "×%.2f", est.sweep), faint: true)
             Divider().overlay(skin.ink.ink.opacity(0.2))
@@ -124,7 +126,11 @@ struct PrepRoundColumn: View {
 
     private func caption(_ state: PrepStart.State, _ minutes: Int) -> String {
         switch state {
-        case .ready(let b, let c): skin.wording.startWill(b, c, minutes)
+        case .ready(let b, let c):
+            skin.wording.startWill(b, c, minutes) + {
+                let g = Workflow.nextGates(rounds.lineup.map { rounds.item(of: $0.key)?.phase }).map { skin.wording.gates[$0] ?? "" }
+                return g.isEmpty ? "" : " · next gates: " + g.joined(separator: ", ")
+            }()
         case .disabled(.emptyLineup): skin.wording.startWhyEmpty
         case .disabled(.roundRunning): skin.wording.roundRunning
         case .disabled(.starting): skin.wording.startWhyStarting

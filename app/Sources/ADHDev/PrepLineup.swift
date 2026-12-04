@@ -5,6 +5,7 @@ import SwiftUI
 struct PrepLineupColumn: View {
     @Environment(\.skin) private var skin
     @Environment(RoundStore.self) private var rounds
+    @Environment(FightStore.self) private var fights
     @Binding var project: String
     @State private var invent = ""
     @State private var pickingProject = false
@@ -88,12 +89,25 @@ struct PrepLineupColumn: View {
         Task { await rounds.invent(t, project: project) }
     }
 
+    /// "Build → next: Ship it", and a note: waiting for you, else the objectives so far.
+    @ViewBuilder private func phaseLine(_ phase: Phase, _ item: Item?, key: String) -> some View {
+        let w = skin.wording, gate = Workflow.nextGate(after: phase)
+        let o = fights.boss(key)?.boss.objectives
+        let note = item?.ready == true ? "\((w.phases[phase] ?? "").lowercased()) waiting for you" : o.flatMap { $0.total > 0 ? "\($0.done)/\($0.total) objectives" : nil }
+        VStack(alignment: .leading, spacing: 1) {
+            Text((w.phases[phase] ?? "") + (gate.map { " → next: \(w.gates[$0] ?? "")" } ?? "")).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary)
+            if let note { Text(note).font(skin.font(.label, 10)).foregroundColor(item?.ready == true ? skin.ink.warn : skin.ink.ink).opacity(item?.ready == true ? 1 : skin.dim(0.6)) }
+        }
+        .lineLimit(1)
+    }
+
     private func slot(_ s: RoundStore.Slot) -> some View {
         let bounty = Int((s.agent ? Tuning.Round.bountyClaude : Tuning.Round.bountySolo) * (s.objectives ? Tuning.Round.objectivesBonus : 1))
+        let item = rounds.item(of: s.key), phase = item?.phase
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("⋮⋮").font(skin.font(.label, 12, .heavy)).opacity(skin.dim(0.35))
-                MiniBoss(key: s.key, state: s.agent ? .turn : .ended).frame(width: 32, height: 22)
+                MiniBoss(key: s.key, state: s.agent ? .turn : .ended, phase: phase).frame(width: 32, height: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.title).font(skin.font(.body, 12, .semibold)).lineLimit(2)
                     HStack(spacing: 6) {
@@ -102,6 +116,7 @@ struct PrepLineupColumn: View {
                         if !s.focus.isEmpty { Text("\(s.focus.count) to bring").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.boss) }
                     }
                     .lineLimit(1)
+                    if let phase { phaseLine(phase, item, key: s.key) }
                 }
                 Spacer(minLength: 0)
                 Chip(label: "✕", on: false, color: skin.ink.danger) { rounds.remove(s.key) }
