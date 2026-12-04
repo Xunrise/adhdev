@@ -232,13 +232,40 @@ pub fn start_task(ctx: &Ctx, prompt: &str, project: Option<&str>) -> Result<Valu
 }
 
 /// A ticket's repo changed under a running (or stored) session: the agent restarts fresh in the new folder, in the
-/// same fight, and picks the task up again from its original prompt.
+/// same fight, and picks the task up again from its original prompt. Runs in the background either way: the caller
+/// is usually Claude's own `adhd tool ticket.set_project`, which stopping the session ends.
 pub fn relaunch(ctx: &Ctx, key: &str, project: &str) -> Result<()> {
-    let conn = ctx.db()?;
     // ponytail: Claude Code keeps conversations per folder, so a stored id cannot be resumed from another cwd
-    conn.execute("UPDATE acp_sessions SET session_id=NULL WHERE key=?", [key])?;
-    // without a daemon nothing runs; the next start is fresh anyway
-    let Ok(hub) = ctx.hub() else { return Ok(()) };
+    ctx.db()?.execute("UPDATE acp_sessions SET session_id=NULL WHERE key=?", [key])?;
+    let (c, k, p) = (ctx.clone(), key.to_string(), project.to_string());
+    match ctx.hub() {
+        Ok(hub) => {
+            let h = tokio::runtime::Handle::try_current()?;
+            h.spawn_blocking(move || {
+                if let Err(e) = restart(&c, &hub, &k, &p) {
+                    eprintln!("relaunch {k}: {e:#}");
+                }
+            });
+        }
+        // A CLI process hosts no sessions: the daemon does it (no daemon: nothing runs, the next start is fresh).
+        Err(_) => {
+            let port =
+                std::env::var("ADHD_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(crate::daemon::DEFAULT_PORT);
+            let body = json!({"project": p}).to_string();
+            let _ = crate::util::http_post(
+                &format!("127.0.0.1:{port}"),
+                &format!("/api/acp/{k}/relaunch"),
+                &body,
+                std::time::Duration::from_secs(3),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The relaunch itself, on the daemon.
+pub fn restart(ctx: &Ctx, hub: &Hub, key: &str, project: &str) -> Result<()> {
+    let conn = ctx.db()?;
     hub.stop(key);
     let said: Option<String> = conn
         .query_row("SELECT shown FROM acp_turns WHERE key=? AND shown IS NOT NULL ORDER BY id LIMIT 1", [key], |r| {

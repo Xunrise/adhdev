@@ -1130,8 +1130,8 @@ async fn task_start_without_a_project_goes_to_inbox_and_the_pick_relaunches_in_t
     let (st, _) = tool(&r, "ticket.set_project", &format!(r#"{{"key":"{k}","project":"PSA"}}"#)).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(tickets::get(&conn, &k).unwrap().repo, "tmp");
-    assert_eq!(cwd(&conn), "/tmp");
     until_prompts(&fake, 2).await;
+    assert_eq!(cwd(&conn), "/tmp");
     assert_eq!(fake.params("session/new").len(), 2, "fresh, not resumed");
     let text = fake.params("session/prompt")[1]["prompt"][0]["text"].as_str().unwrap().to_string();
     assert!(text.starts_with("fix the thing") && text.contains(&format!("Ticket {k} is now in project PSA")), "{text}");
@@ -1140,4 +1140,25 @@ async fn task_start_without_a_project_goes_to_inbox_and_the_pick_relaunches_in_t
     assert!(v["turns"][0]["shown"].is_null());
     assert_eq!(v["turns"][0]["kind"], "seed", "the relaunch is a briefing: Clean shows the prompt once");
     assert_eq!(fights::list(&s.ctx, &s.acp).unwrap().as_array().unwrap().len(), 1, "same fight");
+}
+
+#[tokio::test]
+async fn the_relaunch_route_restarts_fresh_in_the_tickets_new_repo() {
+    // What Claude's own `adhd tool ticket.set_project` asks of the daemon: that CLI process hosts no sessions.
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let conn = s.ctx.db().unwrap();
+    tickets::remember_repo(&conn, "/tmp").unwrap();
+    let (st, v) = tool(&r, "task.start", r#"{"prompt":"fix the thing"}"#).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let k = v["key"].as_str().unwrap().to_string();
+    until("the seed turn", || stored(&s) == 1).await;
+    conn.execute("UPDATE tickets SET repo='tmp', project='PSA' WHERE key=?", [&k]).unwrap();
+    conn.execute("UPDATE acp_sessions SET session_id=NULL WHERE key=?", [&k]).unwrap();
+    let (st, _) = send(&r, req("POST", &format!("/api/acp/{k}/relaunch"), H, true, r#"{"project":"PSA"}"#)).await;
+    assert_eq!(st, StatusCode::OK);
+    until_prompts(&fake, 2).await;
+    assert_eq!(fake.params("session/new").len(), 2, "fresh, not resumed");
+    let cwd: String = conn.query_row("SELECT cwd FROM acp_sessions WHERE key=?", [&k], |r| r.get(0)).unwrap();
+    assert_eq!(cwd, "/tmp");
 }
