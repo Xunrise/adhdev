@@ -217,7 +217,8 @@ pub fn start_task(ctx: &Ctx, prompt: &str, project: Option<&str>) -> Result<Valu
     );
     if project.is_none() {
         first.push_str(&format!(
-            " Also pick the project it belongs to from `{x} project.list` (or choose a new name) and move it: \
+            " Also pick the project it belongs to from `{x} project.list` (or choose a new name; Inbox only holds \
+             tickets until then, never pick it) and move it: \
              `{x} ticket.set_project '{{\"key\":\"{key}\",\"project\":\"<project>\"}}'`."
         ));
     }
