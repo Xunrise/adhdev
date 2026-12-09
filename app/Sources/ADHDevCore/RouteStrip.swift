@@ -16,10 +16,12 @@ public enum RouteStrip {
     /// What starts a gate: the replies the workflow offers as buttons.
     static let gates = ["Feels right", "Write them", "Approve", "Ship it"]
 
-    /// Oldest first, as the turns are. Briefings (seed turns) and empty prompts are skipped.
+    /// Oldest first, as the turns are. A briefing counts by what it showed you (a task started from a sentence keeps
+    /// that sentence in `shown`); one that showed nothing, and empty prompts, are skipped.
     public static func items(_ turns: [Turn]) -> [Item] {
         turns.compactMap { t in
-            guard !t.isSeed, let text = Conversation.prompt(of: t)?.plainText else { return nil }
+            let said = t.isSeed ? t.shown?.trimmingCharacters(in: .whitespacesAndNewlines) : Conversation.prompt(of: t)?.plainText
+            guard let text = said, !text.isEmpty else { return nil }
             let gate = gates.contains { text.range(of: $0, options: [.anchored, .caseInsensitive]) != nil }
             return Item(kind: gate ? .gate : .say, turn: t.id, at: t.started, text: text)
         }

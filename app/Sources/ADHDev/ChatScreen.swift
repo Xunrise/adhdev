@@ -55,7 +55,7 @@ struct ChatScreen: View {
                        quote: { text = Quote.insert($0, into: text); focused = true }).id(key)
             PermissionStrip(key: key).padding(.top, 8)
             if let a = ui.answering, a.key == key { pin(a) }
-            Composer(text: $text, focused: $focused, placeholder: skin.wording.replyHint("Claude"), key: key, working: working(key),
+            Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
                      send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
         }
         .watchSessions([key])

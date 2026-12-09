@@ -33,8 +33,14 @@ struct RouteStripTests {
         #expect(RouteStrip.items([turn(1, prompt: "please ship it")]).map(\.kind) == [.say])
     }
 
-    @Test func briefingsAreLeftOut() {
-        let items = RouteStrip.items([turn(1, kind: "seed", prompt: "ticket body", shown: "ticket"), turn(2, prompt: "go")])
+    @Test func aBriefingCountsByWhatItShowed() {
+        let items = RouteStrip.items([turn(1, kind: "seed", prompt: "instructions for Claude", shown: "fix the login"), turn(2, prompt: "go")])
+        #expect(items.map(\.turn) == [1, 2])
+        #expect(items[0].text == "fix the login")
+    }
+
+    @Test func aBriefingThatShowedNothingIsLeftOut() {
+        let items = RouteStrip.items([turn(1, kind: "seed", prompt: "instructions for Claude"), turn(2, prompt: "go")])
         #expect(items.map(\.turn) == [2])
     }
 
