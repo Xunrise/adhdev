@@ -202,6 +202,8 @@ pub struct Change {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Changes {
     pub headline: String,
+    /// What this stretch of work is about so far, a few words for someone glancing at the route map.
+    pub so_far: Option<String>,
     pub changes: Vec<Change>,
     pub checked: Vec<String>,
     pub notes: Vec<String>,
@@ -211,7 +213,7 @@ pub struct Changes {
 /// Lines beyond 4 changes are dropped.
 pub fn changes(reply: &str) -> Option<Changes> {
     let mut lines = reply.lines().map(str::trim).skip_while(|l| *l != "```changes").skip(1);
-    let mut c = Changes { headline: String::new(), changes: vec![], checked: vec![], notes: vec![] };
+    let mut c = Changes { headline: String::new(), so_far: None, changes: vec![], checked: vec![], notes: vec![] };
     loop {
         let l = lines.next()?; // unterminated: None
         if l.starts_with("```") {
@@ -219,6 +221,8 @@ pub fn changes(reply: &str) -> Option<Changes> {
         }
         if let Some(h) = l.strip_prefix("headline:") {
             c.headline = h.trim().into();
+        } else if let Some(x) = l.strip_prefix("so far:") {
+            c.so_far = Some(x.trim().to_string()).filter(|x| !x.is_empty());
         } else if let Some(x) = l.strip_prefix("checked:") {
             c.checked.push(x.trim().into());
         } else if let Some(x) = l.strip_prefix("note:") {
@@ -261,6 +265,7 @@ pub fn system_prompt(key: &str, title: &str, body: &str, workflow: &str) -> Stri
          End any turn that changed something the user would notice in the app with a fenced block, exactly:\n\
          ```changes\n\
          headline: one line in words the user sees in the app\n\
+         so far: under 8 words: what this stretch of work is about so far, for someone glancing at a map of the session\n\
          - a change in app-visible words | status (shipped, not clicked through, not asked for, found by Claude)\n\
          checked: the evidence (tests 41 green, checked live: restarts)\n\
          note: optional suggestion worth pinning\n\
@@ -877,6 +882,10 @@ mod tests {
         assert_eq!(c.changes[3].status, "");
         assert_eq!(c.checked, ["tests 41 green", "checked live: restarts"]);
         assert_eq!(c.notes, ["pin the restart"]);
+        assert_eq!(c.so_far, None, "the line is optional");
+        let c = changes("```changes\nheadline: H\nso far: Restarts and retries\n```").unwrap();
+        assert_eq!(c.so_far.as_deref(), Some("Restarts and retries"));
+        assert_eq!(changes("```changes\nheadline: H\nso far:\n```").unwrap().so_far, None);
     }
 
     #[test]

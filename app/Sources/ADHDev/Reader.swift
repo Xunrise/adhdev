@@ -150,6 +150,7 @@ struct ThreadList: View {
     let latest: Int
     /// A click on the chat's route strip: scrolls to the message and lights it for a moment.
     var jump: ThreadJump? = nil
+    var openRoute: (Int) -> Void = { _ in }
     let answer: (Int, String) -> Void
     let quote: (String) -> Void
     @State private var viewport = CGFloat.zero
@@ -204,7 +205,7 @@ struct ThreadList: View {
                             .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .leading)), removal: .opacity.combined(with: .scale(scale: 0.96))))
                             .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .leading)), removal: .opacity.combined(with: .scale(scale: 0.96))))
                         if item.message.role == .claude, !item.message.live, let c = item.message.turn.flatMap({ thread.cards[$0] }) {
-                            ChangeCardView(card: c)
+                            ChangeCardView(card: c) { openRoute(c.turn) }
                         }
                         if item.message.role == .claude, !item.message.live, let t = item.message.turn {
                             ForEach(thread.notes.filter { $0.by == "claude" && $0.turn == t }) { n in

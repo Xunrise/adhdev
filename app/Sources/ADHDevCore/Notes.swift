@@ -48,8 +48,11 @@ public struct NoteArgs: Encodable, Sendable {
     public var lines: [Note.Line]?
     public var pinned: Bool?
     public var away: Bool?
-    public init(id: Int? = nil, key: String? = nil, title: String? = nil, lines: [Note.Line]? = nil, pinned: Bool? = nil, away: Bool? = nil) {
-        self.id = id; self.key = key; self.title = title; self.lines = lines; self.pinned = pinned; self.away = away
+    public var x: Double?
+    public var y: Double?
+    public init(id: Int? = nil, key: String? = nil, title: String? = nil, lines: [Note.Line]? = nil, pinned: Bool? = nil, away: Bool? = nil,
+                x: Double? = nil, y: Double? = nil) {
+        self.id = id; self.key = key; self.title = title; self.lines = lines; self.pinned = pinned; self.away = away; self.x = x; self.y = y
     }
 }
 

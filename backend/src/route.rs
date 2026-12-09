@@ -85,6 +85,12 @@ pub struct Node {
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub headline: Option<String>,
+    /// A leg's `so far:` line: what the stretch of work up to it is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub so_far: Option<String>,
+    /// The ticket phase (proto, spec, plan, build, ship) the node happened in, when the ticket logged phase changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<Change>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -126,12 +132,37 @@ fn node(id: String, kind: &'static str, turn: Option<i64>, at: &str) -> Node {
         at: at.into(),
         text: None,
         headline: None,
+        so_far: None,
+        phase: None,
         changes: vec![],
         areas: BTreeMap::new(),
         started: None,
         ended: None,
         ev: None,
     }
+}
+
+/// The ticket's phase changes as (when, from, to), from its `phase` events (`a → b`, `none` for no phase).
+fn phase_changes(events: &[EventRow]) -> Vec<(&str, Option<String>, Option<String>)> {
+    let p = |s: &str| Some(s.trim().to_string()).filter(|s| s != "none");
+    events
+        .iter()
+        .filter(|e| e.kind == "phase")
+        .filter_map(|e| e.text.split_once('→').map(|(a, b)| (e.at.as_str(), p(a), p(b))))
+        .collect()
+}
+
+/// The phase at `at`: before the first change it is that change's `from`.
+fn phase_at(changes: &[(&str, Option<String>, Option<String>)], at: &str) -> Option<String> {
+    let mut cur = changes.first().and_then(|c| c.1.clone());
+    for (when, _, to) in changes {
+        if *when <= at {
+            cur = to.clone();
+        } else {
+            break;
+        }
+    }
+    cur
 }
 
 /// The route as a pure fold. `turns` oldest first; `footprints` by turn id; `events` are the ticket's.
@@ -157,6 +188,7 @@ pub fn build(turns: &[TurnRow], footprints: &HashMap<i64, BTreeMap<String, usize
         }
         let mut n = node(leg_id.clone(), "leg", Some(t.id), &t.ended);
         n.headline = Some(c.headline);
+        n.so_far = c.so_far;
         n.areas = footprints.get(&t.id).cloned().unwrap_or_default();
         (n.started, n.ended) = (Some(t.started.clone()), Some(t.ended.clone()));
         let unasked = !c.changes.is_empty() && c.changes.iter().all(|c| c.unasked);
@@ -175,9 +207,11 @@ pub fn build(turns: &[TurnRow], footprints: &HashMap<i64, BTreeMap<String, usize
     }
     // by time; the sort is stable, so a turn's own nodes keep their order
     items.sort_by(|a, b| a.1.at.cmp(&b.1.at));
+    let phases = phase_changes(events);
     let mut r = Route::default();
     let mut prev: Option<String> = None;
-    for (spine, n, hangs_off, unasked) in items {
+    for (spine, mut n, hangs_off, unasked) in items {
+        n.phase = phase_at(&phases, &n.at);
         if let Some(leg) = hangs_off {
             r.edges.push(Edge { from: leg, to: n.id.clone(), kind: "evidence" });
         } else if spine {
@@ -349,6 +383,21 @@ mod tests {
         assert_eq!(leg.changes.len(), 2);
         assert!(r.nodes.iter().all(|n| !n.at.is_empty()));
         assert_eq!(build(&[], &HashMap::new(), &[]), Route::default());
+    }
+
+    #[test]
+    fn nodes_carry_the_phase_they_happened_in_and_legs_their_so_far_line() {
+        let turns = [
+            turn(1, "user", "go", None, "```changes\nheadline: A\nso far: Probing restarts\n```"),
+            turn(2, "user", "Feels right", None, "```changes\nheadline: B\n```"),
+        ];
+        let ph = |id, at: &str, text: &str| EventRow { id, kind: "phase".into(), text: text.into(), at: at.into() };
+        let ev = [ph(1, "2026-12-01T10:01:45.000Z", "proto → spec"), ph(2, "2026-12-01T10:05:00.000Z", "spec → build")];
+        let r = build(&turns, &HashMap::new(), &ev);
+        let phases: Vec<_> = r.nodes.iter().map(|n| (n.id.as_str(), n.phase.as_deref())).collect();
+        assert_eq!(phases, [("s1", Some("proto")), ("l1", Some("proto")), ("s2", Some("spec")), ("l2", Some("spec"))]);
+        assert_eq!(r.nodes[1].so_far.as_deref(), Some("Probing restarts"));
+        assert!(build(&turns, &HashMap::new(), &[]).nodes.iter().all(|n| n.phase.is_none()));
     }
 
     #[test]

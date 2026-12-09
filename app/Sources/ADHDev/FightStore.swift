@@ -116,6 +116,7 @@ final class FightStore {
         if let last = t.turns.last?.id, last != t.routedAt, let r = try? await api.route(key) {
             t.routedAt = last
             t.setCards(ChangeCard.cards(from: r))
+            t.setRoute(r)
             await loadNotes(key)
         }
     }
@@ -130,6 +131,15 @@ final class FightStore {
         let n = await board.call(name, args, as: Note.self)
         await loadNotes(key)
         return n
+    }
+
+    /// Loads older pages until `turn` is there; stops when there are no more or a page adds nothing.
+    func load(_ key: String, through turn: Int) async {
+        let t = thread(key)
+        while t.more, let first = t.turns.first?.id, first > turn {
+            await loadOlder(key)
+            if t.turns.first?.id == first { break }
+        }
     }
 
     /// The page before the oldest loaded turn.

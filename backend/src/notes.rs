@@ -8,7 +8,9 @@ use serde_json::{json, Value};
 const COLS: &str = "id, key, title, lines, was, pinned, suggested, away, by, turn, x, y, created";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Value> {
-    let json = |i: usize| -> rusqlite::Result<Value> { Ok(serde_json::from_str(&r.get::<_, String>(i)?).unwrap_or(json!([]))) };
+    let json = |i: usize| -> rusqlite::Result<Value> {
+        Ok(serde_json::from_str(&r.get::<_, String>(i)?).unwrap_or(json!([])))
+    };
     Ok(json!({
         "id": r.get::<_, i64>(0)?, "key": r.get::<_, String>(1)?, "title": r.get::<_, String>(2)?,
         "lines": json(3)?, "was": json(4)?,
@@ -115,7 +117,10 @@ mod tests {
         update(&c, id, &json!({"title": "Faster"})).unwrap();
         update(&c, id, &json!({"title": "Faster"})).unwrap();
         let n = update(&c, id, &json!({"title": "Fastest", "x": 1.5})).unwrap();
-        assert_eq!((n["title"].as_str(), n["was"].clone(), n["x"].clone()), (Some("Fastest"), json!(["Faster", "Fast"]), json!(1.5)));
+        assert_eq!(
+            (n["title"].as_str(), n["was"].clone(), n["x"].clone()),
+            (Some("Fastest"), json!(["Faster", "Fast"]), json!(1.5))
+        );
         assert!(update(&c, id, &json!({"title": "  "})).is_err());
         let n = update(&c, id, &json!({"lines": []})).unwrap();
         assert_eq!((n["title"].as_str(), n["lines"].clone()), (Some("Fastest"), json!([])));
@@ -129,7 +134,10 @@ mod tests {
         dismiss(&c, ids[1]).unwrap();
         assert_eq!(list(&c, "A-1").unwrap().len(), 1);
         let n = pin(&c, ids[0], true).unwrap();
-        assert_eq!((n["suggested"].clone(), n["pinned"].clone(), n["by"].clone()), (json!(false), json!(true), json!("claude")));
+        assert_eq!(
+            (n["suggested"].clone(), n["pinned"].clone(), n["by"].clone()),
+            (json!(false), json!(true), json!("claude"))
+        );
         assert!(dismiss(&c, ids[0]).is_err(), "pinned, no longer a suggestion");
         let mine = add(&c, "A-1", "Mine", &json!([])).unwrap();
         assert!(dismiss(&c, mine["id"].as_i64().unwrap()).is_err());
@@ -146,7 +154,10 @@ mod tests {
         suggest(&c, "B-2", 4, &["New one".into()]).unwrap();
         let l = list(&c, "A-1").unwrap();
         assert_eq!(l.len(), 2);
-        assert_eq!((l[1]["title"].as_str(), l[1]["turn"].clone(), l[1]["by"].as_str(), l[1]["suggested"].clone()), (Some("New one"), json!(3), Some("claude"), json!(true)));
+        assert_eq!(
+            (l[1]["title"].as_str(), l[1]["turn"].clone(), l[1]["by"].as_str(), l[1]["suggested"].clone()),
+            (Some("New one"), json!(3), Some("claude"), json!(true))
+        );
         assert_eq!(list(&c, "B-2").unwrap().len(), 1);
         assert!(list(&c, "NOPE").unwrap().is_empty());
     }
