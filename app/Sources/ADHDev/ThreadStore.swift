@@ -67,6 +67,10 @@ final class ThreadModel {
     private(set) var items: [ReaderItem] = []
     /// `items` through `ThreadClean`: no tool runs or warnings, the briefing as what you saw.
     private(set) var cleanItems: [ReaderItem] = []
+    /// Change cards by the turn they close, from the route.
+    private(set) var cards: [Int: ChangeCard] = [:]
+    /// The newest stored turn the cards were fetched for.
+    var routedAt: Int?
     private(set) var history: [ThreadHistory.Group] = []
     @ObservationIgnored private var stored: [ReaderItem] = []
     @ObservationIgnored private var live: [ReaderItem] = []
@@ -85,6 +89,8 @@ final class ThreadModel {
         stored = Conversation.assemble(stored: turns, live: nil).map(ReaderItem.init)
         refresh()
     }
+
+    func setCards(_ c: [Int: ChangeCard]) { if c != cards { cards = c } }
 
     func setLive(_ v: SessionView?) {
         let messages = Conversation.assemble(stored: [], live: v)

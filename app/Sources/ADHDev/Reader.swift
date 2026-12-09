@@ -203,6 +203,9 @@ struct ThreadList: View {
                         MessageView(item: item, key: key, pinned: pinned(in: item), highlighted: flash == item.id, answer: answer, quote: quote).id(item.id)
                             .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .leading)), removal: .opacity.combined(with: .scale(scale: 0.96))))
                             .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .leading)), removal: .opacity.combined(with: .scale(scale: 0.96))))
+                        if item.message.role == .claude, !item.message.live, let c = item.message.turn.flatMap({ thread.cards[$0] }) {
+                            ChangeCardView(card: c)
+                        }
                     }
                     Color.clear.frame(height: 1).id("end")
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("thread")).minY } action: { y in

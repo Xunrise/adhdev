@@ -112,6 +112,11 @@ final class FightStore {
         guard t.begin() else { return }
         defer { t.end() }
         if let page = try? await api.thread(key, limit: Tuning.Reader.pageSize) { t.merge(page, older: false) }
+        // The route changes with the turns, not with every poll.
+        if let last = t.turns.last?.id, last != t.routedAt, let r = try? await api.route(key) {
+            t.routedAt = last
+            t.setCards(ChangeCard.cards(from: r))
+        }
     }
 
     /// The page before the oldest loaded turn.
