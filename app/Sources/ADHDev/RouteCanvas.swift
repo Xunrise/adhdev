@@ -105,7 +105,7 @@ struct RouteCanvas: View {
                 })
             .onAppear {
                 size = geo.size
-                if !fitTo.isEmpty { fit(to: fitTo, layout) }
+                if !fitTo.isEmpty { fit(layout, only: Set(fitTo)) }
                 else if let f = focus, layout.nodes[f] != nil { selected = f; center(layout) } else { fit(layout) }
                 scroll.install { e in
                     guard let p = hover else { return false }
@@ -482,8 +482,12 @@ struct RouteCanvas: View {
     }
 
     /// Everything that shows at the current scale: cards and boxes, and the notes.
-    private func contentFrame(_ layout: RouteLayout) -> CGRect {
+    private func contentFrame(_ layout: RouteLayout, only: Set<String>? = nil) -> CGRect {
         let groups = groups, vis = vis
+        if let only {
+            let cards = shownCards(vis).filter(only.contains).compactMap { nodeFrame($0, layout) }
+            return (cards + vis.boxes.filter { $0.members.contains(where: only.contains) }.map { boxFrame($0, layout, groups) }).reduce(.null) { $0.union($1) }
+        }
         let base = baseFrames(layout, groups, vis, shownCards(vis))
         return (base + branchFrames(layout, groups, vis, shownCards(vis)).map(\.card)).reduce(CGRect.null) { $0.union($1) }
     }
@@ -530,27 +534,21 @@ struct RouteCanvas: View {
     }
 
     /// Everything in view with a margin: shrinks until the boxes of the level that then shows, and the notes, fit.
-    private func fit(_ layout: RouteLayout) {
+    /// With `only` (the end-of-block replay) it fits those cards alone, at most 100%, above the banner.
+    private func fit(_ layout: RouteLayout, only: Set<String>? = nil) {
         guard layout.bounds.width > 0, size.width > 0 else { return }
-        let low = groups.minScale(layout: layout)
-        var s = min(3, max(low, min(size.width / layout.bounds.width, size.height / layout.bounds.height)))
+        let low = groups.minScale(layout: layout), below = only == nil ? 0 : 110.0
+        let rects = (only ?? []).compactMap { layout.nodes[$0] }
+        let area = rects.dropFirst().reduce(rects.first ?? layout.bounds) { $0.union($1) }, pad = only == nil ? 0.0 : 64
+        var s = min(only == nil ? 3 : 1, max(low, min((size.width - pad) / area.width, (size.height - pad - below) / area.height)))
         for _ in 0..<12 {
             scale = s
-            let r = contentFrame(layout)
-            offset = CGSize(width: size.width / 2 - r.midX + offset.width, height: size.height / 2 - r.midY + offset.height)
-            let c = contentFrame(layout)
-            if c.width <= size.width - 64 && c.height <= size.height - 64 || s <= low { break }
+            let r = contentFrame(layout, only: only)
+            offset = CGSize(width: size.width / 2 - r.midX + offset.width, height: (size.height - below) / 2 - r.midY + offset.height)
+            let c = contentFrame(layout, only: only)
+            if c.width <= size.width - 64 && c.height <= size.height - 64 - below || s <= low { break }
             s = max(low, s * 0.92)
         }
-    }
-
-    /// The cards of the block fill the view above the banner, at most 100%; the merging follows from that zoom.
-    private func fit(to ids: [String], _ layout: RouteLayout) {
-        guard let first = layout.nodes[ids.first ?? ""], size.width > 0 else { return fit(layout) }
-        let r = ids.compactMap { layout.nodes[$0] }.reduce(first) { $0.union($1) }
-        let room = CGSize(width: size.width - 64, height: size.height - 160)
-        scale = min(1, max(groups.minScale(layout: layout), min(room.width / max(r.width, 1), room.height / max(r.height, 1))))
-        offset = CGSize(width: size.width / 2 - r.midX * scale, height: (size.height - 100) / 2 - r.midY * scale)
     }
 
     /// Opacity of a card or box in the replay: lit, dim, or full outside one.

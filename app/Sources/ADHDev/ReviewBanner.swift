@@ -23,6 +23,6 @@ struct ReviewBanner: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: skin.r(14)).fill(skin.ink.shade).overlay(RoundedRectangle(cornerRadius: skin.r(14)).stroke(skin.ink.ink.opacity(0.2))))
-        .padding(.horizontal, 24).padding(.bottom, 16)
+        .padding(.horizontal, 24).padding(.bottom, 52)  // above the canvas's zoom controls
     }
 }
