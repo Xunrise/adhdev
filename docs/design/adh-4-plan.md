@@ -25,7 +25,10 @@ The default, unless you say otherwise:
 - show XP and level only in the end-of-block review, as the reward;
 - leave Prep, Rounds and Quests untouched and file them as their own ticket.
 
-## Stage 1: Chat is home (app)
+## Stage 1: Chat screen (app)
+
+Changed during the build: Stage 1 is additive. The old ADHDev (Home, New task sheet, battle screen) stays; the chat is a new `Screen.chat` with its own sidebar entry, and nothing is deleted.
+
 
 - `Screen.home` becomes the chat:
   - The current session's thread comes from the existing `ThreadModel` and `Conversation`, and the Clean/Verbose pill stays.
