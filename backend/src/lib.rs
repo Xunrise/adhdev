@@ -16,6 +16,7 @@ pub mod panes;
 pub mod paths;
 pub mod projects;
 pub mod prompt;
+pub mod pseudo;
 pub mod quest;
 pub mod review;
 pub mod route;

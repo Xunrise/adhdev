@@ -94,7 +94,7 @@ fn claude_cmd(claude: &str) -> String {
 }
 
 /// ADHD_CLAUDE replaces the `claude` binary (tests use a stand-in).
-fn claude_bin() -> String {
+pub(crate) fn claude_bin() -> String {
     std::env::var("ADHD_CLAUDE").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "claude".into())
 }
 

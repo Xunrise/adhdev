@@ -1,0 +1,208 @@
+//! Pseudocode view of a file: Claude (`claude -p`, haiku, no tools) returns nested line ranges with one-line
+//! summaries. Results are cached by a hash of the prompt version and the file content.
+use crate::util::now_iso;
+use crate::{panes, tickets};
+use anyhow::{anyhow, bail, Result};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::{json, Value};
+use std::hash::{Hash, Hasher};
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Bump when the prompt or schema changes, so old cache entries stop matching.
+const PROMPT_VERSION: &str = "1";
+const TIMEOUT: Duration = Duration::from_secs(90);
+
+const PROMPT: &str = "Summarise this file as nested pseudocode. Return line ranges (1-based, inclusive, from the line numbers shown) that nest: top-level nodes are the file's sections (a type, a group of related functions, a config block, a document section), their children are steps (a function, a logical block), and their children are smaller steps inside those. Sibling ranges must not overlap and must stay inside their parent. Leave out imports and blank lines. Each summary is one short line, at most 12 words, of plain language saying what the code does, like pseudocode: no syntax. The top-level summary describes the whole file in at most 15 words.";
+const SCHEMA: &str = r##"{"type":"object","properties":{"summary":{"type":"string"},"nodes":{"type":"array","items":{"$ref":"#/$defs/node"}}},"required":["summary","nodes"],"$defs":{"node":{"type":"object","properties":{"start":{"type":"integer"},"end":{"type":"integer"},"summary":{"type":"string"},"children":{"type":"array","items":{"$ref":"#/$defs/node"}}},"required":["start","end","summary","children"]}}}"##;
+
+/// The file to read: `path` as given when absolute, else relative to the repo of `ticket` (never outside it).
+fn resolve(conn: &Connection, a: &Value) -> Result<PathBuf> {
+    let path = crate::tools::str_arg(a, "path")?;
+    let p = Path::new(&path);
+    if p.is_absolute() {
+        return Ok(p.to_path_buf());
+    }
+    let ticket = crate::tools::opt_str(a, "ticket")
+        .ok_or_else(|| anyhow!("path must be absolute, or give a ticket to resolve it in"))?;
+    if p.components().any(|c| matches!(c, Component::ParentDir)) {
+        bail!("path must stay inside the repo");
+    }
+    let t = tickets::get(conn, &ticket)?;
+    let root = tickets::repo_path(conn, &t.repo)?.ok_or_else(|| anyhow!("repo {} has no path", t.repo))?;
+    Ok(Path::new(&root).join(p))
+}
+
+pub fn summarise(conn: &Connection, a: &Value) -> Result<Value> {
+    summarise_with(conn, &panes::claude_bin(), &resolve(conn, a)?, TIMEOUT)
+}
+
+/// `bin` and `timeout` are parameters so tests need neither the environment nor 90 seconds.
+fn summarise_with(conn: &Connection, bin: &str, file: &Path, timeout: Duration) -> Result<Value> {
+    let text = std::fs::read_to_string(file).map_err(|e| anyhow!("{}: {e}", file.display()))?;
+    // ponytail: DefaultHasher is not stable across Rust releases; a stale cache only costs one re-summary
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (PROMPT_VERSION, &text).hash(&mut h);
+    let hash = format!("{:016x}", h.finish());
+    let hit: Option<String> =
+        conn.query_row("SELECT json FROM pseudo_cache WHERE hash=?", [&hash], |r| r.get(0)).optional()?;
+    if let Some(mut v) = hit.and_then(|j| serde_json::from_str::<Value>(&j).ok()) {
+        v["cached"] = json!(true);
+        return Ok(v);
+    }
+    let numbered: String = text.lines().enumerate().map(|(i, l)| format!("{}| {l}\n", i + 1)).collect();
+    let start = Instant::now();
+    let out = claude(bin, &numbered, file.parent(), timeout)?;
+    let reply: Value = serde_json::from_str(&out).map_err(|e| anyhow!("claude replied with non-JSON: {e}"))?;
+    let v = &reply["structured_output"];
+    if !(v["summary"].is_string() && v["nodes"].is_array()) {
+        bail!("claude returned no summary and nodes: {}", reply["result"]);
+    }
+    let v = json!({"summary": v["summary"], "nodes": v["nodes"], "secs": start.elapsed().as_secs_f64()});
+    conn.execute(
+        "INSERT OR REPLACE INTO pseudo_cache(hash, prompt_version, json, created) VALUES(?,?,?,?)",
+        params![hash, PROMPT_VERSION, v.to_string(), now_iso()],
+    )?;
+    let mut v = v;
+    v["cached"] = json!(false);
+    Ok(v)
+}
+
+/// Runs `claude -p` with the file on stdin and returns its stdout; kills it after `timeout`.
+fn claude(bin: &str, stdin: &str, cwd: Option<&Path>, timeout: Duration) -> Result<String> {
+    let mut cmd = Command::new(bin);
+    cmd.args(["-p", "--model", "haiku", "--setting-sources", "project", "--tools", "", "--strict-mcp-config"])
+        .args(["--no-session-persistence", "--output-format", "json", "--json-schema", SCHEMA, PROMPT])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(d) = cwd.filter(|d| d.is_dir()) {
+        cmd.current_dir(d);
+    }
+    let mut child = cmd.spawn().map_err(|e| anyhow!("cannot run {bin}: {e}"))?;
+    // pipes are drained on threads so a full pipe never stalls the child while we wait on it
+    let mut pipe_in = child.stdin.take().ok_or_else(|| anyhow!("no stdin"))?;
+    let input = stdin.to_string();
+    std::thread::spawn(move || {
+        let _ = pipe_in.write_all(input.as_bytes());
+    });
+    let (mut so, mut se) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let out = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = so.read_to_string(&mut s);
+        s
+    });
+    let err = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = se.read_to_string(&mut s);
+        s
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        if let Some(s) = child.try_wait()? {
+            break s;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("claude timed out after {}s", timeout.as_secs_f64());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    if !status.success() {
+        bail!("claude exited with {status}: {}", err.trim());
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::tempdir::Dir;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A stand-in claude that counts its calls in `<dir>/calls` and prints `reply`.
+    fn fake(d: &Dir, reply: &str) -> String {
+        let bin = d.path().join("claude");
+        let script = format!("#!/bin/sh\necho x >> '{}/calls'\ncat > /dev/null\n{reply}\n", d.path().display());
+        std::fs::write(&bin, script).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        bin.to_string_lossy().into_owned()
+    }
+
+    fn calls(d: &Dir) -> usize {
+        std::fs::read_to_string(d.path().join("calls")).map(|s| s.lines().count()).unwrap_or(0)
+    }
+
+    fn conn(d: &Dir) -> Connection {
+        crate::db::open(&d.path().join("t.db")).unwrap()
+    }
+
+    const OK: &str = r#"echo '{"result":"","structured_output":{"summary":"adds numbers","nodes":[{"start":1,"end":2,"summary":"add","children":[]}]}}'"#;
+
+    #[test]
+    fn a_miss_stores_the_reply_and_a_hit_does_not_call_claude() {
+        let d = Dir::new();
+        let (c, bin) = (conn(&d), fake(&d, OK));
+        let file = d.path().join("a.rs");
+        std::fs::write(&file, "fn a() {}\n").unwrap();
+        let t = Duration::from_secs(10);
+        let first = summarise_with(&c, &bin, &file, t).unwrap();
+        assert_eq!((first["cached"].as_bool(), first["summary"].as_str()), (Some(false), Some("adds numbers")));
+        assert_eq!(first["nodes"][0]["end"], 2);
+        assert!(first["secs"].as_f64().is_some());
+        let second = summarise_with(&c, &bin, &file, t).unwrap();
+        assert_eq!((second["cached"].as_bool(), second["summary"].as_str()), (Some(true), Some("adds numbers")));
+        assert_eq!(calls(&d), 1);
+        std::fs::write(&file, "fn a() {}\nfn b() {}\n").unwrap();
+        assert_eq!(summarise_with(&c, &bin, &file, t).unwrap()["cached"], false, "new content is a new key");
+        assert_eq!(calls(&d), 2);
+    }
+
+    #[test]
+    fn garbage_and_empty_replies_error_and_are_not_cached() {
+        let d = Dir::new();
+        let c = conn(&d);
+        let file = d.path().join("a.rs");
+        std::fs::write(&file, "fn a() {}\n").unwrap();
+        let t = Duration::from_secs(10);
+        let bin = fake(&d, "echo 'not json'");
+        assert!(summarise_with(&c, &bin, &file, t).unwrap_err().to_string().contains("non-JSON"));
+        let bin = fake(&d, r#"echo '{"result":"sorry"}'"#);
+        assert!(summarise_with(&c, &bin, &file, t).is_err());
+        let bin = fake(&d, "echo oops >&2; exit 3");
+        assert!(summarise_with(&c, &bin, &file, t).unwrap_err().to_string().contains("oops"));
+        let n: i64 = c.query_row("SELECT COUNT(*) FROM pseudo_cache", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn a_slow_claude_times_out() {
+        let d = Dir::new();
+        let c = conn(&d);
+        let file = d.path().join("a.rs");
+        std::fs::write(&file, "x\n").unwrap();
+        let bin = fake(&d, "sleep 5");
+        let t = Instant::now();
+        let e = summarise_with(&c, &bin, &file, Duration::from_millis(300)).unwrap_err();
+        assert!(e.to_string().contains("timed out") && t.elapsed() < Duration::from_secs(4), "{e}");
+    }
+
+    #[test]
+    fn paths_are_absolute_or_relative_to_a_tickets_repo() {
+        let d = Dir::new();
+        let c = conn(&d);
+        c.execute("INSERT INTO repos(name,path) VALUES('demo', '/repo')", []).unwrap();
+        let key =
+            tickets::create(&c, tickets::NewTicket { repo: "demo".into(), title: "T".into(), ..Default::default() })
+                .unwrap();
+        assert_eq!(resolve(&c, &json!({"path": "/x/a.rs"})).unwrap(), Path::new("/x/a.rs"));
+        assert_eq!(resolve(&c, &json!({"ticket": key, "path": "src/a.rs"})).unwrap(), Path::new("/repo/src/a.rs"));
+        assert!(resolve(&c, &json!({"path": "src/a.rs"})).is_err());
+        assert!(resolve(&c, &json!({"ticket": key, "path": "../a.rs"})).is_err());
+        assert!(resolve(&c, &json!({})).is_err());
+    }
+}
