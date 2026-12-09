@@ -105,17 +105,42 @@ import Testing
         #expect(RouteGroups(plain, title: "T").boxes(at: 2).map(\.label) == ["T"], "one phase, labelled by the ticket")
     }
 
-    @Test func theVisibleLevelMergesAsTheScaleDropsAndNeverSkipsBack() {
-        let r = graph
-        let layout = RouteLayout(r, notes: [])
-        let g = RouteGroups(RouteGraph(nodes: r.nodes.enumerated().map { i, x in n(x.id, x.kind, i / 2, text: "A fairly long label here", headline: "A fairly long label here") }, edges: r.edges), title: "Session title")
-        let levels = stride(from: 3.0, through: 0.02, by: -0.01).map { g.visibleLevel(layout: layout, scale: $0) }
-        #expect(levels.first == 0 && levels.last == 3)
-        #expect(levels == levels.sorted(), "zooming out only merges")
-        #expect(g.visibleLevel(layout: layout, scale: ZoomLevel.floorScale) == 0)
+    /// Two phases: a busy one of narrow turns (one gate each, long labels) and a short one with a wide turn.
+    func mixed() -> (RouteGraph, RouteLayout) {
+        let label = String(repeating: "Gate label ", count: 6)
+        var nodes: [RouteGraph.Node] = []
+        for t in 1...5 { nodes.append(n("g\(t)", "gate", t, text: label, phase: "proto")) }
+        nodes += [n("s7", "steer", 7, text: "go", phase: "build"), n("l7", "leg", 7, headline: "Ship", phase: "build")]
+        let r = RouteGraph(nodes: nodes, edges: [])
+        return (r, RouteLayout(r, notes: []))
+    }
+
+    @Test func eachBranchPicksItsOwnLevel() {
+        let (r, layout) = mixed()
+        let g = RouteGroups(r, title: "Session")
+        let scales = stride(from: 1.0, through: 0.02, by: -0.01).map { g.visible(layout: layout, scale: $0) }
+        #expect(scales.first!.boxes.isEmpty && scales.first!.cards.count == 7, "all cards at 100%")
+        #expect(scales.contains { !$0.boxes.isEmpty && !$0.cards.isEmpty }, "boxes next to cards at one scale")
+        #expect(scales.last!.boxes.map(\.level) == [3], "one session box at the bottom")
+        // zooming out never splits: the set of visible groups only coarsens
+        for (a, b) in zip(scales, scales.dropFirst()) {
+            let covered = Set(a.boxes.flatMap(\.members)).union(a.cards)
+            #expect(covered == Set(b.boxes.flatMap(\.members)).union(b.cards), "everything stays covered")
+            for box in b.boxes { #expect(!a.boxes.contains { $0.members.count > box.members.count && Set(box.members).isSubset(of: $0.members) }) }
+        }
         #expect(g.minScale(layout: layout) < ZoomLevel.floorScale)
-        #expect(g.holds(3, layout: layout, scale: g.minScale(layout: layout) + 0.001))
-        let split = g.scaleToSplit(layout: layout, from: g.minScale(layout: layout) + 0.001)
-        #expect(g.visibleLevel(layout: layout, scale: split) < 3)
+        let top = g.visible(layout: layout, scale: g.minScale(layout: layout) + 0.001).boxes[0]
+        #expect(g.scaleToSplit(top, layout: layout, from: 0.05) > 0.05)
+    }
+
+    @Test func longHeadlinesStillGiveTheTurnLevelAtAMidScale() {
+        let long = String(repeating: "A very long headline about restarts ", count: 4)
+        var nodes: [RouteGraph.Node] = []
+        for t in 1...4 { nodes += [n("s\(t)", "steer", t, text: long), n("l\(t)", "leg", t, headline: long)] }
+        let layout = RouteLayout(RouteGraph(nodes: nodes, edges: []), notes: [])
+        let g = RouteGroups(RouteGraph(nodes: nodes, edges: []), title: "T")
+        let seen = stride(from: 1.0, through: 0.05, by: -0.01).map { g.visible(layout: layout, scale: $0) }
+        #expect(seen.contains { $0.boxes.map(\.level) == [1, 1, 1, 1] }, "turns, between cards and phases")
+        #expect(RouteGroups.need(of: g.boxes(at: 1)[0]).height <= 3 * 20 + 26, "three lines at most")
     }
 }

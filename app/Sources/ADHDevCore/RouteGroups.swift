@@ -67,10 +67,14 @@ public struct RouteGroups: Equatable, Sendable {
         box.members.compactMap { layout.nodes[$0] }.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -RouteLayout.gap / 2, dy: -RouteLayout.gap / 2)
     }
 
-    /// What a label takes on screen at the constant text size (headline font, wrapping at 240, a tag line when it has one).
+    /// What a label takes on screen at the constant text size: wrapped to at most 3 lines (longer ones end in an
+    /// ellipsis), so a long label never needs more than `maxWidth`.
+    public static let maxWidth = 190.0
     public static func need(of box: Box) -> CGSize {
-        let w = Double(box.label.count) * 8.5, lines = ceil(w / 216)
-        return CGSize(width: min(240, w + 24), height: lines * 20 + 26 + (box.tag == nil ? 0 : 16))
+        let w = Double(box.label.count) * 8.5
+        let width = min(w + 24, min(maxWidth, max(110, w / 3 + 24)))
+        let lines = min(3, ceil(w / (width - 24)))
+        return CGSize(width: width, height: lines * 20 + 26 + (box.tag == nil ? 0 : 16))
     }
 
     /// A box on screen: as wide as its span, as tall as its span or its label needs. Boxes of a level sit side by
@@ -80,18 +84,36 @@ public struct RouteGroups: Equatable, Sendable {
         return CGSize(width: r.width * scale, height: max(r.height * scale, Self.need(of: box).height))
     }
 
-    /// Cards hold their text from the floor scale up; a box holds its label when its span is as wide as the label needs.
-    public func holds(_ level: Int, layout: RouteLayout, scale: Double) -> Bool {
-        if level == 0 { return scale >= ZoomLevel.floorScale }
-        return boxes(at: level).allSatisfy { b in
-            let r = rect(b, in: layout), n = Self.need(of: b)
-            return r.width * scale >= n.width
-        }
+    /// A box fits when its span is as wide as its label needs.
+    public func fits(_ box: Box, layout: RouteLayout, scale: Double) -> Bool {
+        rect(box, in: layout).width * scale >= Self.need(of: box).width
     }
 
-    /// The level shown at `scale`: the most detailed one whose pieces all hold their text.
-    public func visibleLevel(layout: RouteLayout, scale: Double) -> Int {
-        boxes.isEmpty ? 0 : (0...2).first { holds($0, layout: layout, scale: scale) } ?? 3
+    /// What shows at a scale: boxes, and the cards of turns that can show them.
+    public struct Visible: Equatable, Sendable {
+        public let boxes: [Box]
+        public let cards: Set<String>
+    }
+
+    func children(of box: Box) -> [Box] {
+        boxes.filter { $0.level == box.level - 1 && Set($0.members).isSubset(of: box.members) }
+    }
+
+    /// Each group on its own: it shows its children when every child can hold its label (cards hold their text from
+    /// the floor scale up), otherwise it shows as one box. Different branches can sit at different levels, and
+    /// zooming out only ever merges.
+    public func visible(layout: RouteLayout, scale: Double) -> Visible {
+        var shown: [Box] = [], cards = Set<String>()
+        func show(_ b: Box) {
+            if b.level == 1 {
+                if scale >= ZoomLevel.floorScale { cards.formUnion(b.members) } else { shown.append(b) }
+                return
+            }
+            let kids = children(of: b)
+            if !kids.isEmpty, kids.allSatisfy({ fits($0, layout: layout, scale: scale) }) { kids.forEach(show) } else { shown.append(b) }
+        }
+        if let top = boxes(at: 3).first { show(top) }
+        return Visible(boxes: shown, cards: cards)
     }
 
     /// The scale below which even the session box cannot hold its label.
@@ -100,11 +122,10 @@ public struct RouteGroups: Equatable, Sendable {
         return min(ZoomLevel.floorScale, max(0.02, Self.need(of: s).width / max(rect(s, in: layout).width, 1)))
     }
 
-    /// The scale at which zooming in from `scale` first shows a more detailed level.
-    public func scaleToSplit(layout: RouteLayout, from scale: Double) -> Double {
-        let now = visibleLevel(layout: layout, scale: scale)
+    /// The scale at which zooming in from `scale` first splits `box`.
+    public func scaleToSplit(_ box: Box, layout: RouteLayout, from scale: Double) -> Double {
         var s = scale
-        while s < 3, visibleLevel(layout: layout, scale: s) >= now, now > 0 { s *= 1.05 }
+        while s < 3, visible(layout: layout, scale: s).boxes.contains(where: { $0.id == box.id }) { s *= 1.05 }
         return min(3, s * 1.05)
     }
 }

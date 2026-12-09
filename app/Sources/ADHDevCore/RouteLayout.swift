@@ -68,7 +68,8 @@ public struct RouteLayout: Equatable, Sendable {
             guard let leg = hanging[n.id], let l = rects[leg] else { continue }
             let s = Self.size(of: n.kind), k = used[leg, default: 0]
             used[leg] = k + 1
-            rects[n.id] = CGRect(x: l.minX + 24 * Self.k, y: l.maxY + 16 * Self.k + Double(k) * (s.height + 8 * Self.k), width: s.width, height: s.height)
+            let indent = 24 * Self.k // under its leg, never wider than it, so a turn's span ends where its leg does
+            rects[n.id] = CGRect(x: l.minX + indent, y: l.maxY + 16 * Self.k + Double(k) * (s.height + 8 * Self.k), width: min(s.width, l.width - indent), height: s.height)
         }
         var out: [Int: CGRect] = [:]
         var next = 0.0
