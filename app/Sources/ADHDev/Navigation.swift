@@ -107,6 +107,8 @@ final class Navigator {
 enum InputActivity {
     private(set) static var last = Date.distantPast
     private static var monitor: Any?
+    /// Set while the route canvas owns the scroll wheel.
+    static var paused = false
 
     static func install() {
         guard monitor == nil else { return }
@@ -128,12 +130,14 @@ enum InputActivity {
 @MainActor
 enum Swipe {
     private static var monitor: Any?
+    /// Set while the route canvas owns the scroll wheel.
+    static var paused = false
 
     static func install(_ handler: @escaping @MainActor (Int) -> Void) {
         guard monitor == nil else { return }
         var acc = 0.0
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
-            guard e.hasPreciseScrollingDeltas else { return e }
+            guard e.hasPreciseScrollingDeltas, !paused else { return e }
             switch e.phase {
             case .began: acc = 0
             case .changed:

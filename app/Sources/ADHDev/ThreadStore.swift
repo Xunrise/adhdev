@@ -69,6 +69,8 @@ final class ThreadModel {
     private(set) var cleanItems: [ReaderItem] = []
     /// Change cards by the turn they close, from the route.
     private(set) var cards: [Int: ChangeCard] = [:]
+    /// The whole route, for the canvas.
+    private(set) var route = RouteGraph(nodes: [], edges: [])
     /// The session's notes, by id.
     private(set) var notes: [Note] = []
     /// The newest stored turn the cards were fetched for.
@@ -93,6 +95,7 @@ final class ThreadModel {
     }
 
     func setNotes(_ n: [Note]) { if n != notes { notes = n } }
+    func setRoute(_ r: RouteGraph) { if r != route { route = r } }
     func setCards(_ c: [Int: ChangeCard]) { if c != cards { cards = c } }
 
     func setLive(_ v: SessionView?) {

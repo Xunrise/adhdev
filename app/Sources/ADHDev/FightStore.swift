@@ -116,6 +116,7 @@ final class FightStore {
         if let last = t.turns.last?.id, last != t.routedAt, let r = try? await api.route(key) {
             t.routedAt = last
             t.setCards(ChangeCard.cards(from: r))
+            t.setRoute(r)
             await loadNotes(key)
         }
     }

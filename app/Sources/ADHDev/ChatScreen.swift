@@ -18,6 +18,7 @@ struct ChatScreen: View {
     @State private var latest = 0
     @State private var starting = false
     @State private var openNote: Int?
+    @State private var canvas = false
     /// The open post-it's title as typed; closing it commits or drops it.
     @State private var draft = ""
     @AppStorage(Prefs.Key.readerClean) private var clean = true
@@ -54,13 +55,18 @@ struct ChatScreen: View {
             header(key, thread)
             NoteRail(notes: thread.notes, open: $openNote) { n in AnyView(postIt(n.id, key, thread)) }
             Divider().overlay(skin.ink.ink.opacity(0.1))
-            ThreadList(thread: thread, key: key, ui: ui, clean: clean, atBottom: $atBottom, latest: latest, jump: jump,
-                       answer: { n, q in ui.answering = AnswerPin(key: key, number: n, question: q); focused = true },
-                       quote: { text = Quote.insert($0, into: text); focused = true }).id(key)
-            PermissionStrip(key: key).padding(.top, 8)
-            if let a = ui.answering, a.key == key { pin(a) }
-            Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
-                     send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
+            if canvas {
+                RouteCanvas(route: thread.route, notes: thread.notes, act: { name, args in Task { await fights.note(key, name, args) } },
+                            open: $openNote) { n in AnyView(postIt(n.id, key, thread)) }.id(key)
+            } else {
+                ThreadList(thread: thread, key: key, ui: ui, clean: clean, atBottom: $atBottom, latest: latest, jump: jump,
+                           answer: { n, q in ui.answering = AnswerPin(key: key, number: n, question: q); focused = true },
+                           quote: { text = Quote.insert($0, into: text); focused = true }).id(key)
+                PermissionStrip(key: key).padding(.top, 8)
+                if let a = ui.answering, a.key == key { pin(a) }
+                Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
+                         send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
+            }
         }
         .onChange(of: openNote) { old, n in
             if n != nil { focused = false }
@@ -104,10 +110,11 @@ struct ChatScreen: View {
             Button { Task { await addNote(key) } } label: { Text("+ Note").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             Button { fresh = true; focused = true } label: { Text("+ New").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
-            Text("Route").font(skin.font(.label, 12, .heavy)).textCase(skin.caps)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Capsule().stroke(skin.ink.ink.opacity(0.2)))
-                .opacity(0.4).help("Coming soon")
+            Button { canvas.toggle(); if !canvas { focused = true } } label: {
+                Text(canvas ? "Chat" : "Route").font(skin.font(.label, 12, .heavy)).textCase(skin.caps)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().stroke(skin.ink.ink.opacity(0.2)))
+            }.buttonStyle(.plain).help(canvas ? "Back to the chat" : "Look back over the route")
             FocusDock()
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
