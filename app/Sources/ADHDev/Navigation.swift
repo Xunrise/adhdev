@@ -19,6 +19,8 @@ enum Screen: Hashable {
     case task(String)
     /// A fight, by id.
     case battle(Int)
+    /// The chat: a fight's session, or (nil) the one last opened.
+    case chat(Int?)
     case settings
 }
 

@@ -69,6 +69,7 @@ struct Dash: View {
         case .tickets: TicketsScreen()
         case .settings: SettingsScreen()
         case .battle: EmptyView()  // shown by `body`
+        case .chat(let id): ChatScreen(fight: id)
         }
     }
 }
@@ -86,6 +87,7 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             entry(.home, skin.cased("Home"), skin.ink.primary, symbol: "square.grid.2x2.fill")
+            entry(.chat(nil), skin.cased("Chat"), skin.ink.primary, symbol: "bubble.left.fill")
             entry(.focus, skin.cased("Focus"), skin.ink.good, symbol: "timer")
             entry(.now, skin.cased("Now"), skin.ink.ink, open: store.nowOpen, late: store.nowOverdue)
             entry(.tickets, skin.cased("Tickets"), skin.ink.ink, symbol: "rectangle.split.3x1.fill")

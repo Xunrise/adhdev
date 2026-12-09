@@ -1,0 +1,174 @@
+import ADHDevCore
+import SwiftUI
+
+/// The chat home: one session's conversation under a header (title, route, focus timer), the permission strip and a
+/// composer. `fight` is set for a fight opened from elsewhere; at home it shows the session last opened, else the
+/// latest fight, else the empty state, where the first message starts a task.
+struct ChatScreen: View {
+    @Environment(\.skin) private var skin
+    @Environment(FightStore.self) private var fights
+    @Environment(Navigator.self) private var nav
+    let fight: Int?
+    @State private var text = ""
+    @State private var ui = FightUI()
+    /// "+ New": the empty state even when sessions exist.
+    @State private var fresh = false
+    @State private var jump: ThreadJump?
+    @State private var atBottom = true
+    @State private var latest = 0
+    @State private var starting = false
+    @AppStorage(Prefs.Key.readerClean) private var clean = true
+    @FocusState private var focused: Bool
+
+    /// The session on screen; nil shows the empty state.
+    private var key: String? {
+        let keys: [String]
+        if let fight { keys = fights.fight(id: fight)?.keys ?? [] }
+        else if fresh { keys = [] }
+        else { keys = (fights.target.flatMap { fights.fight(of: $0) } ?? fights.fights.last)?.keys ?? [] }
+        return fights.target.flatMap { keys.contains($0) ? $0 : nil } ?? keys.first
+    }
+
+    var body: some View {
+        let key = key
+        VStack(spacing: 0) {
+            if let key { chat(key) } else { empty }
+        }
+        .background(skin.ink.stage)
+        .background { Button("") { Sound.click(); withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { clean.toggle() } }.keyboardShortcut(.tab, modifiers: .control).opacity(0).allowsHitTesting(false) }
+        .task { focused = true }
+        .onChange(of: key, initial: true) { _, k in
+            if let k { fights.target = k }
+        }
+        .onChange(of: fights.loaded) { _, loaded in if loaded, let fight, fights.fight(id: fight) == nil { nav.go(.home) } }
+    }
+
+    // MARK: states
+
+    private func chat(_ key: String) -> some View {
+        let thread = fights.thread(key)
+        return VStack(spacing: 0) {
+            header(key, thread)
+            Divider().overlay(skin.ink.ink.opacity(0.1))
+            ThreadList(thread: thread, key: key, ui: ui, clean: clean, atBottom: $atBottom, latest: latest, jump: jump,
+                       answer: { n, q in ui.answering = AnswerPin(key: key, number: n, question: q); focused = true },
+                       quote: { text = Quote.insert($0, into: text); focused = true }).id(key)
+            PermissionStrip(key: key).padding(.top, 8)
+            if let a = ui.answering, a.key == key { pin(a) }
+            Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
+                     send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
+        }
+        .watchSessions([key])
+        .task(id: key) { await fights.loadThread(key) }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Text("What do you want to work on?").font(skin.font(.title, 22, .black))
+            Composer(text: $text, focused: $focused, placeholder: "Describe it. Return starts, Shift-Return adds a line.", key: nil, working: starting,
+                     send: start, stop: {})
+                .frame(maxWidth: 640)
+            Spacer()
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func header(_ key: String, _ thread: ThreadModel) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fights.boss(key)?.boss.title ?? key).font(skin.font(.title, 15, .black)).lineLimit(1)
+                Text(key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.boss)
+            }
+            RouteStripView(items: RouteStrip.items(thread.turns)) { jump = ThreadJump(id: $0.messageID, seq: (jump?.seq ?? 0) + 1) }
+            Spacer(minLength: 8)
+            if !atBottom {
+                Button { latest += 1 } label: { Text("↓ latest").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
+            }
+            Button { fresh = true; focused = true } label: { Text("+ New").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
+            PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
+            Text("Route").font(skin.font(.label, 12, .heavy)).textCase(skin.caps)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().stroke(skin.ink.ink.opacity(0.2)))
+                .opacity(0.4).help("Coming soon")
+            FocusDock()
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private func pin(_ p: AnswerPin) -> some View {
+        HStack(spacing: 8) {
+            Text("↳ \(skin.wording.answering) \(p.number) · ").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.boss)
+            Text(p.question).font(skin.font(.body, 12)).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+            Button { ui.answering = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).padding(4) }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.boss.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(skin.ink.boss.opacity(0.4))))
+        .padding(.horizontal, 16).padding(.top, 8)
+    }
+
+    // MARK: actions
+
+    private func working(_ key: String) -> Bool {
+        guard let m = fights.boss(key) else { return false }
+        return Face(card: m.boss.session, view: fights.session(key)?.view).state == .working
+    }
+
+    private func send(_ s: String, to key: String) {
+        let message = ui.answering.flatMap { $0.key == key ? Answering.compose(question: $0.question, reply: s) : nil } ?? s
+        ui.answering = nil
+        latest += 1
+        Task { await fights.prompt(key, message) }
+    }
+
+    /// The empty state's first message: files a task and opens its session here.
+    private func start(_ s: String) {
+        guard !starting else { return }
+        starting = true
+        Task {
+            if let id = await fights.startTask(prompt: s, project: nil), let k = fights.fight(id: id)?.keys.first {
+                fights.target = k
+                fresh = false
+            } else {
+                text = s
+            }
+            starting = false
+        }
+    }
+}
+
+/// The route as small marks: a dot for each thing you said, a diamond for each gate, joined by short lines. Hover
+/// shows the time and text; a click hands the item to `pick`.
+private struct RouteStripView: View {
+    @Environment(\.skin) private var skin
+    let items: [RouteStrip.Item]
+    let pick: (RouteStrip.Item) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                    if i > 0 { Rectangle().fill(skin.ink.primary.opacity(0.35)).frame(width: 10, height: 1.5) }
+                    Button { pick(item) } label: { mark(item.kind).frame(width: 14, height: 20).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).help(tip(item))
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .frame(maxWidth: 360).fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder private func mark(_ kind: RouteStrip.Item.Kind) -> some View {
+        switch kind {
+        case .say: Circle().fill(skin.ink.primary).frame(width: 7, height: 7)
+        case .gate: Rectangle().fill(skin.ink.primary).frame(width: 8, height: 8).rotationEffect(.degrees(45))
+        }
+    }
+
+    private func tip(_ item: RouteStrip.Item) -> String {
+        let time = Formatting.timestamp(item.at).map { $0.formatted(.dateTime.hour().minute()) } ?? ""
+        return time + " · " + String(item.text.prefix(200))
+    }
+}
