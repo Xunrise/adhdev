@@ -22,6 +22,8 @@ enum Screen: Hashable {
     /// The chat: a fight's session, or (nil) the one last opened.
     case chat(Int?)
     case settings
+    /// A ticket's workbench: its repo's files in an editor, with runs. Nil asks for a ticket.
+    case workbench(String?)
 }
 
 struct ListCommand: Equatable {

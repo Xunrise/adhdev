@@ -86,18 +86,21 @@ public enum Syntax {
             let r = n.pointRange
             return Int(r.upperBound.column == 0 && r.upperBound.row > r.lowerBound.row ? r.upperBound.row - 1 : r.upperBound.row)
         }
-        func widen(_ s: inout Int, _ e: inout Int, _ node: Node) {
+        // `anchored`: the node starts on the range's first line. Its body then belongs to the range's header even when
+        // it begins a line later (Java: an annotation or modifiers share the first line, `class X {` is the next).
+        func widen(_ s: inout Int, _ e: inout Int, _ node: Node, anchored: Bool) {
             for i in 0..<node.childCount {
                 guard let c = node.child(at: i), c.isNamed else { continue }
                 let cs = Int(c.pointRange.lowerBound.row), ce = endRow(c)
                 if ce < s || cs > e || (cs >= s && ce <= e) { continue }   // apart from the range, or inside it
-                if cs <= s && ce >= e { widen(&s, &e, c); continue }       // contains it: look inside
+                if cs <= s && ce >= e { widen(&s, &e, c, anchored: cs == s); continue }  // contains it: look inside
+                if anchored && cs > s && ce > e { widen(&s, &e, c, anchored: false); continue }  // a body that opens inside the range
                 if cs > s { e = ce } else { s = cs }                       // straddles one edge: take it whole
             }
         }
         func snapped(_ n: PseudoNode) -> PseudoNode {
             var s = n.start - 1, e = n.end - 1
-            widen(&s, &e, root)
+            widen(&s, &e, root, anchored: false)
             return PseudoNode(start: s + 1, end: e + 1, summary: n.summary, children: n.children.map(snapped))
         }
         return nodes.map(snapped)

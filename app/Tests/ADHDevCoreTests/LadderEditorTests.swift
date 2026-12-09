@@ -184,6 +184,12 @@ struct SyntaxTests {
         #expect(Syntax.snap([node(2, 3)], text: java, path: "A.java") == [node(2, 5)])
     }
 
+    @Test func snapKeepsAnAnnotatedClassHeaderRangeInsideTheClass() throws {
+        // `@RestController` is on line 18, `class` on 19: the class body starts a line after the range does.
+        let fits = node(18, 31, [node(21, 25), node(27, 31)])
+        #expect(Syntax.snap([fits], text: try java(), path: "PaymentService.java") == [fits])
+    }
+
     @Test func snapWorksOnRustAndSnapsChildren() throws {
         let src = try fixture("pseudo", "rs")
         let out = try #require(Syntax.snap([node(5, 9, [node(6, 7)])], text: src, path: "pseudo.rs"))

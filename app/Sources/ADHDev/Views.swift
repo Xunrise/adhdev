@@ -67,6 +67,7 @@ struct Dash: View {
         case .project(let a, let p): ProjectScreen(account: a, project: p, flat: false)
         case .task(let ref): TaskScreen(ref: ref)
         case .tickets: TicketsScreen()
+        case .workbench(let t): WorkbenchScreen(ticket: t)
         case .settings: SettingsScreen()
         case .battle: EmptyView()  // shown by `body`
         case .chat(let id): ChatScreen(fight: id)
@@ -91,6 +92,7 @@ struct Sidebar: View {
             entry(.focus, skin.cased("Focus"), skin.ink.good, symbol: "timer")
             entry(.now, skin.cased("Now"), skin.ink.ink, open: store.nowOpen, late: store.nowOverdue)
             entry(.tickets, skin.cased("Tickets"), skin.ink.ink, symbol: "rectangle.split.3x1.fill")
+            entry(.workbench(nil), skin.cased("Workbench"), skin.ink.ink, symbol: "chevron.left.forwardslash.chevron.right")
             Divider().overlay(skin.ink.ink.opacity(0.1)).padding(.vertical, 6)
             ForEach(store.board?.accounts ?? []) { accountRow($0) }
             if !store.recent.isEmpty { recent }
@@ -200,6 +202,7 @@ struct Sidebar: View {
         if target == .home, case .day = nav.screen { on = true }
         if target == .home, nav.screen == .history { on = true }
         if case .client(let a) = target, case .project(let b, _) = nav.screen, a == b { on = true }
+        if case .workbench = target, case .workbench = nav.screen { on = true }
         return JuicyButton(color: color, lift: 1.04, radius: 8, fireOnPress: true, action: { nav.go(target) }) {
             HStack {
                 if let symbol {
