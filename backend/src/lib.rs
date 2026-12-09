@@ -30,4 +30,5 @@ pub mod tools;
 pub mod tui;
 pub mod units;
 pub mod util;
+pub mod workbench;
 pub mod xp;

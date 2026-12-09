@@ -669,6 +669,18 @@ pub const TOOLS: &[Tool] = &[
         params: &[("id", "unit id")],
         run: |c, a| crate::units::delete(&c.db()?, int_arg(&a, "id")?),
     },
+    Tool {
+        name: "workbench.run",
+        desc: "Run a check in a ticket's repo (Cargo only; the root needs a Cargo.toml): unit = cargo test <test>, check = cargo check --all-targets, test = cargo test, lint = cargo clippy --all-targets. Returns {kind, ok, code, secs, output (last ~200 lines), first_error (null on a pass)}",
+        params: &[("ticket", "ticket key"), ("kind", "unit | check | test | lint"), ("test", "test name, for kind unit")],
+        run: |c, a| crate::workbench::run(&c.db()?, &a),
+    },
+    Tool {
+        name: "workbench.files",
+        desc: "The repo's files (git ls-files --cached --others --exclude-standard) as {files: [paths relative to the repo root]}",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::workbench::files(&c.db()?, &str_arg(&a, "ticket")?),
+    },
 ];
 
 pub(crate) fn str_arg(a: &Value, k: &str) -> Result<String> {
@@ -1099,6 +1111,8 @@ mod tests {
             "unit.update",
             "unit.list",
             "unit.delete",
+            "workbench.run",
+            "workbench.files",
         ] {
             assert!(names.contains(&n), "{n}");
         }
