@@ -1,0 +1,13 @@
+{"nodes":[
+{"id":"s1","kind":"steer","turn":1,"at":"2026-12-01T10:00:00Z","text":"Add restarts"},
+{"id":"l1","kind":"leg","turn":1,"at":"2026-12-01T10:05:00Z","headline":"Restarts work","changes":[
+ {"text":"Restart","status":"Shipped","unasked":false,"found":false},
+ {"text":"Retry button","status":"Not asked for","unasked":true,"found":false},
+ {"text":"Old crash","status":"Found, left alone","unasked":false,"found":true},
+ {"text":"Docs","status":"Ready","unasked":false,"found":false},
+ {"text":"Fifth","status":"Done","unasked":false,"found":false}],
+ "areas":{"app":2},"started":"2026-12-01T10:00:00Z","ended":"2026-12-01T10:05:00Z","extra":1},
+{"id":"c1-0","kind":"ev","turn":1,"at":"2026-12-01T10:05:00Z","text":"tests 41 green","ev":"ok"},
+{"id":"e9","kind":"ev","turn":null,"at":"2026-12-01T10:06:00Z","text":"ticket moved","ev":"ok"},
+{"id":"l2","kind":"leg","turn":2,"at":"2026-12-01T11:00:00Z","areas":{}}],
+"edges":[{"from":"s1","to":"l1","kind":"route"},{"from":"l1","to":"c1-0","kind":"evidence"}]}

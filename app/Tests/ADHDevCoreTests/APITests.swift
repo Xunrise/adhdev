@@ -180,3 +180,14 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(try await old.thread("K-1") == ThreadPage(turns: [], more: false))
     }
 }
+
+extension APITests {
+    @Test func routeGetsAndMissingIsEmpty() async throws {
+        let sample = try fixture("route-sample")
+        let ok = api { _ in (200, sample) }
+        #expect(try await ok.route("K-1").nodes.count == 5)
+        #expect(StubProtocol.requests.last?.url?.path == "/api/acp/K-1/route")
+        let old = api { _ in (404, Data(#"{"error":"not found"}"#.utf8)) }
+        #expect(try await old.route("K-1").nodes.isEmpty)
+    }
+}
