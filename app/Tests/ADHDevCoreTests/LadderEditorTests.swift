@@ -41,6 +41,15 @@ struct ProjectionTests {
         #expect(steps.rows.contains { $0.depth == 2 && $0.kind == .summary(open: false) || $0.depth == 2 && $0.kind == .summary(open: true) })
     }
 
+    @Test func aCodeRowMapsBackToTheSourceAndSummaryRowsDoNot() throws {
+        let src = "a {\n  x\n}\n"
+        let starts = TextLines.starts(src)
+        let p = Projection.build(lines: lines(src), tree: PseudoTree(summary: "f", nodes: [node(1, 3)]), zoom: .steps, toggled: [])
+        let code = try #require(p.rows.first { $0.kind == .code && $0.line == 1 })
+        #expect(p.sourceOffset(forDisplay: code.range.location + 1, lineStarts: starts) == 4 + 1)
+        #expect(p.sourceOffset(forDisplay: 0, lineStarts: starts) == nil)
+    }
+
     @Test func clickingFlipsOneNodeAndTheFlipSurvivesOtherToggles() throws {
         let base = try project(.sections)
         let first = try #require(base.rows.first { $0.depth == 1 && $0.id != nil && $0.kind == .summary(open: false) })

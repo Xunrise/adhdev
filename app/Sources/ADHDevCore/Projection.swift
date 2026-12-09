@@ -85,4 +85,10 @@ public struct Projection: Sendable {
     public func row(at offset: Int) -> Row? {
         rows.last { $0.range.location <= offset }
     }
+
+    /// The source offset a display offset on a code row stands for; nil on summary and gap rows.
+    public func sourceOffset(forDisplay offset: Int, lineStarts: [Int]) -> Int? {
+        guard let r = row(at: offset), r.kind == .code, r.line < lineStarts.count else { return nil }
+        return lineStarts[r.line] + min(offset - r.range.location, r.range.length)
+    }
 }

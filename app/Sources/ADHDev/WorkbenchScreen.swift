@@ -42,6 +42,8 @@ struct WorkbenchScreen: View {
                 fileTree.frame(width: 210)
                 Divider().overlay(skin.ink.ink.opacity(0.1))
                 VStack(spacing: 0) {
+                    zoomBar
+                    Divider().overlay(skin.ink.ink.opacity(0.1))
                     CodeEditor(model: model, skin: skin)
                     hoverStrip
                     if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
@@ -57,8 +59,25 @@ struct WorkbenchScreen: View {
             Button("") { model.save() }.keyboardShortcut("s", modifiers: .command)
             Button("") { Task { await model.run(.unit) } }.keyboardShortcut("r", modifiers: .command)
             Button("") { Task { await model.run(.check) } }.keyboardShortcut("b", modifiers: .command)
+            ForEach(Zoom.allCases, id: \.self) { z in
+                Button("") { model.zoom = z }.keyboardShortcut(KeyEquivalent(Character("\(z.rawValue + 1)")), modifiers: .command)
+            }
         }
         .opacity(0).allowsHitTesting(false)
+    }
+
+    // MARK: Zoom bar
+
+    /// ⌘1 to ⌘4, and where the pseudocode on screen came from.
+    private var zoomBar: some View {
+        HStack(spacing: 8) {
+            ForEach(Zoom.allCases, id: \.self) { z in
+                Chip(label: "\(z.label) ⌘\(z.rawValue + 1)", on: model.zoom == z, color: skin.ink.primary) { model.zoom = z }
+            }
+            Spacer()
+            if model.zoom != .code { Text(model.pseudoSource).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1) }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
     // MARK: Header and toolbar

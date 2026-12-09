@@ -59,13 +59,16 @@ struct CodeEditor: NSViewRepresentable {
         tv.selectedTextAttributes = [.backgroundColor: NSColor(skin.ink.primary).withAlphaComponent(0.3)]
         context.coordinator.ruler?.skin = skin
 
-        if tv.string != model.text {
-            tv.string = model.text
+        let projection = model.projection
+        tv.isEditable = projection == nil
+        let display = projection?.text ?? model.text
+        if tv.string != display {
+            tv.string = display
             tv.undoManager?.removeAllActions()
             tv.setSelectedRange(NSRange(location: 0, length: 0))
         }
         tv.refreshLineStarts()
-        paint(storage)
+        if let projection { paint(projection, storage) } else { paint(storage) }
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
             model.pendingSelection = nil
             tv.window?.makeFirstResponder(tv)
@@ -97,6 +100,43 @@ struct CodeEditor: NSViewRepresentable {
         storage.endEditing()
     }
 
+    /// Pseudo rows: summaries in a reading face with their marks muted, the file's own line in the primary colour,
+    /// gap rows quiet, and code rows with their token colours.
+    private func paint(_ p: Projection, _ storage: NSTextStorage) {
+        let all = NSRange(location: 0, length: storage.length)
+        storage.beginEditing()
+        storage.setAttributes([.font: CodeTextView.font, .foregroundColor: NSColor(skin.ink.ink)], range: all)
+        let starts = model.lineStarts, tokens = model.tokens
+        let summaryFont = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+        for row in p.rows where NSMaxRange(row.range) <= storage.length {
+            switch row.kind {
+            case .summary, .gap:
+                let isGap: Bool = if case .gap = row.kind { true } else { false }
+                let ink = isGap ? skin.ink.muted : row.depth == 0 ? skin.ink.primary : skin.ink.ink
+                storage.addAttributes([.foregroundColor: NSColor(ink), .font: isGap ? CodeTextView.font : summaryFont], range: row.range)
+                storage.addAttributes([.foregroundColor: NSColor(skin.ink.muted), .font: CodeTextView.font],
+                                      range: NSRange(location: row.range.location, length: min(row.markLength, row.range.length)))
+            case .code:
+                storage.addAttribute(.foregroundColor, value: NSColor(skin.ink.ink).withAlphaComponent(0.75), range: row.range)
+                guard row.line < starts.count else { continue }
+                let src = NSRange(location: starts[row.line], length: row.range.length)
+                // Tokens are sorted by start; the first that can touch this line, by binary search.
+                var lo = 0, hi = tokens.count
+                while lo < hi { let mid = (lo + hi) / 2; if NSMaxRange(tokens[mid].range) <= src.location { lo = mid + 1 } else { hi = mid } }
+                var i = lo
+                while i < tokens.count, tokens[i].range.location < NSMaxRange(src) {
+                    let part = NSIntersectionRange(tokens[i].range, src)
+                    if part.length > 0 {
+                        storage.addAttribute(.foregroundColor, value: NSColor(color(tokens[i].kind)),
+                                             range: NSRange(location: row.range.location + part.location - src.location, length: part.length))
+                    }
+                    i += 1
+                }
+            }
+        }
+        storage.endEditing()
+    }
+
     private func color(_ kind: Syntax.TokenKind) -> Color {
         switch kind {
         case .keyword: skin.ink.xp
@@ -117,7 +157,7 @@ struct CodeEditor: NSViewRepresentable {
         init(model: WorkbenchModel) { self.model = model }
 
         func textDidChange(_ n: Notification) {
-            guard let tv = n.object as? CodeTextView else { return }
+            guard let tv = n.object as? CodeTextView, tv.isEditable else { return }
             tv.refreshLineStarts()
             MainActor.assumeIsolated { model.edited(tv.string) }
             ruler?.needsDisplay = true
@@ -215,11 +255,20 @@ final class CodeTextView: NSTextView {
 
     // MARK: Mouse
 
-    /// ⌘-click: go to definition.
+    /// In the pseudo view a click on a summary or gap row opens or closes it, and a double-click on a code row edits it at
+    /// Code zoom. Anywhere, ⌘-click goes to the definition.
     override func mouseDown(with event: NSEvent) {
-        if event.modifierFlags.contains(.command), let model {
-            let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
-            Task { @MainActor in await model.definition(at: index) }
+        guard let model else { return super.mouseDown(with: event) }
+        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        if let p = model.projection, let row = p.row(at: index) {
+            if let id = row.id { model.toggle(id); return }
+            if event.clickCount == 2, let source = model.sourceOffset(forDisplay: index) {
+                model.showCode(at: source)
+                return
+            }
+        }
+        if event.modifierFlags.contains(.command), let source = model.sourceOffset(forDisplay: index) {
+            Task { @MainActor in await model.definition(at: source) }
             return
         }
         super.mouseDown(with: event)
@@ -282,18 +331,17 @@ final class LineRuler: NSRulerView {
         bounds.fill()
         guard let tv = textView else { return }
         let caretLine = TextLines.line(containing: tv.selectedRange().location, starts: tv.lineStarts)
-        let errors = model.errorLines, tests = model.testLines
         let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
         for l in visibleLines() {
-            guard let (source, summary) = model.sourceLine(ofDisplayLine: l.line + 1) else { continue }
-            let ink = NSColor(l.line == caretLine ? skin.ink.ink : skin.ink.muted).withAlphaComponent(summary ? 0.5 : 1)
-            let label = NSAttributedString(string: "\(source)", attributes: [.font: font, .foregroundColor: ink])
+            guard let g = model.gutter(displayLine: l.line + 1) else { continue }
+            let ink = NSColor(l.line == caretLine ? skin.ink.ink : skin.ink.muted).withAlphaComponent(g.summary ? 0.5 : 1)
+            let label = NSAttributedString(string: "\(g.number)", attributes: [.font: font, .foregroundColor: ink])
             let size = label.size()
             label.draw(at: NSPoint(x: width - 18 - size.width, y: l.y + (l.height - size.height) / 2))
-            if tests[source] != nil {
+            if g.test != nil {
                 NSAttributedString(string: "▶", attributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor(skin.ink.good)])
                     .draw(at: NSPoint(x: width - 13, y: l.y + (l.height - 11) / 2))
-            } else if errors.contains(source) {
+            } else if g.error {
                 NSColor(skin.ink.danger).setFill()
                 NSBezierPath(ovalIn: NSRect(x: width - 12, y: l.y + l.height / 2 - 3, width: 6, height: 6)).fill()
             }
@@ -304,7 +352,7 @@ final class LineRuler: NSRulerView {
     override func mouseDown(with event: NSEvent) {
         let y = convert(event.locationInWindow, from: nil).y
         guard let hit = visibleLines().first(where: { y >= $0.y && y < $0.y + $0.height }),
-              let (source, _) = model.sourceLine(ofDisplayLine: hit.line + 1), let name = model.testLines[source] else { return }
+              let name = model.gutter(displayLine: hit.line + 1)?.test else { return }
         Task { @MainActor in await model.run(.unit, test: name) }
     }
 
