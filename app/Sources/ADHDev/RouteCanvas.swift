@@ -11,6 +11,10 @@ struct RouteCanvas: View {
     let act: (String, NoteArgs) -> Void
     @Binding var open: Int?
     let post: (Note) -> AnyView
+    /// The card to select and centre on when the canvas opens; nil fits the whole route.
+    var focus: String?
+    /// Back to the chat at a card (nil: the chat as it was).
+    let openChat: (String?) -> Void
     @State private var scale = 1.0
     @State private var offset = CGSize.zero
     @State private var size = CGSize.zero
@@ -42,6 +46,7 @@ struct RouteCanvas: View {
                     ForEach(route.nodes.filter { shown.contains($0.id) }, id: \.id) { n in
                         if let r = layout.nodes[n.id] {
                             card(n).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                                .onTapGesture(count: 2) { if n.kind != "ev" { openChat(n.id) } }
                                 .onTapGesture { selected = selected == n.id ? nil : n.id }
                         }
                     }
@@ -59,10 +64,13 @@ struct RouteCanvas: View {
             .onContinuousHover { if case .active(let p) = $0 { hover = p } else { hover = nil } }
             .gesture(MagnifyGesture()
                 .onChanged { v in zoom(by: v.magnification / lastMagnification, at: v.startLocation); lastMagnification = v.magnification }
-                .onEnded { _ in lastMagnification = 1 })
+                .onEnded { v in
+                    lastMagnification = 1
+                    if let s = selected, v.magnification > 1, scale >= ZoomLevel.chatFrom { openChat(s) }
+                })
             .onAppear {
                 size = geo.size
-                fit(layout)
+                if let f = focus, layout.nodes[f] != nil { selected = f; center(layout) } else { fit(layout) }
                 scroll.install { e in
                     guard let p = hover else { return false }
                     if e.modifierFlags.contains(.command) || e.modifierFlags.contains(.control) { zoom(by: exp(e.scrollingDeltaY * 0.01), at: p) }
@@ -75,7 +83,10 @@ struct RouteCanvas: View {
             .onChange(of: geo.size) { _, s in size = s }
         }
         .background(skin.ink.stage)
-        .background { Button("") { selected = nil }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false) }
+        .background {
+            Button("") { selected = nil }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
+            Button("") { openChat(selected) }.keyboardShortcut(.downArrow, modifiers: .command).opacity(0).allowsHitTesting(false)
+        }
     }
 
     // MARK: what shows
@@ -232,11 +243,14 @@ struct RouteCanvas: View {
 
     private func hud(_ layout: RouteLayout) -> some View {
         HStack(spacing: 2) {
+            if let s = selected, layout.nodes[s] != nil, route.nodes.first(where: { $0.id == s })?.kind != "ev" {
+                hudButton("Open chat here") { openChat(s) }.padding(.horizontal, 6)
+            }
             hudButton("−") { zoom(by: 1 / 1.25, at: CGPoint(x: size.width / 2, y: size.height / 2)) }
             Text("\(Int(scale * 100))%").font(skin.font(.code, 10, .heavy)).frame(width: 40)
             hudButton("+") { zoom(by: 1.25, at: CGPoint(x: size.width / 2, y: size.height / 2)) }
             hudButton("Fit") { fit(layout) }
-            hudButton("0") { latest(layout) }
+            hudButton("0") { center(layout) }.help("100%, centred on the selection or the end of the route")
         }
         .padding(4).foregroundColor(skin.ink.ink)
         .background(Capsule().fill(skin.ink.shade).overlay(Capsule().stroke(skin.ink.ink.opacity(0.2))))
@@ -259,11 +273,15 @@ struct RouteCanvas: View {
         offset = CGSize(width: size.width / 2 - layout.bounds.midX * s, height: size.height / 2 - layout.bounds.midY * s)
     }
 
-    /// 100% on the newest end of the route.
-    private func latest(_ layout: RouteLayout) {
-        let end = layout.nodes.values.map(\.maxX).max() ?? 0, top = layout.nodes.values.map(\.minY).min() ?? 0
+    /// 100%, centred on the selected card, else on the newest end of the route.
+    private func center(_ layout: RouteLayout) {
         scale = 1
-        offset = CGSize(width: min(40, size.width - 40 - end), height: 60 - top)
+        if let r = selected.flatMap({ layout.nodes[$0] }) {
+            offset = CGSize(width: size.width / 2 - r.midX, height: size.height / 2 - r.midY)
+        } else {
+            let end = layout.nodes.values.map(\.maxX).max() ?? 0, top = layout.nodes.values.map(\.minY).min() ?? 0
+            offset = CGSize(width: min(40, size.width - 40 - end), height: 60 - top)
+        }
     }
 }
 

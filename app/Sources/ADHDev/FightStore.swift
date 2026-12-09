@@ -133,6 +133,15 @@ final class FightStore {
         return n
     }
 
+    /// Loads older pages until `turn` is there; stops when there are no more or a page adds nothing.
+    func load(_ key: String, through turn: Int) async {
+        let t = thread(key)
+        while t.more, let first = t.turns.first?.id, first > turn {
+            await loadOlder(key)
+            if t.turns.first?.id == first { break }
+        }
+    }
+
     /// The page before the oldest loaded turn.
     func loadOlder(_ key: String) async {
         let t = thread(key)

@@ -1,11 +1,12 @@
 import ADHDevCore
 import SwiftUI
 
-/// What a turn changed: headline, one row per change with its status, and what Claude checked. Rows are not
-/// clickable until the canvas exists.
+/// What a turn changed: headline, one row per change with its status, and what Claude checked. A row opens the canvas.
 struct ChangeCardView: View {
     @Environment(\.skin) private var skin
     let card: ChangeCard
+    /// A click on a row opens the canvas on this card's leg.
+    var open: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -24,6 +25,7 @@ struct ChangeCardView: View {
                     Spacer(minLength: 8)
                     Text(r.status).font(skin.font(.label, 11, .heavy)).foregroundColor(r.tone == .ok ? skin.ink.good : skin.ink.warn)
                 }
+                .contentShape(Rectangle()).onTapGesture(perform: open).help("Show on the route")
             }
             ForEach(card.evidence, id: \.self) { e in
                 Text("✓ \(e)").font(skin.font(.body, 11)).foregroundColor(skin.ink.good)

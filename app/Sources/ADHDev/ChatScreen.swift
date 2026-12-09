@@ -19,6 +19,8 @@ struct ChatScreen: View {
     @State private var starting = false
     @State private var openNote: Int?
     @State private var canvas = false
+    @State private var canvasFocus: String?
+    private static let zoom = Animation.easeInOut(duration: 0.3)
     /// The open post-it's title as typed; closing it commits or drops it.
     @State private var draft = ""
     @AppStorage(Prefs.Key.readerClean) private var clean = true
@@ -57,15 +59,20 @@ struct ChatScreen: View {
             Divider().overlay(skin.ink.ink.opacity(0.1))
             if canvas {
                 RouteCanvas(route: thread.route, notes: thread.notes, act: { name, args in Task { await fights.note(key, name, args) } },
-                            open: $openNote) { n in AnyView(postIt(n.id, key, thread)) }.id(key)
+                            open: $openNote, post: { n in AnyView(postIt(n.id, key, thread)) }, focus: canvasFocus,
+                            openChat: { toChat(key, thread, $0) }).id(key)
+                    .transition(.scale(scale: 3).combined(with: .opacity))
             } else {
                 ThreadList(thread: thread, key: key, ui: ui, clean: clean, atBottom: $atBottom, latest: latest, jump: jump,
+                           openRoute: { toCanvas(thread, focus: RouteJump.leg(ofTurn: $0, in: thread.route)) },
                            answer: { n, q in ui.answering = AnswerPin(key: key, number: n, question: q); focused = true },
                            quote: { text = Quote.insert($0, into: text); focused = true }).id(key)
+                    .simultaneousGesture(MagnifyGesture().onEnded { if $0.magnification < 0.75 { toCanvas(thread) } })
                 PermissionStrip(key: key).padding(.top, 8)
                 if let a = ui.answering, a.key == key { pin(a) }
                 Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
                          send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
+                    .transition(.scale(scale: 0.2).combined(with: .opacity))
             }
         }
         .onChange(of: openNote) { old, n in
@@ -79,6 +86,7 @@ struct ChatScreen: View {
             }
             draft = thread.notes.first { $0.id == n }?.title ?? ""
         }
+        .background { Button("") { if !canvas { toCanvas(thread) } }.keyboardShortcut(.upArrow, modifiers: .command).opacity(0).allowsHitTesting(false) }
         .watchSessions([key])
         .task(id: key) { await fights.loadThread(key) }
     }
@@ -110,7 +118,7 @@ struct ChatScreen: View {
             Button { Task { await addNote(key) } } label: { Text("+ Note").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             Button { fresh = true; focused = true } label: { Text("+ New").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
-            Button { canvas.toggle(); if !canvas { focused = true } } label: {
+            Button { if canvas { toChat(key, thread, nil) } else { toCanvas(thread) } } label: {
                 Text(canvas ? "Chat" : "Route").font(skin.font(.label, 12, .heavy)).textCase(skin.caps)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(Capsule().stroke(skin.ink.ink.opacity(0.2)))
@@ -118,6 +126,26 @@ struct ChatScreen: View {
             FocusDock()
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    /// Chat to canvas: the canvas opens with `focus` (default the newest leg) selected and centred.
+    private func toCanvas(_ thread: ThreadModel, focus: String? = nil) {
+        canvasFocus = focus ?? RouteJump.current(thread.route)
+        withAnimation(Self.zoom) { canvas = true }
+    }
+
+    /// Canvas to chat, landing on the card's message: older pages load until it is there (or the nearest turn will do).
+    private func toChat(_ key: String, _ thread: ThreadModel, _ node: String?) {
+        Task {
+            if let node, let turn = RouteJump.turn(of: node, in: thread.route) { await fights.load(key, through: turn) }
+            let id = node.flatMap { RouteJump.message(for: $0, in: thread.route, loaded: thread.turns.map(\.id)) }
+            withAnimation(Self.zoom) { canvas = false }
+            focused = true
+            // the list scrolls to the end as it opens; the jump comes after
+            guard let id else { return }
+            try? await Task.sleep(for: .milliseconds(700))
+            jump = ThreadJump(id: id, seq: (jump?.seq ?? 0) + 1)
+        }
     }
 
     /// A new note starts pinned, so it has a tab (and a popover) to live in.
