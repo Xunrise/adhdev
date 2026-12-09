@@ -31,6 +31,7 @@ public struct RouteGroups: Equatable, Sendable {
     public let details: [String: [RouteDetail.Line]]
 
     public init(_ route: RouteGraph, title: String) {
+        let route = route.withoutBranches
         // turns: a node without one (a ticket event) joins the turn before it
         var keys: [Int] = [], last: Int?
         for n in route.nodes { if let t = n.turn { last = t }; keys.append(last ?? route.nodes.compactMap(\.turn).first ?? 0) }

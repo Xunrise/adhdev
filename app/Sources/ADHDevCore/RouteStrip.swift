@@ -9,12 +9,23 @@ public enum RouteStrip {
         public let turn: Int
         public let at: String
         public let text: String
+        /// A step of the session this one branched from: shown dimmed, before its own.
+        public var inherited = false
         public var id: Int { turn }
         public var messageID: String { "p\(turn)" }
     }
 
     /// What starts a gate: the replies the workflow offers as buttons.
     static let gates = ["Feels right", "Write them", "Approve", "Ship it"]
+
+    /// A branch's items: the parent's steps before the branch point (the route marks them inherited), then its own.
+    public static func items(_ turns: [Turn], route: RouteGraph) -> [Item] {
+        let before = route.nodes.filter { $0.inherited == true && ($0.kind == "steer" || $0.kind == "gate") }.compactMap { n -> Item? in
+            guard let turn = n.turn, let text = n.text else { return nil }
+            return Item(kind: n.kind == "gate" ? .gate : .say, turn: turn, at: n.at ?? "", text: text, inherited: true)
+        }
+        return before + items(turns)
+    }
 
     /// Oldest first, as the turns are. A briefing counts by what it showed you (a task started from a sentence keeps
     /// that sentence in `shown`); one that showed nothing, and empty prompts, are skipped.

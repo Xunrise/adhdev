@@ -51,6 +51,7 @@ public struct RouteLayout: Equatable, Sendable {
 
     /// `route` nodes arrive in time order; the spine keeps it. Evidence hanging off a leg is stacked under that leg.
     public init(_ route: RouteGraph, notes: [Note]) {
+        let route = route.withoutBranches
         let hanging = Dictionary(route.edges.filter { $0.kind == "evidence" }.map { ($0.to, $0.from) }, uniquingKeysWith: { a, _ in a })
         let unasked = Set(route.edges.filter { $0.kind == "unasked" }.map(\.to))
         let legH = Self.size(of: "leg").height
