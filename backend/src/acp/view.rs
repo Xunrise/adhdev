@@ -274,6 +274,15 @@ pub fn system_prompt(key: &str, title: &str, body: &str, workflow: &str) -> Stri
     )
 }
 
+/// The system prompt of an automatic run (`auto:<ticket>`): one unit at a time, driven by the daemon.
+pub fn auto_prompt(ticket: &str, title: &str) -> String {
+    format!(
+        "You are working inside ADHDev's automatic ladder run for ticket {ticket}: {title}.\n\
+         The daemon sends you one unit of the ladder at a time, each with a failing test to make pass. \
+         Work in the current directory. Keep replies short."
+    )
+}
+
 /// The quest giver: a planning agent for the prep screen. It grooms work into round-sized quests.
 pub fn quest_giver_prompt(minutes: f64) -> String {
     format!(
@@ -354,6 +363,8 @@ struct Permission {
     title: Value,
     kind: Value,
     options: Value,
+    /// The whole `toolCall` of the request (locations, raw input), for the automatic runs' policy.
+    call: Value,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -526,6 +537,7 @@ impl View {
             title,
             kind: params["toolCall"]["kind"].clone(),
             options: params["options"].clone(),
+            call: params["toolCall"].clone(),
         });
         self.state = State::Needs;
     }
@@ -542,6 +554,13 @@ impl View {
         self.state = State::Working;
         self.note("answer", &name, at);
         Ok(id)
+    }
+
+    /// The pending permission's tool call and the id of its `allow_once` option, when it has one.
+    pub fn permission_call(&self) -> Option<(Value, Option<String>)> {
+        let p = self.permission.as_ref()?;
+        let once = p.options.as_array()?.iter().find(|o| o["kind"] == "allow_once");
+        Some((p.call.clone(), once.and_then(|o| o["optionId"].as_str()).map(String::from)))
     }
 
     /// Drops the pending permission (the user cancels); returns the id of the agent's request to answer.

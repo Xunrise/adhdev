@@ -1,4 +1,5 @@
 pub mod acp;
+pub mod auto;
 pub mod board;
 pub mod cli;
 pub mod connections;

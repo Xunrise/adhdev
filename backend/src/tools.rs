@@ -687,6 +687,24 @@ pub const TOOLS: &[Tool] = &[
         params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to")],
         run: |c, a| crate::pseudo::summarise(&c.db()?, &a),
     },
+    Tool {
+        name: "auto.start",
+        desc: "Start an automatic run on a ticket's ladder: Claude (session `auto:<ticket>`, in the ticket's repo) works the units with a red check (test_name) one at a time, at most 3 tries each; the daemon records red_msg, steps, change, diff, secs on each unit. It answers Claude's file-edit and shell permissions inside the repo and leaves the rest pending. One run per ticket. Returns the status. Needs the daemon",
+        params: &[("ticket", "ticket key"), ("autoplay", "optional: false stops after each green (default true)")],
+        run: |c, a| crate::auto::start_tool(c, &a),
+    },
+    Tool {
+        name: "auto.stop",
+        desc: "Stop the ticket's automatic run and interrupt Claude's turn. Returns the status. Needs the daemon",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::auto::stop(c, &str_arg(&a, "ticket")?),
+    },
+    Tool {
+        name: "auto.status",
+        desc: "The ticket's automatic run: {ticket, session, running, autoplay, unit (id), idx, try, phase}; phase is \"idle\" when there was none. The units carry the rest. Needs the daemon",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::auto::status(c, &str_arg(&a, "ticket")?),
+    },
 ];
 
 pub(crate) fn str_arg(a: &Value, k: &str) -> Result<String> {
@@ -1120,6 +1138,9 @@ mod tests {
             "workbench.run",
             "workbench.files",
             "pseudo.summarise",
+            "auto.start",
+            "auto.stop",
+            "auto.status",
         ] {
             assert!(names.contains(&n), "{n}");
         }

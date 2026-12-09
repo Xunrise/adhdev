@@ -24,6 +24,8 @@ use view::{State, View};
 
 /// Sessions of the quest giver live under `quest:<project>`, a namespace ticket keys never use.
 pub const QUEST_PREFIX: &str = "quest:";
+/// Sessions of automatic ladder runs live under `auto:<ticket>` (see `crate::auto`).
+pub const AUTO_PREFIX: &str = "auto:";
 
 const THREAD_DEFAULT: usize = 50;
 const THREAD_MAX: usize = 200;
@@ -150,16 +152,22 @@ pub struct Session {
     view: Mutex<View>,
     child: Mutex<Option<Child>>,
     reader: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Bumped on every change of the view and once a turn is stored; `Hub::wait_turn` sleeps on it.
+    tick: tokio::sync::watch::Sender<u64>,
 }
 
 impl Session {
+    fn bump(&self) {
+        self.tick.send_modify(|n| *n += 1);
+    }
+
     fn at(&self) -> String {
         iso_from_ms(self.ctx.now())
     }
 
     /// The ticket this session fights, which the combo signals are about. The quest giver has none.
     fn boss(&self) -> Option<&str> {
-        Some(self.key.as_str()).filter(|k| !k.starts_with(QUEST_PREFIX))
+        Some(self.key.as_str()).filter(|k| !k.starts_with(QUEST_PREFIX) && !k.starts_with(AUTO_PREFIX))
     }
 
     fn state(&self) -> State {
@@ -185,6 +193,7 @@ impl Session {
             let out = f(&mut v);
             (out, before, v.state)
         };
+        self.bump();
         if let Some(boss) = self.boss() {
             if !before.waiting() && after.waiting() {
                 emit(&self.ctx, boss, "wait", None);
@@ -241,6 +250,11 @@ impl Session {
     /// Stores the turn that just ended (or was cut short). The record is taken under the lock, the insert runs
     /// outside it; a failure is logged and never reaches the user.
     fn persist_turn(&self) {
+        self.store_turn();
+        self.bump();
+    }
+
+    fn store_turn(&self) {
         let (rec, sid, cwd) = {
             let mut v = lock(&self.view);
             (v.turn_record(&self.at()), v.session_id.clone(), v.cwd.clone())
@@ -360,6 +374,8 @@ pub struct Hub {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     // ponytail: one launch at a time; a hung handshake (30 s at most) delays other starts. Per-key if it matters.
     launch: tokio::sync::Mutex<()>,
+    /// The automatic runs by ticket key (see `crate::auto`).
+    pub auto: Mutex<HashMap<String, Arc<crate::auto::Run>>>,
 }
 
 impl Hub {
@@ -370,6 +386,7 @@ impl Hub {
             spawn,
             sessions: Mutex::new(HashMap::new()),
             launch: tokio::sync::Mutex::new(()),
+            auto: Mutex::new(HashMap::new()),
         });
         *lock(&ctx.acp) = Arc::downgrade(&hub);
         hub
@@ -420,6 +437,19 @@ impl Hub {
                 seed: a.prompt.clone(),
                 shown: a.shown.clone(),
                 kind: "quest",
+                stored: stored_id,
+            });
+        }
+        if let Some(ticket) = key.strip_prefix(AUTO_PREFIX) {
+            let t = tickets::get(&conn, ticket)?;
+            let cwd = tickets::repo_path(&conn, &t.repo)?.ok_or_else(|| anyhow!("repo {} has no path", t.repo))?;
+            let system = view::auto_prompt(ticket, &t.title);
+            return Ok(Prepared {
+                cwd,
+                system,
+                seed: a.prompt.clone(),
+                shown: a.shown.clone(),
+                kind: "auto",
                 stored: stored_id,
             });
         }
@@ -499,6 +529,7 @@ impl Hub {
             view: Mutex::new(View::new(&p.cwd)),
             child: Mutex::new(t.child),
             reader: Mutex::new(None),
+            tick: tokio::sync::watch::channel(0).0,
         });
         let reader = tokio::spawn({
             let s = s.clone();
@@ -624,6 +655,47 @@ impl Hub {
             }
         }
         Ok(s.json())
+    }
+
+    /// Waits for the turn after turn id `since` of `key` to be stored and returns its row
+    /// `{id, reply, tools, stop_reason, error}`. A pending permission goes to `decide` (given the tool call):
+    /// when it says yes the request is answered with its `allow_once` option, otherwise it stays pending for
+    /// the user. Fails when the session ends without a turn. Sleeps on the session's change signal.
+    pub async fn wait_turn(&self, key: &str, since: i64, decide: &(dyn Fn(&Value) -> bool + Sync)) -> Result<Value> {
+        let s = self.get(key).ok_or_else(|| NotFound(format!("no ACP session for {key}")))?;
+        let mut rx = s.tick.subscribe();
+        loop {
+            let row = {
+                let conn = self.ctx.db()?; // not held across an await: a connection is not Send
+                crate::db::rows(
+                    &conn,
+                    "SELECT id, reply, tools, stop_reason, error FROM acp_turns WHERE key=? AND id>? ORDER BY id DESC LIMIT 1",
+                    params![key, since],
+                )?
+            };
+            if let Some(mut t) = row.into_iter().next() {
+                t["tools"] = t["tools"].as_str().and_then(|x| serde_json::from_str(x).ok()).unwrap_or(json!([]));
+                return Ok(t);
+            }
+            let pending = lock(&s.view).permission_call();
+            if let Some((call, Some(once))) = pending {
+                if decide(&call) {
+                    self.permission(key, &once).await?;
+                    continue;
+                }
+            }
+            if s.state() == State::Ended {
+                bail!("the session ended: {}", lock(&s.view).error.clone().unwrap_or_default());
+            }
+            if rx.changed().await.is_err() {
+                bail!("the session is gone");
+            }
+        }
+    }
+
+    /// The newest stored turn id of a session, 0 when it has none.
+    pub fn last_turn(&self, key: &str) -> Result<i64> {
+        Ok(self.ctx.db()?.query_row("SELECT COALESCE(MAX(id),0) FROM acp_turns WHERE key=?", [key], |r| r.get(0))?)
     }
 
     /// Answers the pending permission request with one of its options.

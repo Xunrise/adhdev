@@ -28,7 +28,7 @@ fn tail(output: &str) -> String {
     lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n")
 }
 
-fn repo_root(conn: &Connection, ticket: &str) -> Result<PathBuf> {
+pub(crate) fn repo_root(conn: &Connection, ticket: &str) -> Result<PathBuf> {
     let t = tickets::get(conn, ticket)?;
     let path = tickets::repo_path(conn, &t.repo)?.ok_or_else(|| anyhow!("repo {} has no path", t.repo))?;
     Ok(PathBuf::from(path))
