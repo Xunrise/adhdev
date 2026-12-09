@@ -116,7 +116,20 @@ final class FightStore {
         if let last = t.turns.last?.id, last != t.routedAt, let r = try? await api.route(key) {
             t.routedAt = last
             t.setCards(ChangeCard.cards(from: r))
+            await loadNotes(key)
         }
+    }
+
+    func loadNotes(_ key: String) async {
+        if let n = try? await api.notes(key) { thread(key).setNotes(n) }
+    }
+
+    /// Runs a `note.*` tool, then refetches the session's notes. Returns the note the tool answered with.
+    @discardableResult
+    func note(_ key: String, _ name: String, _ args: NoteArgs) async -> Note? {
+        let n = await board.call(name, args, as: Note.self)
+        await loadNotes(key)
+        return n
     }
 
     /// The page before the oldest loaded turn.

@@ -100,6 +100,12 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE acp_turns ADD COLUMN head_before TEXT;
      ALTER TABLE acp_turns ADD COLUMN head_after TEXT;
      ALTER TABLE acp_turns ADD COLUMN dirty TEXT;",
+    "CREATE TABLE notes(
+        id INTEGER PRIMARY KEY, key TEXT NOT NULL, title TEXT NOT NULL,
+        lines TEXT NOT NULL DEFAULT '[]', was TEXT NOT NULL DEFAULT '[]',
+        pinned INTEGER NOT NULL DEFAULT 0, suggested INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0,
+        by TEXT NOT NULL DEFAULT 'you', turn INTEGER, x REAL, y REAL, created TEXT NOT NULL);
+     CREATE INDEX notes_key ON notes(key);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -245,6 +251,21 @@ mod tests {
         assert_eq!(t[0], serde_json::json!({"phase": null, "ready": 0, "confirmed": 0}));
         let p = rows(&c, "SELECT ship_mode, after_ship FROM projects", []).unwrap();
         assert_eq!(p[0], serde_json::json!({"ship_mode": null, "after_ship": null}));
+    }
+
+    #[test]
+    fn v14_adds_notes_to_a_v13_database() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(13).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        drop(c);
+        let c = open(&path).unwrap();
+        c.execute("INSERT INTO notes(key, title, created) VALUES('A-1','t','x')", []).unwrap();
+        let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v, 14);
     }
 
     #[test]

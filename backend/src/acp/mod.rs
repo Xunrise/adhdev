@@ -269,6 +269,13 @@ impl Session {
                     dirty
                 ],
             )?;
+            // Claude's `note:` lines become suggested notes; they never fail the turn
+            let turn = c.last_insert_rowid();
+            if let Some(ch) = view::changes(&t.reply) {
+                if let Err(e) = crate::notes::suggest(&c, &self.key, turn, &ch.notes) {
+                    eprintln!("acp: {} notes: {e:#}", self.key);
+                }
+            }
             Ok(())
         });
         if let Err(e) = r {

@@ -9,6 +9,7 @@ pub mod focus;
 pub mod http;
 pub mod install;
 pub mod items;
+pub mod notes;
 pub mod onboard;
 pub mod palaver;
 pub mod panes;

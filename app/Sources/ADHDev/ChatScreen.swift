@@ -17,6 +17,9 @@ struct ChatScreen: View {
     @State private var atBottom = true
     @State private var latest = 0
     @State private var starting = false
+    @State private var openNote: Int?
+    /// The open post-it's title as typed; closing it commits or drops it.
+    @State private var draft = ""
     @AppStorage(Prefs.Key.readerClean) private var clean = true
     @FocusState private var focused: Bool
 
@@ -49,6 +52,7 @@ struct ChatScreen: View {
         let thread = fights.thread(key)
         return VStack(spacing: 0) {
             header(key, thread)
+            NoteRail(notes: thread.notes, open: $openNote) { n in AnyView(postIt(n.id, key, thread)) }
             Divider().overlay(skin.ink.ink.opacity(0.1))
             ThreadList(thread: thread, key: key, ui: ui, clean: clean, atBottom: $atBottom, latest: latest, jump: jump,
                        answer: { n, q in ui.answering = AnswerPin(key: key, number: n, question: q); focused = true },
@@ -57,6 +61,17 @@ struct ChatScreen: View {
             if let a = ui.answering, a.key == key { pin(a) }
             Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
                      send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
+        }
+        .onChange(of: openNote) { old, n in
+            if n != nil { focused = false }
+            if let old, old != n, let s = thread.notes.first(where: { $0.id == old })?.title {
+                switch NoteEdit.close(draft: draft, stored: s) {
+                case .commit(let t): Task { await fights.note(key, "note.update", NoteArgs(id: old, title: t)) }
+                case .dismiss: Task { await fights.note(key, "note.dismiss", NoteArgs(id: old)) }
+                case .keep: break
+                }
+            }
+            draft = thread.notes.first { $0.id == n }?.title ?? ""
         }
         .watchSessions([key])
         .task(id: key) { await fights.loadThread(key) }
@@ -86,6 +101,7 @@ struct ChatScreen: View {
             if !atBottom {
                 Button { latest += 1 } label: { Text("↓ latest").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             }
+            Button { Task { await addNote(key) } } label: { Text("+ Note").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             Button { fresh = true; focused = true } label: { Text("+ New").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
             Text("Route").font(skin.font(.label, 12, .heavy)).textCase(skin.caps)
@@ -95,6 +111,20 @@ struct ChatScreen: View {
             FocusDock()
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    /// A new note starts pinned, so it has a tab (and a popover) to live in.
+    private func addNote(_ key: String) async {
+        guard let n = await fights.note(key, "note.add", NoteArgs(key: key)) else { return }
+        await fights.note(key, "note.pin", NoteArgs(id: n.id, pinned: true))
+        openNote = n.id
+    }
+
+    /// The post-it of note `id`, read live from the thread so edits show at once.
+    @ViewBuilder private func postIt(_ id: Int, _ key: String, _ thread: ThreadModel) -> some View {
+        if let n = thread.notes.first(where: { $0.id == id }) {
+            PostItView(note: n, title: $draft, act: { name, args in Task { await fights.note(key, name, args) } }, close: { openNote = nil })
+        }
     }
 
     private func pin(_ p: AnswerPin) -> some View {

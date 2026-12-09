@@ -206,6 +206,11 @@ struct ThreadList: View {
                         if item.message.role == .claude, !item.message.live, let c = item.message.turn.flatMap({ thread.cards[$0] }) {
                             ChangeCardView(card: c)
                         }
+                        if item.message.role == .claude, !item.message.live, let t = item.message.turn {
+                            ForEach(thread.notes.filter { $0.by == "claude" && $0.turn == t }) { n in
+                                PinItRow(note: n) { Task { await fights.note(key, "note.pin", NoteArgs(id: n.id, pinned: true)) } }
+                            }
+                        }
                     }
                     Color.clear.frame(height: 1).id("end")
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("thread")).minY } action: { y in

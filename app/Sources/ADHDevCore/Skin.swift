@@ -83,6 +83,8 @@ public enum CozyHex {
     /// Night elements: the window, and the pastel coats and room (fills only, never text).
     public static let dusk = "#3B3046"
     public static let lamp = "#F2C879"
+    /// The post-it: fill only; its text is `ink` on it.
+    public static let postit = "#F6DF8E"
     public static let rug = "#DDBFA3"
     public static let blanket = "#B9A5D6"
     /// Natural coats: ginger, cream, grey, fawn. A cat keeps its coat in every state; the pill and pose show the state.

@@ -69,6 +69,8 @@ final class ThreadModel {
     private(set) var cleanItems: [ReaderItem] = []
     /// Change cards by the turn they close, from the route.
     private(set) var cards: [Int: ChangeCard] = [:]
+    /// The session's notes, by id.
+    private(set) var notes: [Note] = []
     /// The newest stored turn the cards were fetched for.
     var routedAt: Int?
     private(set) var history: [ThreadHistory.Group] = []
@@ -90,6 +92,7 @@ final class ThreadModel {
         refresh()
     }
 
+    func setNotes(_ n: [Note]) { if n != notes { notes = n } }
     func setCards(_ c: [Int: ChangeCard]) { if c != cards { cards = c } }
 
     func setLive(_ v: SessionView?) {
