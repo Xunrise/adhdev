@@ -28,5 +28,6 @@ pub mod tickets;
 pub mod tmux;
 pub mod tools;
 pub mod tui;
+pub mod units;
 pub mod util;
 pub mod xp;

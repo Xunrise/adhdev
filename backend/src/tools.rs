@@ -645,17 +645,41 @@ pub const TOOLS: &[Tool] = &[
         params: &[("key", "session key")],
         run: |c, a| Ok(json!({"notes": notes::list(&c.db()?, &str_arg(&a, "key")?)?})),
     },
+    Tool {
+        name: "unit.add",
+        desc: "Add a unit (one failing test to make pass) to a ticket's ladder, after its last one. Returns the unit",
+        params: &[("ticket", "ticket key"), ("title", "what the unit does"), ("test_name", "optional test name"), ("test_code", "optional test source"), ("check_cmd", "optional check command"), ("card", "optional card text"), ("files", "optional array of file paths")],
+        run: |c, a| crate::units::add(&c.db()?, &a),
+    },
+    Tool {
+        name: "unit.update",
+        desc: "Change fields of a unit: title, test_name, test_code, check_cmd, card, files, status (todo|red|green|stopped), tries, help_level, red_msg, green_msg, secs, diff, change, steps, started, greened. Returns the unit",
+        params: &[("id", "unit id"), ("...", "the fields to set; null clears red_msg, green_msg, secs, diff, change, started, greened")],
+        run: |c, a| crate::units::update(&c.db()?, &a),
+    },
+    Tool {
+        name: "unit.list",
+        desc: "A ticket's units in order, as {units: [...]}; files and steps come back as JSON",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::units::list(&c.db()?, &str_arg(&a, "ticket")?).map(|u| json!({"units": u})),
+    },
+    Tool {
+        name: "unit.delete",
+        desc: "Delete a unit. The others keep their idx, so the order is unchanged",
+        params: &[("id", "unit id")],
+        run: |c, a| crate::units::delete(&c.db()?, int_arg(&a, "id")?),
+    },
 ];
 
-fn str_arg(a: &Value, k: &str) -> Result<String> {
+pub(crate) fn str_arg(a: &Value, k: &str) -> Result<String> {
     opt_str(a, k).ok_or_else(|| anyhow!("{k} required"))
 }
 
-fn int_arg(a: &Value, k: &str) -> Result<i64> {
+pub(crate) fn int_arg(a: &Value, k: &str) -> Result<i64> {
     a[k].as_i64().ok_or_else(|| anyhow!("{k} must be an integer"))
 }
 
-fn opt_int(a: &Value, k: &str) -> Result<Option<i64>> {
+pub(crate) fn opt_int(a: &Value, k: &str) -> Result<Option<i64>> {
     if a[k].is_null() {
         return Ok(None);
     }
@@ -669,7 +693,7 @@ fn num(a: &Value, k: &str, default: f64) -> Result<f64> {
     a[k].as_f64().ok_or_else(|| anyhow!("{k} must be a number"))
 }
 
-fn opt_str(a: &Value, k: &str) -> Option<String> {
+pub(crate) fn opt_str(a: &Value, k: &str) -> Option<String> {
     a[k].as_str().filter(|s| !s.is_empty()).map(String::from)
 }
 
@@ -1071,6 +1095,10 @@ mod tests {
             "pane.up",
             "pane.layout",
             "adhd.summary",
+            "unit.add",
+            "unit.update",
+            "unit.list",
+            "unit.delete",
         ] {
             assert!(names.contains(&n), "{n}");
         }
