@@ -191,3 +191,17 @@ extension APITests {
         #expect(try await old.route("K-1").nodes.isEmpty)
     }
 }
+
+extension APITests {
+    @Test func notesGetAndMissingIsEmpty() async throws {
+        let body = Data(#"{"notes":[{"id":1,"key":"K-1","title":"Fast","lines":[{"text":"a","mark":"ok","ev":"c3-0"}],"was":["Slow"],"pinned":true,"suggested":false,"away":false,"by":"you","turn":null,"x":null,"y":null,"created":"t"}]}"#.utf8)
+        let ok = api { _ in (200, body) }
+        let n = try await ok.notes("K-1")
+        #expect(n.map(\.title) == ["Fast"])
+        #expect(n[0].lines == [Note.Line(text: "a", mark: "ok", ev: "c3-0")])
+        #expect(n[0].was == ["Slow"])
+        #expect(StubProtocol.requests.last?.url?.path == "/api/acp/K-1/notes")
+        let old = api { _ in (404, Data(#"{"error":"not found"}"#.utf8)) }
+        #expect(try await old.notes("K-1").isEmpty)
+    }
+}
