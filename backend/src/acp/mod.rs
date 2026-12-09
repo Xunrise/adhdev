@@ -241,15 +241,17 @@ impl Session {
     /// Stores the turn that just ended (or was cut short). The record is taken under the lock, the insert runs
     /// outside it; a failure is logged and never reaches the user.
     fn persist_turn(&self) {
-        let (rec, sid) = {
+        let (rec, sid, cwd) = {
             let mut v = lock(&self.view);
-            (v.turn_record(&self.at()), v.session_id.clone())
+            (v.turn_record(&self.at()), v.session_id.clone(), v.cwd.clone())
         };
         let Some(t) = rec else { return };
+        let head_after = crate::route::head(&cwd);
+        let dirty = head_after.is_some().then(|| json!(crate::route::dirty(&cwd)).to_string());
         let r = self.ctx.db().and_then(|c| {
             c.execute(
-                "INSERT INTO acp_turns(key, session, kind, started, ended, prompt, reply, tools, stop_reason, error, shown)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO acp_turns(key, session, kind, started, ended, prompt, reply, tools, stop_reason, error, shown, head_before, head_after, dirty)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 params![
                     self.key,
                     sid,
@@ -261,7 +263,10 @@ impl Session {
                     t.tools.to_string(),
                     t.stop_reason,
                     t.error,
-                    t.shown
+                    t.shown,
+                    t.head_before,
+                    head_after,
+                    dirty
                 ],
             )?;
             Ok(())
@@ -284,9 +289,11 @@ impl Session {
     /// A user turn (or the seed): returns at once, the agent's answer ends it in the background.
     fn begin(self: &Arc<Self>, text: String, seed: bool, shown: Option<String>) -> Result<()> {
         let at = self.at();
+        let head = crate::route::head(&lock(&self.view).cwd);
         let sid = self.mutate(|v| {
             v.begin_turn(&text, seed, &at).map(|()| {
                 v.show(shown);
+                v.set_head_before(head);
                 v.session_id.clone()
             })
         })?;

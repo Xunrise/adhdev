@@ -188,6 +188,60 @@ pub fn objectives(body: &str) -> (usize, usize) {
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Change {
+    pub text: String,
+    pub status: String,
+    /// The status says "not asked for": work the user did not request.
+    pub unasked: bool,
+    /// The status says "found": work Claude came across.
+    pub found: bool,
+}
+
+/// The fenced `changes` block that ends a turn that changed something: what the app's change card shows.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Changes {
+    pub headline: String,
+    pub changes: Vec<Change>,
+    pub checked: Vec<String>,
+    pub notes: Vec<String>,
+}
+
+/// Parses the first ```` ```changes ```` block of a reply; a missing, unterminated or headline-less block is `None`.
+/// Lines beyond 4 changes are dropped.
+pub fn changes(reply: &str) -> Option<Changes> {
+    let mut lines = reply.lines().map(str::trim).skip_while(|l| *l != "```changes").skip(1);
+    let mut c = Changes { headline: String::new(), changes: vec![], checked: vec![], notes: vec![] };
+    loop {
+        let l = lines.next()?; // unterminated: None
+        if l.starts_with("```") {
+            break;
+        }
+        if let Some(h) = l.strip_prefix("headline:") {
+            c.headline = h.trim().into();
+        } else if let Some(x) = l.strip_prefix("checked:") {
+            c.checked.push(x.trim().into());
+        } else if let Some(x) = l.strip_prefix("note:") {
+            c.notes.push(x.trim().into());
+        } else if let Some(x) = l.strip_prefix("- ") {
+            let (text, status) = x.split_once('|').unwrap_or((x, ""));
+            let status = status.trim().to_string();
+            let s = status.to_lowercase();
+            if c.changes.len() < 4 && !text.trim().is_empty() {
+                c.changes.push(Change {
+                    text: text.trim().into(),
+                    unasked: s.contains("not asked"),
+                    found: s.contains("found"),
+                    status,
+                });
+            }
+        }
+    }
+    c.checked.retain(|x| !x.is_empty());
+    c.notes.retain(|x| !x.is_empty());
+    (!c.headline.is_empty()).then_some(c)
+}
+
 /// Instructions appended to Claude Code's system prompt for a boss: its ticket, and the reply tags the dashboard
 /// renders differently.
 /// `workflow` is the project's workflow text (empty when the ticket's repo belongs to no project).
@@ -203,7 +257,15 @@ pub fn system_prompt(key: &str, title: &str, body: &str, workflow: &str) -> Stri
          [[ask]] a question you need answered before you can go on.\n\
          [[warn]] something the user should know but does not have to act on.\n\
          [[error]] something failed or blocks you.\n\
-         Prefer several short tagged lines over one long paragraph.{workflow}"
+         Prefer several short tagged lines over one long paragraph.\n\n\
+         End any turn that changed something the user would notice in the app with a fenced block, exactly:\n\
+         ```changes\n\
+         headline: one line in words the user sees in the app\n\
+         - a change in app-visible words | status (shipped, not clicked through, not asked for, found by Claude)\n\
+         checked: the evidence (tests 41 green, checked live: restarts)\n\
+         note: optional suggestion worth pinning\n\
+         ```\n\
+         At most 4 `- ` lines. Skip the block when nothing visible changed.{workflow}"
     )
 }
 
@@ -259,6 +321,7 @@ struct Turn {
     shown: Option<String>,
     started: String,
     error: Option<String>,
+    head_before: Option<String>,
 }
 
 /// A finished (or cut short) turn, as stored in `acp_turns`.
@@ -276,6 +339,8 @@ pub struct TurnRecord {
     pub tools: Value,
     pub stop_reason: Option<String>,
     pub error: Option<String>,
+    /// The session's git HEAD when the turn began (see `View::set_head_before`).
+    pub head_before: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -365,7 +430,8 @@ impl View {
         self.tools.clear();
         self.logged = 0;
         self.stop_reason = None;
-        self.turn = Some(Turn { prompt: text.into(), seed, shown: None, started: at.into(), error: None });
+        self.turn =
+            Some(Turn { prompt: text.into(), seed, shown: None, started: at.into(), error: None, head_before: None });
         self.note("user", text, at);
         Ok(())
     }
@@ -382,6 +448,13 @@ impl View {
         }
     }
 
+    /// Sets the git HEAD the turn in progress started from.
+    pub fn set_head_before(&mut self, head: Option<String>) {
+        if let Some(t) = &mut self.turn {
+            t.head_before = head;
+        }
+    }
+
     /// Takes the turn in progress as a record to store; `None` when there is none (so it is taken once).
     pub fn turn_record(&mut self, ended: &str) -> Option<TurnRecord> {
         let t = self.turn.take()?;
@@ -395,6 +468,7 @@ impl View {
             tools: json!(self.tools),
             stop_reason: self.stop_reason.clone(),
             error: t.error,
+            head_before: t.head_before,
         })
     }
 
@@ -779,6 +853,51 @@ mod tests {
         );
         assert_eq!(s["segments"][3]["text"], "last");
         assert!(s["permission"].is_null() && s["context"].is_null() && s.get("log").is_none());
+    }
+
+    #[test]
+    fn a_turn_record_carries_the_head_the_turn_started_from() {
+        let mut v = ready();
+        v.begin_turn("go", false, AT).unwrap();
+        v.set_head_before(Some("abc".into()));
+        assert_eq!(v.turn_record(AT).unwrap().head_before.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn the_changes_block_parses_with_flags_and_caps_at_four() {
+        let r = "Done.\n```changes\nheadline: Tasks restart\n- A moved task restarts | shipped\n\
+                 - Blocker rows | Not asked for\n- Pill | found by Claude\n- no status\n- fifth\n- sixth | x\n\
+                 checked: tests 41 green\nchecked: checked live: restarts\nnote: pin the restart\n```\nmore";
+        let c = changes(r).unwrap();
+        assert_eq!(c.headline, "Tasks restart");
+        assert_eq!(c.changes.len(), 4, "extra lines dropped");
+        let flags: Vec<_> = c.changes.iter().map(|x| (x.unasked, x.found)).collect();
+        assert_eq!(flags, [(false, false), (true, false), (false, true), (false, false)]);
+        assert_eq!((c.changes[0].text.as_str(), c.changes[0].status.as_str()), ("A moved task restarts", "shipped"));
+        assert_eq!(c.changes[3].status, "");
+        assert_eq!(c.checked, ["tests 41 green", "checked live: restarts"]);
+        assert_eq!(c.notes, ["pin the restart"]);
+    }
+
+    #[test]
+    fn a_missing_or_malformed_changes_block_is_none() {
+        for r in [
+            "",
+            "just words",
+            "```changes\nheadline: never closed\n- a | b",
+            "```changes\n- no headline | x\n```",
+            "```changes\nheadline:\n```",
+            "```rust\nheadline: wrong fence\n```",
+            "```changes\n%%%junk\n```",
+        ] {
+            assert_eq!(changes(r), None, "{r:?}");
+        }
+        assert!(changes("```changes\nheadline: h\n```").unwrap().changes.is_empty());
+    }
+
+    #[test]
+    fn the_system_prompt_asks_for_the_changes_block() {
+        assert!(system_prompt("D-1", "t", "b", "").contains("```changes"));
     }
 
     #[test]

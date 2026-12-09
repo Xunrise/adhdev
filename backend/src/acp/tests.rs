@@ -1162,3 +1162,27 @@ async fn the_relaunch_route_restarts_fresh_in_the_tickets_new_repo() {
     let cwd: String = conn.query_row("SELECT cwd FROM acp_sessions WHERE key=?", [&k], |r| r.get(0)).unwrap();
     assert_eq!(cwd, "/tmp");
 }
+
+#[tokio::test]
+async fn the_route_endpoint_serves_the_fold_and_is_empty_for_an_unknown_key() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    s.ctx
+        .db()
+        .unwrap()
+        .execute(
+            "INSERT INTO acp_turns(key,kind,started,ended,prompt,reply) VALUES('DEM-1','user','2026-12-01T10:00:00.000Z',
+             '2026-12-01T10:01:00.000Z','go','```changes\nheadline: Done\n- Row | not asked for\nchecked: tests green\n```')",
+            [],
+        )
+        .unwrap();
+    let (st, v) = send(&r, req("GET", "/api/acp/DEM-1/route", H, false, "")).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["nodes"][0]["kind"], "steer");
+    assert_eq!((v["nodes"][1]["kind"].as_str(), v["nodes"][1]["headline"].as_str()), (Some("leg"), Some("Done")));
+    assert_eq!(v["nodes"][2]["ev"], "ok");
+    assert_eq!(v["edges"][0], json!({"from": "s1", "to": "l1", "kind": "unasked"}));
+    assert_eq!(v["edges"][1]["kind"], "evidence");
+    let (st, v) = send(&r, req("GET", "/api/acp/DEM-99/route", H, false, "")).await;
+    assert_eq!((st, v), (StatusCode::OK, json!({"nodes": [], "edges": []})));
+}

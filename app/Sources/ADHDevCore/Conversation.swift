@@ -241,12 +241,16 @@ public enum ThreadClean {
                 guard let s = m.shown, !s.isEmpty else { return nil }
                 return ThreadMessage(id: m.id, role: .you, blocks: [.text(s)], turn: m.turn, round: m.round, at: m.at, live: m.live)
             }
-            let blocks = m.blocks.filter {
+            let blocks: [ThreadMessage.Block] = m.blocks.filter {
                 switch $0 {
                 case .tools: false
                 case .note(let kind, _): kind != "warn"
                 default: true
                 }
+            }.compactMap {
+                guard m.role == .claude, case .text(let t) = $0 else { return $0 }
+                let s = ChangesBlock.strip(t)
+                return s.isEmpty ? nil : .text(s)
             }
             guard !blocks.isEmpty else { return nil }
             m = ThreadMessage(id: m.id, role: m.role, blocks: blocks, turn: m.turn, round: m.round, at: m.at, live: m.live)

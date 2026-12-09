@@ -90,6 +90,13 @@ public actor API {
         } catch APIError.server(404, _) { return ThreadPage(turns: [], more: false) }
     }
 
+    /// The session's route; an older daemon without it yields an empty one.
+    public func route(_ key: String) async throws -> RouteGraph {
+        do {
+            return try decode(RouteGraph.self, from: try await send("GET", Self.acpPath(key, "route"), body: nil), decoder: Board.decoder)
+        } catch APIError.server(404, _) { return RouteGraph(nodes: [], edges: []) }
+    }
+
     /// `POST /api/acp/:key/<action>` (start, prompt, permission, cancel, stop); answers with the new view.
     public func acp(_ key: String, _ action: String, _ args: some Encodable = [String: String]()) async throws -> SessionView {
         let data = try await send("POST", Self.acpPath(key, action), body: try JSONEncoder().encode(args))
