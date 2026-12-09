@@ -5,7 +5,7 @@ use crate::ctx::Ctx;
 use crate::panes::{self, Sel};
 use crate::projects::{self, Service};
 use crate::tickets::{self, NewTicket, Ticket};
-use crate::{connections, focus, items, notes, palaver, settings, summary};
+use crate::{connections, focus, items, notes, palaver, review, settings, summary};
 use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
@@ -368,6 +368,12 @@ pub const TOOLS: &[Tool] = &[
         desc: "End the running block as completed (default) or abandoned. A running round is finished with the same outcome. Returns {outcome, xp, break_min (minutes of break on offer after a completed focus block), round}",
         params: &[("outcome", "completed (default) or abandoned")],
         run: |c, a| focus::stop(&c.db()?, c.now(), &opt_str(&a, "outcome").unwrap_or_else(|| "completed".into())),
+    },
+    Tool {
+        name: "focus.review",
+        desc: "Digest of a focus block's window across sessions: duration, per-session legs and counts (shipped, unasked, found), evidence gained by pinned notes, XP. Defaults to the latest focus block",
+        params: &[("block", "optional block id")],
+        run: |c, a| review::digest(&c.db()?, opt_int(&a, "block")?, c.now()),
     },
     Tool {
         name: "round.start",
@@ -1042,6 +1048,7 @@ mod tests {
             "focus.start",
             "focus.adjust",
             "focus.stop",
+            "focus.review",
             "round.start",
             "round.read",
             "round.finish",

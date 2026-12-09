@@ -8,6 +8,8 @@ struct ChatScreen: View {
     @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
+    @Environment(BoardStore.self) private var board
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let fight: Int?
     @State private var text = ""
     @State private var ui = FightUI()
@@ -20,6 +22,9 @@ struct ChatScreen: View {
     @State private var openNote: Int?
     @State private var canvas = false
     @State private var canvasFocus: String?
+    /// The end-of-block review on the canvas: the digest, the cards to replay and how many have lit.
+    @State private var review: (digest: ReviewDigest, ids: [String], lit: Int)?
+    @State private var replaying: Task<Void, Never>?
     private static let zoom = Animation.easeInOut(duration: 0.3)
     /// The open post-it's title as typed; closing it commits or drops it.
     @State private var draft = ""
@@ -60,7 +65,16 @@ struct ChatScreen: View {
             if canvas {
                 RouteCanvas(route: thread.route, notes: thread.notes, title: fights.boss(key)?.boss.title ?? key, act: { name, args in Task { await fights.note(key, name, args) } },
                             open: $openNote, post: { n in AnyView(postIt(n.id, key, thread)) }, focus: canvasFocus,
-                            openChat: { toChat(key, thread, $0) }, branch: { branch(key, $0) }, openBranch: open).id(key)
+                            openChat: { toChat(key, thread, $0) }, branch: { branch(key, $0) }, openBranch: open,
+                            lit: review.map { Set($0.ids.prefix($0.lit)) }, fitTo: review?.ids ?? []).id(key)
+                    .overlay(alignment: .bottom) {
+                        if let r = review, r.lit >= r.ids.count {
+                            ReviewBanner(digest: r.digest, breakMin: board.breakOffer,
+                                         takeBreak: { if let m = board.breakOffer { Task { await board.startBreak(m) } }; endReview(); toChat(key, thread, nil) },
+                                         backToChat: { endReview(); toChat(key, thread, nil) })
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
                     .transition(.scale(scale: 3).combined(with: .opacity))
             } else {
                 ThreadList(thread: thread, key: key, ui: ui, clean: clean, atBottom: $atBottom, latest: latest, jump: jump,
@@ -88,6 +102,9 @@ struct ChatScreen: View {
             draft = thread.notes.first { $0.id == n }?.title ?? ""
         }
         .background { Button("") { if !canvas { toCanvas(thread) } }.keyboardShortcut(.upArrow, modifiers: .command).opacity(0).allowsHitTesting(false) }
+        .onChange(of: board.focus?.last?.id) { _, _ in
+            if let last = board.focus?.last, board.focus?.active == nil { blockEnded(key, last) }
+        }
         .watchSessions([key])
         .task(id: key) { await fights.loadThread(key) }
     }
@@ -138,8 +155,30 @@ struct ChatScreen: View {
     /// Chat to canvas: the canvas opens with `focus` (default the newest leg) selected and centred.
     private func toCanvas(_ thread: ThreadModel, focus: String? = nil) {
         canvasFocus = focus ?? RouteJump.current(thread.route)
-        withAnimation(Self.zoom) { canvas = true }
+        withAnimation(reduceMotion ? nil : Self.zoom) { canvas = true }
     }
+
+    /// A focus block ended while this chat shows: if the session has cards in the block, zoom out and replay them
+    /// one by one, then the banner. Otherwise nothing: the dock already offers the break.
+    private func blockEnded(_ key: String, _ last: LastBlock) {
+        guard last.kind == "focus", last.outcome == "completed" else { return }
+        replaying?.cancel()
+        replaying = Task {
+            guard let d = await board.call("focus.review", ReviewArgs(block: last.id), as: ReviewDigest.self) else { return }
+            let thread = fights.thread(key), ids = Review.replay(thread.route, d)
+            guard !ids.isEmpty, !Task.isCancelled else { return }
+            review = (d, ids, reduceMotion ? ids.count : 0)
+            toCanvas(thread)
+            guard !reduceMotion else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            while !Task.isCancelled, let r = review, r.lit < ids.count {
+                review?.lit = r.lit + 1
+                try? await Task.sleep(for: .seconds(Review.step))
+            }
+        }
+    }
+
+    private func endReview() { replaying?.cancel(); review = nil }
 
     /// Canvas to chat, landing on the card's message: older pages load until it is there (or the nearest turn will do).
     private func toChat(_ key: String, _ thread: ThreadModel, _ node: String?) {

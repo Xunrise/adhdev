@@ -20,6 +20,9 @@ struct RouteCanvas: View {
     /// Starts a branch at a turn; opens a branch's chat.
     let branch: (Int) -> Void
     let openBranch: (String) -> Void
+    /// The end-of-block replay: the cards lit so far (the rest dim; nil is no replay), and the cards the canvas fits to.
+    var lit: Set<String>?
+    var fitTo: [String] = []
     @State private var scale = 1.0
     @State private var offset = CGSize.zero
     @State private var size = CGSize.zero
@@ -60,7 +63,7 @@ struct RouteCanvas: View {
                     ForEach(route.nodes.filter { shown.contains($0.id) }, id: \.id) { n in
                         if layout.nodes[n.id] != nil, let f = nodeFrame(n.id, layout) {
                             card(n, f.size, expanded: false).overlay(alignment: .leading) { if n.kind != "gate", let c = phaseColor(groups.phaseOf[n.id]) { stripe(c) } }
-                                .opacity(n.inherited == true ? 0.45 : 1)
+                                .opacity(n.inherited == true ? 0.45 : dim(lit?.contains(n.id)))
                                 .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                                 .onTapGesture(count: 2) { if n.kind != "ev" { openChat(n.id) } }
                                 .onTapGesture { selected = selected == n.id ? nil : n.id; selectedBox = nil }
@@ -70,6 +73,7 @@ struct RouteCanvas: View {
                     ForEach(boxes) { b in
                         let f = boxFrame(b, layout, groups)
                         box(b, groups.detail(b, layout: layout, scale: scale), selectedBox == b.id).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+                            .opacity(dim(lit.map { l in b.members.contains { l.contains($0) } }))
                             .onTapGesture(count: 2) { if let a = b.anchor { openChat(a) } else { split(b, layout, groups) } }
                             .onTapGesture { pick(box: b) }
                             .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -89,6 +93,7 @@ struct RouteCanvas: View {
                 hud(layout).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(12)
             }
             .animation(.easeInOut(duration: 0.25), value: vis)
+            .animation(.easeOut(duration: 0.2), value: lit)
             .coordinateSpace(.named("canvas"))
             .clipped()
             .onContinuousHover { if case .active(let p) = $0 { hover = p } else { hover = nil } }
@@ -100,7 +105,8 @@ struct RouteCanvas: View {
                 })
             .onAppear {
                 size = geo.size
-                if let f = focus, layout.nodes[f] != nil { selected = f; center(layout) } else { fit(layout) }
+                if !fitTo.isEmpty { fit(layout, only: Set(fitTo)) }
+                else if let f = focus, layout.nodes[f] != nil { selected = f; center(layout) } else { fit(layout) }
                 scroll.install { e in
                     guard let p = hover else { return false }
                     if e.modifierFlags.contains(.command) || e.modifierFlags.contains(.control) { zoom(by: exp(e.scrollingDeltaY * 0.01), at: p) }
@@ -476,8 +482,12 @@ struct RouteCanvas: View {
     }
 
     /// Everything that shows at the current scale: cards and boxes, and the notes.
-    private func contentFrame(_ layout: RouteLayout) -> CGRect {
+    private func contentFrame(_ layout: RouteLayout, only: Set<String>? = nil) -> CGRect {
         let groups = groups, vis = vis
+        if let only {
+            let cards = shownCards(vis).filter(only.contains).compactMap { nodeFrame($0, layout) }
+            return (cards + vis.boxes.filter { $0.members.contains(where: only.contains) }.map { boxFrame($0, layout, groups) }).reduce(.null) { $0.union($1) }
+        }
         let base = baseFrames(layout, groups, vis, shownCards(vis))
         return (base + branchFrames(layout, groups, vis, shownCards(vis)).map(\.card)).reduce(CGRect.null) { $0.union($1) }
     }
@@ -524,19 +534,25 @@ struct RouteCanvas: View {
     }
 
     /// Everything in view with a margin: shrinks until the boxes of the level that then shows, and the notes, fit.
-    private func fit(_ layout: RouteLayout) {
+    /// With `only` (the end-of-block replay) it fits those cards alone, at most 100%, above the banner.
+    private func fit(_ layout: RouteLayout, only: Set<String>? = nil) {
         guard layout.bounds.width > 0, size.width > 0 else { return }
-        let low = groups.minScale(layout: layout)
-        var s = min(3, max(low, min(size.width / layout.bounds.width, size.height / layout.bounds.height)))
+        let low = groups.minScale(layout: layout), below = only == nil ? 0 : 110.0
+        let rects = (only ?? []).compactMap { layout.nodes[$0] }
+        let area = rects.dropFirst().reduce(rects.first ?? layout.bounds) { $0.union($1) }, pad = only == nil ? 0.0 : 64
+        var s = min(only == nil ? 3 : 1, max(low, min((size.width - pad) / area.width, (size.height - pad - below) / area.height)))
         for _ in 0..<12 {
             scale = s
-            let r = contentFrame(layout)
-            offset = CGSize(width: size.width / 2 - r.midX + offset.width, height: size.height / 2 - r.midY + offset.height)
-            let c = contentFrame(layout)
-            if c.width <= size.width - 64 && c.height <= size.height - 64 || s <= low { break }
+            let r = contentFrame(layout, only: only)
+            offset = CGSize(width: size.width / 2 - r.midX + offset.width, height: (size.height - below) / 2 - r.midY + offset.height)
+            let c = contentFrame(layout, only: only)
+            if c.width <= size.width - 64 && c.height <= size.height - 64 - below || s <= low { break }
             s = max(low, s * 0.92)
         }
     }
+
+    /// Opacity of a card or box in the replay: lit, dim, or full outside one.
+    private func dim(_ lit: Bool?) -> Double { lit.map { $0 ? 1 : 0.25 } ?? 1 }
 
     /// 100%, centred on the selected card, else on the newest end of the route.
     private func center(_ layout: RouteLayout) {
