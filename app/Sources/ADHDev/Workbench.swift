@@ -29,6 +29,8 @@ final class WorkbenchModel {
 
     private(set) var ticket = ""
     private(set) var repoName = ""
+    /// The ticket's project, for a Shape session started from here.
+    private(set) var project: String?
     private(set) var root: URL?
     private(set) var files: [String] = []
     private(set) var openPath = ""
@@ -51,7 +53,7 @@ final class WorkbenchModel {
     /// A selection the editor applies, and scrolls to, on its next update (go to definition, a problem, a test).
     var pendingSelection: NSRange?
     /// The unit test of the last run, for ⌘R when the caret isn't in one.
-    private var lastTest: String?
+    private(set) var lastTest: String?
 
     // MARK: Pseudocode view
 
@@ -97,6 +99,7 @@ final class WorkbenchModel {
         do {
             let detail = try await api.tool("ticket.get", ["key": ticket], as: TicketDetail.self)
             repoName = detail.repo
+            project = detail.project
             guard let path = try await api.repos().first(where: { $0.name == detail.repo })?.path else {
                 throw APIError.server(status: 404, message: "repo \(detail.repo) has no path")
             }
@@ -151,6 +154,15 @@ final class WorkbenchModel {
         if lspReady { didOpen(path) }
         refreshTokens()
         fileOpened()
+    }
+
+    /// An automatic run changes files behind the editor's back: take the new text when the buffer has no unsaved edits.
+    func reloadFromDisk() {
+        guard !dirty, let root, !openPath.isEmpty,
+              let content = try? String(contentsOf: root.appendingPathComponent(openPath), encoding: .utf8), content != saved else { return }
+        edited(content)
+        saved = content
+        fileSaved()
     }
 
     // MARK: Editing
@@ -405,6 +417,9 @@ final class WorkbenchModel {
                 for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
             }
+        }
+        if let r = env["ADHDEV_WB_REPLACE"], let at = r.range(of: "=>") {
+            edited(text.replacingOccurrences(of: String(r[..<at.lowerBound]), with: String(r[at.upperBound...])))
         }
         if let r = env["ADHDEV_WB_RUN"].flatMap(RunKind.init(rawValue:)) {
             Task { try? await Task.sleep(for: .seconds(2)); await run(r) }

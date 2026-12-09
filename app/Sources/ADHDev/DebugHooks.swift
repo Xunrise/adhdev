@@ -11,6 +11,9 @@ import SwiftUI
 /// - `ADHDEV_SNAP=<png>` writes the key window's contents to that file every 2 s;
 /// - `ADHDEV_WB_FILE=<path>` opens that file in the workbench, `ADHDEV_WB_CARET=<line>[:<col>]` puts the caret there and
 ///   `ADHDEV_WB_RUN=<unit|check|test|lint>` runs it once, `ADHDEV_WB_DEFINE=1` goes to the definition at the caret (read by `WorkbenchModel`);
+/// - the ladder (read by `LadderModel`): `ADHDEV_WB_MODE=<auto|manual>`, `ADHDEV_WB_AUTOPLAY=<0|1>`, `ADHDEV_WB_SELECT=<unit idx>`,
+///   `ADHDEV_WB_START=1` (run), `ADHDEV_WB_ROUTE=1`, `ADHDEV_WB_SHAPE=<first message>`, `ADHDEV_WB_SHAPE_FILE=1`; and
+///   `ADHDEV_WB_REPLACE=<old>=><new>` edits the open buffer (read by `WorkbenchModel`);
 /// - `ADHDEV_PHASE=<proto|spec|plan|build|ship>` draws every boss in that workflow form;
 /// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, a space waits 1.5 s.
 @MainActor

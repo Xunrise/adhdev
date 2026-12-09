@@ -6,7 +6,10 @@ struct WorkbenchScreen: View {
     let ticket: String?
     @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
+    @Environment(FightStore.self) private var fights
     @State private var model = WorkbenchModel()
+    @State private var ladder = LadderModel()
+    @State private var shape = ShapeModel()
     @State private var expanded: Set<String> = []
     @State private var key = ""
 
@@ -14,8 +17,16 @@ struct WorkbenchScreen: View {
         Group {
             if let ticket { workbench(ticket) } else { picker }
         }
-        .task(id: ticket) { if let ticket { await model.load(ticket: ticket) } }
-        .onDisappear { model.stop() }
+        .task(id: ticket) {
+            guard let ticket else { return }
+            await model.load(ticket: ticket)
+            ladder.onTick = { [model] in model.reloadFromDisk() }
+            await ladder.load(ticket: ticket)
+            #if DEBUG
+            ladder.applyDebug(ProcessInfo.processInfo.environment, wb: model, shape: shape, fights: fights)
+            #endif
+        }
+        .onDisappear { model.stop(); ladder.stop() }
     }
 
     /// No ticket yet: name one.
@@ -44,10 +55,17 @@ struct WorkbenchScreen: View {
                 VStack(spacing: 0) {
                     zoomBar
                     Divider().overlay(skin.ink.ink.opacity(0.1))
-                    CodeEditor(model: model, skin: skin)
-                    hoverStrip
-                    if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
+                    switch ladder.center {
+                    case .route: UnitRouteView(ladder: ladder)
+                    case .shape: ShapeView(shape: shape, project: model.project ?? model.repoName, repo: model.repoName) { ladder.center = .editor }
+                    case .editor:
+                        CodeEditor(model: model, skin: skin)
+                        hoverStrip
+                        if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
+                    }
                 }
+                Divider().overlay(skin.ink.ink.opacity(0.1))
+                LadderColumn(ladder: ladder, wb: model, shape: shape).frame(width: 340)
             }
         }
         .background { shortcuts }
@@ -57,7 +75,8 @@ struct WorkbenchScreen: View {
     private var shortcuts: some View {
         Group {
             Button("") { model.save() }.keyboardShortcut("s", modifiers: .command)
-            Button("") { Task { await model.run(.unit) } }.keyboardShortcut("r", modifiers: .command)
+            Button("") { Task { if !ladder.automatic, ladder.current?.runnable == true { await ladder.runCurrent(in: model) } else { await model.run(.unit) } } }
+                .keyboardShortcut("r", modifiers: .command)
             Button("") { Task { await model.run(.check) } }.keyboardShortcut("b", modifiers: .command)
             ForEach(Zoom.allCases, id: \.self) { z in
                 Button("") { model.zoom = z }.keyboardShortcut(KeyEquivalent(Character("\(z.rawValue + 1)")), modifiers: .command)
@@ -72,10 +91,11 @@ struct WorkbenchScreen: View {
     private var zoomBar: some View {
         HStack(spacing: 8) {
             ForEach(Zoom.allCases, id: \.self) { z in
-                Chip(label: "\(z.label) ⌘\(z.rawValue + 1)", on: model.zoom == z, color: skin.ink.primary) { model.zoom = z }
+                Chip(label: "\(z.label) ⌘\(z.rawValue + 1)", on: ladder.center == .editor && model.zoom == z, color: skin.ink.primary) { ladder.center = .editor; model.zoom = z }
             }
+            Chip(label: "Route", on: ladder.center == .route, color: skin.ink.primary) { ladder.center = ladder.center == .route ? .editor : .route }
             Spacer()
-            if model.zoom != .code { Text(model.pseudoSource).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1) }
+            if ladder.center == .editor, model.zoom != .code { Text(model.pseudoSource).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1) }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
