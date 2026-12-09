@@ -19,6 +19,12 @@ public struct ReviewDigest: Decodable, Equatable, Sendable {
     }
 }
 
+/// Arguments of `focus.review`.
+public struct ReviewArgs: Encodable, Sendable {
+    public let block: Int
+    public init(block: Int) { self.block = block }
+}
+
 /// The end-of-block review: which cards the replay lights and what the banner says.
 public enum Review {
     /// Pause between two cards lighting up.

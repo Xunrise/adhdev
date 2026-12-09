@@ -20,6 +20,9 @@ struct RouteCanvas: View {
     /// Starts a branch at a turn; opens a branch's chat.
     let branch: (Int) -> Void
     let openBranch: (String) -> Void
+    /// The end-of-block replay: the cards lit so far (the rest dim; nil is no replay), and the cards the canvas fits to.
+    var lit: Set<String>?
+    var fitTo: [String] = []
     @State private var scale = 1.0
     @State private var offset = CGSize.zero
     @State private var size = CGSize.zero
@@ -60,7 +63,7 @@ struct RouteCanvas: View {
                     ForEach(route.nodes.filter { shown.contains($0.id) }, id: \.id) { n in
                         if layout.nodes[n.id] != nil, let f = nodeFrame(n.id, layout) {
                             card(n, f.size, expanded: false).overlay(alignment: .leading) { if n.kind != "gate", let c = phaseColor(groups.phaseOf[n.id]) { stripe(c) } }
-                                .opacity(n.inherited == true ? 0.45 : 1)
+                                .opacity(n.inherited == true ? 0.45 : dim(lit?.contains(n.id)))
                                 .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                                 .onTapGesture(count: 2) { if n.kind != "ev" { openChat(n.id) } }
                                 .onTapGesture { selected = selected == n.id ? nil : n.id; selectedBox = nil }
@@ -70,6 +73,7 @@ struct RouteCanvas: View {
                     ForEach(boxes) { b in
                         let f = boxFrame(b, layout, groups)
                         box(b, groups.detail(b, layout: layout, scale: scale), selectedBox == b.id).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+                            .opacity(dim(lit.map { l in b.members.contains { l.contains($0) } }))
                             .onTapGesture(count: 2) { if let a = b.anchor { openChat(a) } else { split(b, layout, groups) } }
                             .onTapGesture { pick(box: b) }
                             .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -89,6 +93,7 @@ struct RouteCanvas: View {
                 hud(layout).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(12)
             }
             .animation(.easeInOut(duration: 0.25), value: vis)
+            .animation(.easeOut(duration: 0.2), value: lit)
             .coordinateSpace(.named("canvas"))
             .clipped()
             .onContinuousHover { if case .active(let p) = $0 { hover = p } else { hover = nil } }
@@ -100,7 +105,8 @@ struct RouteCanvas: View {
                 })
             .onAppear {
                 size = geo.size
-                if let f = focus, layout.nodes[f] != nil { selected = f; center(layout) } else { fit(layout) }
+                if !fitTo.isEmpty { fit(to: fitTo, layout) }
+                else if let f = focus, layout.nodes[f] != nil { selected = f; center(layout) } else { fit(layout) }
                 scroll.install { e in
                     guard let p = hover else { return false }
                     if e.modifierFlags.contains(.command) || e.modifierFlags.contains(.control) { zoom(by: exp(e.scrollingDeltaY * 0.01), at: p) }
@@ -537,6 +543,18 @@ struct RouteCanvas: View {
             s = max(low, s * 0.92)
         }
     }
+
+    /// The cards of the block fill the view above the banner, at most 100%; the merging follows from that zoom.
+    private func fit(to ids: [String], _ layout: RouteLayout) {
+        guard let first = layout.nodes[ids.first ?? ""], size.width > 0 else { return fit(layout) }
+        let r = ids.compactMap { layout.nodes[$0] }.reduce(first) { $0.union($1) }
+        let room = CGSize(width: size.width - 64, height: size.height - 160)
+        scale = min(1, max(groups.minScale(layout: layout), min(room.width / max(r.width, 1), room.height / max(r.height, 1))))
+        offset = CGSize(width: size.width / 2 - r.midX * scale, height: (size.height - 100) / 2 - r.midY * scale)
+    }
+
+    /// Opacity of a card or box in the replay: lit, dim, or full outside one.
+    private func dim(_ lit: Bool?) -> Double { lit.map { $0 ? 1 : 0.25 } ?? 1 }
 
     /// 100%, centred on the selected card, else on the newest end of the route.
     private func center(_ layout: RouteLayout) {
