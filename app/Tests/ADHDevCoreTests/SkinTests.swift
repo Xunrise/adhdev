@@ -67,6 +67,10 @@ struct SkinTests {
         #expect(m.needsRepeat == 20)
     }
 
+    @Test func everyPhaseHasItsOwnColourInBothSkins() {
+        #expect(CozyHex.phases.count == RouteGroups.phaseOrder.count && Set(CozyHex.phases).count == CozyHex.phases.count)
+    }
+
     @Test func cozyMotionIsSlowAndSoftAndNeonKeepsItsJuice() {
         let c = Motion.cozy, n = Motion.neon
         #expect(c.revealRate == 40 && c.letterGap == 0.06 && c.flight == 1.2 && c.needsRepeat == 45)

@@ -143,4 +143,19 @@ import Testing
         #expect(seen.contains { $0.boxes.map(\.level) == [1, 1, 1, 1] }, "turns, between cards and phases")
         #expect(RouteGroups.need(of: g.boxes(at: 1)[0]).height <= 3 * 20 + 26, "three lines at most")
     }
+
+    @Test func aWordIsNeverBrokenAndBoxesKeepAGap() {
+        let r = RouteGraph(nodes: [n("s1", "steer", 1, text: "Antidisestablishmentarianism rules", phase: "proto"), n("s2", "steer", 2, text: "Next", phase: "spec")], edges: [])
+        let g = RouteGroups(r, title: "T")
+        let word = g.boxes(at: 1)[0]
+        #expect(RouteGroups.need(of: word).width >= Double("Antidisestablishmentarianism".count) * 8.5, "wide enough for its longest word")
+        #expect(g.phaseOf == ["s1": "proto", "s2": "spec"] && word.phase == "proto" && g.boxes(at: 3)[0].phase == nil)
+        let layout = RouteLayout(r, notes: [])
+        let a = g.boxes(at: 1)[0], b = g.boxes(at: 1)[1]
+        for scale in [0.3, 0.5, 1] {
+            let fa = g.size(a, layout: layout, scale: scale), fb = g.size(b, layout: layout, scale: scale)
+            let right = g.rect(a, in: layout).midX * scale + fa.width / 2, left = g.rect(b, in: layout).midX * scale - fb.width / 2
+            #expect(left - right >= RouteGroups.boxGap - 0.001, "clear gap at \(scale)")
+        }
+    }
 }

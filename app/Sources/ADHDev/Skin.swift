@@ -18,6 +18,8 @@ struct Ink {
     var wantsGlow: Color
     /// A post-it's yellow; text on it is `postitInk`.
     var postit, postitInk: Color
+    /// The ticket phases on the route canvas, in order: fills and stripes, never text.
+    var phases: [Color]
 }
 
 /// What a font is for. The skin decides the design; the call site only says the role.
@@ -146,7 +148,9 @@ extension Skin {
             dusk: Color(red: 0.01, green: 0.01, blue: 0.04), lamp: .yellow, rug: Color(white: 0.1), blanket: .purple,
             pillPrimary: .cyan, pillWarn: Color(red: 1, green: 0.75, blue: 0.2), pillDanger: Color(red: 1, green: 0.25, blue: 0.3), pillMuted: .gray,
             coats: CozyHex.coats.map(hex), wantsGlow: Color(red: 1, green: 0.25, blue: 0.3),
-            postit: Color(red: 1, green: 0.88, blue: 0.4), postitInk: .black),
+            postit: Color(red: 1, green: 0.88, blue: 0.4), postitInk: .black,
+            phases: [Color(red: 0.35, green: 0.65, blue: 1), Color(red: 0.7, green: 0.5, blue: 1), Color(red: 1, green: 0.75, blue: 0.25),
+                     Color(red: 0.3, green: 0.9, blue: 0.5), Color(red: 1, green: 0.4, blue: 0.55)]),
         motion: .neon, colorScheme: .dark, wording: .neon, caps: .uppercase,
         design: { $0 == .title || $0 == .body ? nil : .monospaced },
         radii: { $0 })
@@ -165,7 +169,7 @@ extension Skin {
             pillPrimary: hex(CozyHex.primaryPill), pillWarn: hex(CozyHex.warnPill), pillDanger: hex(CozyHex.dangerPill),
             pillMuted: hex(CozyHex.mutedPill),
             coats: CozyHex.coats.map(hex), wantsGlow: hex(CozyHex.wantsGlow),
-            postit: hex(CozyHex.postit), postitInk: hex(CozyHex.ink)),
+            postit: hex(CozyHex.postit), postitInk: hex(CozyHex.ink), phases: CozyHex.phases.map(hex)),
         motion: .cozy, colorScheme: .light, wording: .cozy, caps: nil,
         design: { switch $0 {
         case .numeral, .title: .serif

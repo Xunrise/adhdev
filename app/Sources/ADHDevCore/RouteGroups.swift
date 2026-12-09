@@ -11,17 +11,22 @@ public struct RouteGroups: Equatable, Sendable {
         public let label: String
         /// The phase name on a phase box.
         public let tag: String?
+        /// The ticket phase (`proto`...`ship`) the box is in; nil for the session box or a route without phases.
+        public let phase: String?
         /// The cards (level 0 ids) it spans.
         public let members: [String]
         /// The card the chat opens on for a turn box.
         public let anchor: String?
     }
 
+    public static let phaseOrder = ["proto", "spec", "plan", "build", "ship"]
     public static let phaseNames = ["proto": "Prototype", "spec": "Requirements", "plan": "Plan", "build": "Build", "ship": "Ship"]
     /// Without logged phase changes, a gate says the next phase has begun.
     static let gates = [("feels right", "spec"), ("write them", "plan"), ("approve", "build"), ("ship it", "ship")]
 
     public let boxes: [Box]
+    /// The phase of each card.
+    public let phaseOf: [String: String]
 
     public init(_ route: RouteGraph, title: String) {
         // turns: a node without one (a ticket event) joins the turn before it
@@ -41,17 +46,20 @@ public struct RouteGroups: Equatable, Sendable {
             let g = nodes[i]
             let leg = g.first { $0.kind == "leg" }, say = g.first { $0.kind == "steer" || $0.kind == "gate" }
             let label = leg?.headline ?? say?.text ?? g[0].text ?? ""
-            return Box(id: "t\(k)", level: 1, label: label, tag: nil, members: g.map(\.id), anchor: (leg ?? say ?? g[0]).id)
+            return Box(id: "t\(k)", level: 1, label: label, tag: nil, phase: phases[i], members: g.map(\.id), anchor: (leg ?? say ?? g[0]).id)
         }
         var runs: [[Int]] = []
         for i in order.indices { if i > 0, phases[i] == phases[i - 1] { runs[runs.count - 1].append(i) } else { runs.append([i]) } }
         for (n, run) in runs.enumerated() {
             let name = phases[run[0]].flatMap { Self.phaseNames[$0] }
             let soFar = run.flatMap { nodes[$0] }.compactMap(\.soFar).last
-            out.append(Box(id: "p\(n)", level: 2, label: soFar ?? name ?? title, tag: name, members: run.flatMap { nodes[$0].map(\.id) }, anchor: nil))
+            out.append(Box(id: "p\(n)", level: 2, label: soFar ?? name ?? title, tag: name, phase: phases[run[0]], members: run.flatMap { nodes[$0].map(\.id) }, anchor: nil))
         }
-        out.append(Box(id: "s", level: 3, label: title, tag: nil, members: route.nodes.map(\.id), anchor: nil))
+        out.append(Box(id: "s", level: 3, label: title, tag: nil, phase: nil, members: route.nodes.map(\.id), anchor: nil))
         boxes = route.nodes.isEmpty ? [] : out
+        var of: [String: String] = [:]
+        for (i, g) in nodes.enumerated() { if let p = phases[i] { for n in g { of[n.id] = p } } }
+        phaseOf = of
     }
 
     private static func gate(_ n: RouteGraph.Node) -> String? {
@@ -64,15 +72,20 @@ public struct RouteGroups: Equatable, Sendable {
 
     /// Where a box is: the cards it spans, with room round them.
     public func rect(_ box: Box, in layout: RouteLayout) -> CGRect {
-        box.members.compactMap { layout.nodes[$0] }.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -RouteLayout.gap / 2, dy: -RouteLayout.gap / 2)
+        box.members.compactMap { layout.nodes[$0] }.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: 0, dy: -RouteLayout.gap / 2)
     }
 
     /// What a label takes on screen at the constant text size: wrapped to at most 3 lines (longer ones end in an
     /// ellipsis), so a long label never needs more than `maxWidth`.
     public static let maxWidth = 190.0
+    /// The clear space kept between neighbouring boxes on screen, whatever the scale.
+    public static let boxGap = 28.0
+    static let charWidth = 8.5
     public static func need(of box: Box) -> CGSize {
-        let w = Double(box.label.count) * 8.5
-        let width = min(w + 24, min(maxWidth, max(110, w / 3 + 24)))
+        let w = Double(box.label.count) * charWidth
+        // a word is never broken: the box is at least as wide as the longest one
+        let word = Double(box.label.split(separator: " ").map(\.count).max() ?? 0) * charWidth + 24
+        let width = max(word, min(w + 24, min(maxWidth, max(110, w / 3 + 24))))
         let lines = min(3, ceil(w / (width - 24)))
         return CGSize(width: width, height: lines * 20 + 26 + (box.tag == nil ? 0 : 16))
     }
@@ -81,12 +94,12 @@ public struct RouteGroups: Equatable, Sendable {
     /// side, so growing taller never collides.
     public func size(_ box: Box, layout: RouteLayout, scale: Double) -> CGSize {
         let r = rect(box, in: layout)
-        return CGSize(width: r.width * scale, height: max(r.height * scale, Self.need(of: box).height))
+        return CGSize(width: max(0, r.width * scale - Self.boxGap), height: max(r.height * scale, Self.need(of: box).height))
     }
 
     /// A box fits when its span is as wide as its label needs.
     public func fits(_ box: Box, layout: RouteLayout, scale: Double) -> Bool {
-        rect(box, in: layout).width * scale >= Self.need(of: box).width
+        rect(box, in: layout).width * scale - Self.boxGap >= Self.need(of: box).width
     }
 
     /// What shows at a scale: boxes, and the cards of turns that can show them.
@@ -119,7 +132,7 @@ public struct RouteGroups: Equatable, Sendable {
     /// The scale below which even the session box cannot hold its label.
     public func minScale(layout: RouteLayout) -> Double {
         guard let s = boxes(at: 3).first else { return ZoomLevel.floorScale }
-        return min(ZoomLevel.floorScale, max(0.02, Self.need(of: s).width / max(rect(s, in: layout).width, 1)))
+        return min(ZoomLevel.floorScale, max(0.02, (Self.need(of: s).width + Self.boxGap) / max(rect(s, in: layout).width, 1)))
     }
 
     /// The scale at which zooming in from `scale` first splits `box`.

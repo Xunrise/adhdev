@@ -83,6 +83,8 @@ public enum CozyHex {
     /// Night elements: the window, and the pastel coats and room (fills only, never text).
     public static let dusk = "#3B3046"
     public static let lamp = "#F2C879"
+    /// The ticket phases on the route canvas, in order (prototype, requirements, plan, build, ship): stripes and fills.
+    public static let phases = ["#5B8DB8", "#8A6FB0", "#C9923F", "#4F9A6A", "#C0605F"]
     /// The post-it: fill only; its text is `ink` on it.
     public static let postit = "#F6DF8E"
     public static let rug = "#DDBFA3"

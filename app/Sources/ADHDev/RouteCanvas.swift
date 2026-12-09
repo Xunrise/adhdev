@@ -55,7 +55,8 @@ struct RouteCanvas: View {
                     ForEach(route.nodes.filter { shown.contains($0.id) }, id: \.id) { n in
                         if let r = layout.nodes[n.id] {
                             let f = frame(n.kind, r)
-                            card(n, f.size).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+                            card(n, f.size).overlay(alignment: .leading) { if n.kind != "gate", let c = phaseColor(groups.phaseOf[n.id]) { stripe(c) } }
+                                .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                                 .onTapGesture(count: 2) { if n.kind != "ev" { openChat(n.id) } }
                                 .onTapGesture { selected = selected == n.id ? nil : n.id }
                                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -138,18 +139,34 @@ struct RouteCanvas: View {
         return CGRect(x: c.x - sz.width / 2, y: c.y - sz.height / 2, width: sz.width, height: sz.height)
     }
 
+    private func phaseColor(_ phase: String?) -> Color? {
+        phase.flatMap { RouteGroups.phaseOrder.firstIndex(of: $0) }.map { skin.ink.phases[$0] }
+    }
+
+    /// One shape per level: a turn is a light outline with its phase's stripe, a phase a large soft fill of its
+    /// colour with the name on top, the session a wide plain frame.
     private func box(_ b: RouteGroups.Box, _ left: CGFloat, _ width: CGFloat) -> some View {
-        let ink = skin.ink
+        let ink = skin.ink, color = phaseColor(b.phase)
         // the label stays in view while the box runs off the left edge
         let slide = max(0, min(-left, width - RouteGroups.need(of: b).width))
+        let shape = RoundedRectangle(cornerRadius: skin.r(b.level == 1 ? 10 : b.level == 2 ? 22 : 6))
         return VStack(alignment: .leading, spacing: 2) {
-            if let t = b.tag { Text(t).font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.muted) }
-            Text(b.label).font(skin.font(.title, 15, .black)).lineLimit(3).foregroundColor(ink.ink)
+            if let t = b.tag {
+                HStack(spacing: 5) {
+                    Circle().fill(color ?? ink.muted).frame(width: 8, height: 8)
+                    Text(t).font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.muted)
+                }
+            }
+            Text(b.label).font(skin.font(.title, b.level == 1 ? 15 : 16, b.level == 1 ? .semibold : .black)).lineLimit(3).foregroundColor(ink.ink)
         }
-        .padding(.leading, slide).padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: skin.r(14)).fill(ink.ink.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: skin.r(14)).stroke(ink.ink.opacity(0.3)))
+        .padding(.leading, slide).padding(.horizontal, b.level == 1 ? 16 : 10).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(shape.fill(b.level == 2 ? (color ?? ink.muted).opacity(0.16) : ink.ink.opacity(b.level == 1 ? 0.04 : 0)))
+        .overlay(alignment: .leading) { if b.level == 1, let c = color { stripe(c) } }
+        .overlay(shape.strokeBorder(b.level == 2 ? (color ?? ink.muted).opacity(0.55) : ink.ink.opacity(b.level == 3 ? 0.4 : 0.25), lineWidth: b.level == 3 ? 1.5 : 1))
     }
+
+    private func stripe(_ c: Color) -> some View { RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4).padding(.vertical, 6).padding(.leading, 4) }
 
     /// Zooms in on a merged box until it splits into the level below, keeping the box centred.
     private func split(_ b: RouteGroups.Box, _ layout: RouteLayout, _ groups: RouteGroups) {
@@ -176,8 +193,8 @@ struct RouteCanvas: View {
         case "steer":
             Text(n.text ?? "").font(skin.font(.body, 12)).lineLimit(lines(f.height)).foregroundColor(ink.ink).padding(8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(ink.xp.opacity(0.14)))
-                .overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(sel ? ink.primary : ink.xp, lineWidth: sel ? 2 : 1))
+                .background(RoundedRectangle(cornerRadius: skin.r(5)).fill(ink.xp.opacity(0.14)))
+                .overlay(RoundedRectangle(cornerRadius: skin.r(5)).stroke(sel ? ink.primary : ink.xp, lineWidth: sel ? 2 : 1))
         case "leg": leg(n, sel, f.height)
         default:
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -186,8 +203,8 @@ struct RouteCanvas: View {
                 Text(n.text ?? "").font(skin.font(.body, 12)).lineLimit(lines(f.height, 14)).foregroundColor(ink.ink)
             }
             .padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: skin.r(6)).fill(ink.ink.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: skin.r(6)).stroke(ink.ink.opacity(0.2)))
+            .background(RoundedRectangle(cornerRadius: skin.r(4)).fill(ink.ink.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: skin.r(4)).stroke(ink.ink.opacity(0.2)))
         }
     }
 
@@ -195,7 +212,7 @@ struct RouteCanvas: View {
     private func leg(_ n: RouteGraph.Node, _ sel: Bool, _ h: CGFloat) -> some View {
         let ink = skin.ink
         let unasked = route.edges.contains { $0.kind == "unasked" && $0.to == n.id }
-        let shape = RoundedRectangle(cornerRadius: skin.r(10))
+        let shape = RoundedRectangle(cornerRadius: skin.r(5))
         let rows = level == .close && sel ? Array((n.changes ?? []).prefix(ChangeCard.maxRows).enumerated()) : []
         return VStack(alignment: .leading, spacing: 4) {
             Text(n.headline ?? "Claude worked").font(skin.font(.title, 15, .black)).lineLimit(lines(h - CGFloat(rows.count) * 18, 14))
@@ -269,17 +286,17 @@ struct RouteCanvas: View {
             ctx.stroke(p, with: .color(color), style: style)
         }
         // along the route, a box joins its neighbour (a box or the cards of an unmerged turn)
-        var units: [(CGRect, CGRect, Bool, String)] = []
+        var units: [(CGRect, CGRect, Bool, String, String?)] = []
         for t in groups.boxes(at: 1) {
             if vis.cards.contains(where: t.members.contains) {
                 let fs = t.members.filter { shown.contains($0) }.compactMap { nodeFrame($0, layout) }
-                if let l = fs.min(by: { $0.minX < $1.minX }), let r = fs.max(by: { $0.maxX < $1.maxX }) { units.append((l, r, false, t.id)) }
+                if let l = fs.min(by: { $0.minX < $1.minX }), let r = fs.max(by: { $0.maxX < $1.maxX }) { units.append((l, r, false, t.id, t.phase)) }
             } else if let b = vis.boxes.first(where: { Set(t.members).isSubset(of: $0.members) }), units.last?.3 != b.id {
                 let f = boxFrame(b, layout, groups)
-                units.append((f, f, true, b.id))
+                units.append((f, f, true, b.id, b.phase))
             }
         }
-        for (a, b) in zip(units, units.dropFirst()) where a.2 || b.2 { flow(a.1, b.0, StrokeStyle(lineWidth: 2), ink.ink.opacity(0.5)) }
+        for (a, b) in zip(units, units.dropFirst()) where a.2 || b.2 { flow(a.1, b.0, StrokeStyle(lineWidth: 2.5), phaseColor(a.4) ?? ink.ink.opacity(0.5)) }
         for e in route.edges {
             guard shown.contains(e.from), shown.contains(e.to), let a = nodeFrame(e.from, layout), let b = nodeFrame(e.to, layout) else { continue }
             if e.kind == "evidence" {
@@ -289,7 +306,7 @@ struct RouteCanvas: View {
                 p.addLine(to: CGPoint(x: b.minX, y: b.midY))
                 ctx.stroke(p, with: .color(ink.muted), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
             } else {
-                flow(a, b, StrokeStyle(lineWidth: 2, dash: e.kind == "unasked" ? [6, 4] : []), e.kind == "unasked" ? ink.warn : ink.ink.opacity(0.7))
+                flow(a, b, StrokeStyle(lineWidth: 2, dash: e.kind == "unasked" ? [6, 4] : []), e.kind == "unasked" ? ink.warn : phaseColor(groups.phaseOf[e.from]) ?? ink.ink.opacity(0.7))
             }
         }
     }
@@ -309,7 +326,7 @@ struct RouteCanvas: View {
                 guard let t = target else { continue }
                 var p = Path()
                 p.move(to: CGPoint(x: from.minX + 10, y: from.minY + 8))
-                p.addLine(to: CGPoint(x: t.midX, y: t.midY))
+                p.addLine(to: CGPoint(x: min(max(from.minX + 10, t.minX), t.maxX), y: min(max(from.minY + 8, t.minY), t.maxY)))
                 ctx.stroke(p, with: .color(skin.ink.danger), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             }
         }
