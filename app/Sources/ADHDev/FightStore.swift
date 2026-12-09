@@ -227,6 +227,19 @@ final class FightStore {
         return r?.fight
     }
 
+    private struct Branch: Encodable { let key: String; let turn: Int }
+
+    /// `session.branch`: a child session that starts from `key`'s turns up to `turn`, in a new fight. Returns its key;
+    /// the parent's route is reloaded to show it.
+    func branch(_ key: String, turn: Int) async -> String? {
+        let r = await board.call("session.branch", Branch(key: key, turn: turn), as: Started.self)
+        await settle()
+        thread(key).routedAt = nil
+        await loadThread(key)
+        if r != nil { Sound.start() }
+        return r?.key
+    }
+
     /// Where the ticket goes (canceled, todo, backlog); its session stops.
     func flee(_ key: String, to status: String) async {
         _ = await board.call("fight.flee", Flee(key: key, status: status), as: Done.self)

@@ -60,11 +60,12 @@ struct ChatScreen: View {
             if canvas {
                 RouteCanvas(route: thread.route, notes: thread.notes, title: fights.boss(key)?.boss.title ?? key, act: { name, args in Task { await fights.note(key, name, args) } },
                             open: $openNote, post: { n in AnyView(postIt(n.id, key, thread)) }, focus: canvasFocus,
-                            openChat: { toChat(key, thread, $0) }).id(key)
+                            openChat: { toChat(key, thread, $0) }, branch: { branch(key, $0) }, openBranch: open).id(key)
                     .transition(.scale(scale: 3).combined(with: .opacity))
             } else {
                 ThreadList(thread: thread, key: key, ui: ui, clean: clean, atBottom: $atBottom, latest: latest, jump: jump,
                            openRoute: { toCanvas(thread, focus: RouteJump.leg(ofTurn: $0, in: thread.route)) },
+                           branch: { branch(key, $0) },
                            answer: { n, q in ui.answering = AnswerPin(key: key, number: n, question: q); focused = true },
                            quote: { text = Quote.insert($0, into: text); focused = true }).id(key)
                     .simultaneousGesture(MagnifyGesture().onEnded { if $0.magnification < 0.75 { toCanvas(thread) } })
@@ -108,9 +109,15 @@ struct ChatScreen: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(fights.boss(key)?.boss.title ?? key).font(skin.font(.title, 15, .black)).lineLimit(1)
-                Text(key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.boss)
+                HStack(spacing: 6) {
+                    Text(key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.boss)
+                    if let p = thread.route.parent {
+                        Button { open(p) } label: { Text("↰ Branch of \(p)").font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.primary) }
+                            .buttonStyle(.plain).help("Open the chat this one branched from")
+                    }
+                }
             }
-            RouteStripView(items: RouteStrip.items(thread.turns)) { jump = ThreadJump(id: $0.messageID, seq: (jump?.seq ?? 0) + 1) }
+            RouteStripView(items: RouteStrip.items(thread.turns, route: thread.route)) { guard !$0.inherited else { return }; jump = ThreadJump(id: $0.messageID, seq: (jump?.seq ?? 0) + 1) }
             Spacer(minLength: 8)
             if !atBottom {
                 Button { latest += 1 } label: { Text("↓ latest").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
@@ -146,6 +153,17 @@ struct ChatScreen: View {
             try? await Task.sleep(for: .milliseconds(700))
             jump = ThreadJump(id: id, seq: (jump?.seq ?? 0) + 1)
         }
+    }
+
+    /// Opens another session's chat (a branch, or the one this branched from).
+    private func open(_ key: String) {
+        fights.target = key
+        withAnimation(Self.zoom) { canvas = false }
+    }
+
+    /// Branch from a turn: the daemon starts a child session from the route up to there, and its chat opens.
+    private func branch(_ key: String, _ turn: Int) {
+        Task { if let child = await fights.branch(key, turn: turn) { open(child) } }
     }
 
     /// A new note starts pinned, so it has a tab (and a popover) to live in.
@@ -217,7 +235,7 @@ private struct RouteStripView: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                     if i > 0 { Rectangle().fill(skin.ink.primary.opacity(0.35)).frame(width: 10, height: 1.5) }
                     Button { pick(item) } label: { mark(item.kind).frame(width: 14, height: 20).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).help(tip(item))
+                        .buttonStyle(.plain).help(tip(item)).opacity(item.inherited ? 0.35 : 1)
                 }
             }
             .padding(.horizontal, 4)
