@@ -1,11 +1,14 @@
 import Foundation
 
-/// How much of the route the canvas shows, from its scale.
+/// How much of the route the canvas shows, from its scale. Text keeps its size at every scale; zoom moves and
+/// spaces the cards and decides how much of each is shown.
 public enum ZoomLevel: Equatable, Sendable {
     case far, route, close
 
-    public static let farBelow = 0.45
-    public static let closeFrom = 1.4
+    /// The canvas never zooms out past this: the layout leaves every card room for its text from here on.
+    public static let floorScale = 0.5
+    public static let farBelow = 0.75
+    public static let closeFrom = 1.6
     /// Pinching in past this on a selected card opens its chat.
     public static let chatFrom = 2.5
 
@@ -13,19 +16,32 @@ public enum ZoomLevel: Equatable, Sendable {
 }
 
 /// Where the canvas puts things, in canvas points: the route left to right by time on one row, unasked legs on a row
-/// below it, the evidence of a leg under it, notes where the user dropped them.
+/// below it, the evidence of a leg under it, notes where the user dropped them. A card needs `minSize` on screen;
+/// its canvas size is that over the floor scale, so nothing overlaps at any scale the canvas allows.
 public struct RouteLayout: Equatable, Sendable {
-    public static let gap = 40.0
-    public static let rowGap = 30.0
-    public static let noteSize = CGSize(width: 190, height: 110)
+    static let k = 1 / ZoomLevel.floorScale
+    public static let gap = 40.0 * k
+    public static let rowGap = 24.0 * k
 
-    public static func size(of kind: String) -> CGSize {
+    /// What a card needs on screen to hold its text at its normal size.
+    public static func minSize(of kind: String) -> CGSize {
         switch kind {
-        case "gate": CGSize(width: 90, height: 32)
-        case "steer": CGSize(width: 160, height: 56)
-        case "leg": CGSize(width: 240, height: 132)
-        default: CGSize(width: 200, height: 36)
+        case "gate": CGSize(width: 110, height: 34)
+        case "steer": CGSize(width: 190, height: 60)
+        case "leg": CGSize(width: 220, height: 84)
+        case "note": CGSize(width: 200, height: 104)
+        default: CGSize(width: 220, height: 34)
         }
+    }
+
+    static func size(of kind: String) -> CGSize { let m = minSize(of: kind); return CGSize(width: m.width * k, height: m.height * k) }
+    public static var noteSize: CGSize { size(of: "note") }
+
+    /// A card's frame on screen: it grows with the scale (never past what its canvas rect gives, so nothing overlaps)
+    /// up to a bounded size, so text sits in a frame that is neither cramped nor vast.
+    public static func frame(of kind: String, scale: Double) -> CGSize {
+        let m = minSize(of: kind), c = size(of: kind)
+        return CGSize(width: min(c.width * scale, m.width * 1.5), height: min(c.height * scale, m.height * 2))
     }
 
     public let nodes: [String: CGRect]
@@ -52,14 +68,14 @@ public struct RouteLayout: Equatable, Sendable {
             guard let leg = hanging[n.id], let l = rects[leg] else { continue }
             let s = Self.size(of: n.kind), k = used[leg, default: 0]
             used[leg] = k + 1
-            rects[n.id] = CGRect(x: l.minX + 24, y: l.maxY + 16 + Double(k) * (s.height + 8), width: s.width, height: s.height)
+            rects[n.id] = CGRect(x: l.minX + 24 * Self.k, y: l.maxY + 16 * Self.k + Double(k) * (s.height + 8 * Self.k), width: s.width, height: s.height)
         }
         var out: [Int: CGRect] = [:]
         var next = 0.0
         for n in notes {
             let s = Self.noteSize
             if let nx = n.x, let ny = n.y { out[n.id] = CGRect(x: nx, y: ny, width: s.width, height: s.height) }
-            else { out[n.id] = CGRect(x: x + Self.gap, y: next, width: s.width, height: s.height); next += s.height + 20 }
+            else { out[n.id] = CGRect(x: x + Self.gap, y: next, width: s.width, height: s.height); next += s.height + 20 * Self.k }
         }
         self.nodes = rects; self.notes = out
         self.bounds = (Array(rects.values) + Array(out.values)).reduce(CGRect.null) { $0.union($1) }

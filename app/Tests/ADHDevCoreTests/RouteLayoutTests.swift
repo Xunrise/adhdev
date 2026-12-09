@@ -41,6 +41,21 @@ import Testing
         for (i, a) in all.enumerated() { for b in all[(i + 1)...] { #expect(!a.intersects(b)) } }
     }
 
+    @Test func framesHoldTheirTextAndNeverOverlapAtAnyScale() {
+        let l = RouteLayout(graph, notes: [note(1), note(2)])
+        var kinds = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0.kind) })
+        kinds["n1"] = "note"; kinds["n2"] = "note"
+        var rects = l.nodes; rects["n1"] = l.notes[1]; rects["n2"] = l.notes[2]
+        for scale in [ZoomLevel.floorScale, 0.75, 1, 1.6, 3] {
+            let frames = rects.map { id, r in
+                let f = RouteLayout.frame(of: kinds[id]!, scale: scale), m = RouteLayout.minSize(of: kinds[id]!)
+                #expect(f.width >= m.width && f.height >= m.height, "text room at \(scale)")
+                return CGRect(x: r.minX * scale, y: r.minY * scale, width: f.width, height: f.height)
+            }
+            for (i, a) in frames.enumerated() { for b in frames[(i + 1)...] { #expect(!a.intersects(b), "overlap at \(scale)") } }
+        }
+    }
+
     @Test func zoomLevelThresholds() {
         #expect(ZoomLevel(scale: 0.2) == .far)
         #expect(ZoomLevel(scale: ZoomLevel.farBelow - 0.001) == .far)

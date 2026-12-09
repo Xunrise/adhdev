@@ -42,20 +42,20 @@ struct RouteCanvas: View {
                         .onEnded { _ in panStart = nil })
                     .onTapGesture { selected = nil }
                 Canvas { ctx, _ in drawEdges(ctx, layout, shown) }.allowsHitTesting(false)
+                // cards sit at their canvas spot but keep their text size: only the frame follows the zoom
                 ZStack(alignment: .topLeading) {
                     ForEach(route.nodes.filter { shown.contains($0.id) }, id: \.id) { n in
                         if let r = layout.nodes[n.id] {
-                            card(n).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                            let f = frame(n.kind, r)
+                            card(n, f.size).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                                 .onTapGesture(count: 2) { if n.kind != "ev" { openChat(n.id) } }
                                 .onTapGesture { selected = selected == n.id ? nil : n.id }
                         }
                     }
                     ForEach(notes.filter { level != .far || $0.pinned }) { n in
-                        if let r = noteRect(n, layout) { note(n).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
+                        if let r = noteRect(n, layout) { let f = frame("note", r); note(n).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY) }
                     }
                 }
-                .frame(width: 1, height: 1, alignment: .topLeading)
-                .scaleEffect(scale, anchor: .topLeading).offset(offset)
                 Canvas { ctx, _ in drawStrings(ctx, layout, shown) }.allowsHitTesting(false)
                 hud(layout).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(12)
             }
@@ -91,12 +91,16 @@ struct RouteCanvas: View {
 
     // MARK: what shows
 
-    /// Far: legs only. Otherwise the spine, and the evidence of the selected leg.
+    private func frame(_ kind: String, _ canvas: CGRect) -> CGRect {
+        CGRect(origin: screen(canvas.origin), size: RouteLayout.frame(of: kind, scale: scale))
+    }
+
+    /// Far: legs only. Route: the spine too. Close: and the evidence of the selected leg.
     private func visible(_ layout: RouteLayout) -> Set<String> {
         let hanging = Dictionary(route.edges.filter { $0.kind == "evidence" }.map { ($0.to, $0.from) }, uniquingKeysWith: { a, _ in a })
         return Set(route.nodes.filter { n in
             if level == .far { return n.kind == "leg" }
-            if let leg = hanging[n.id] { return selected == leg }
+            if let leg = hanging[n.id] { return level == .close && selected == leg }
             return true
         }.map(\.id))
     }
@@ -109,25 +113,28 @@ struct RouteCanvas: View {
 
     // MARK: cards
 
-    @ViewBuilder private func card(_ n: RouteGraph.Node) -> some View {
+    /// Text is the same size at every zoom; a card too small for more shows less (`lines`), never smaller text.
+    private func lines(_ h: CGFloat, _ taken: CGFloat = 20) -> Int { max(1, Int((h - taken) / 16)) }
+
+    @ViewBuilder private func card(_ n: RouteGraph.Node, _ f: CGSize) -> some View {
         let sel = selected == n.id
         let ink = skin.ink
         switch n.kind {
         case "gate":
-            Text(n.text ?? "").font(skin.font(.label, 10, .heavy)).lineLimit(1).foregroundColor(ink.shade).padding(.horizontal, 8)
+            Text(n.text ?? "").font(skin.font(.label, 12, .heavy)).lineLimit(1).foregroundColor(ink.shade).padding(.horizontal, 10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Capsule().fill(ink.ink))
                 .overlay(Capsule().stroke(ink.primary, lineWidth: sel ? 2 : 0))
         case "steer":
-            Text(n.text ?? "").font(skin.font(.body, 11)).lineLimit(3).foregroundColor(ink.ink).padding(8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            Text(n.text ?? "").font(skin.font(.body, 12)).lineLimit(lines(f.height)).foregroundColor(ink.ink).padding(8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(ink.xp.opacity(0.14)))
                 .overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(sel ? ink.primary : ink.xp, lineWidth: sel ? 2 : 1))
-        case "leg": leg(n, sel)
+        case "leg": leg(n, sel, f.height)
         default:
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(n.ev == "ok" ? "✓" : n.ev == "found" ? "!" : "?").font(skin.font(.label, 11, .heavy))
+                Text(n.ev == "ok" ? "✓" : n.ev == "found" ? "!" : "?").font(skin.font(.label, 12, .heavy))
                     .foregroundColor(n.ev == "ok" ? ink.good : n.ev == "found" ? ink.warn : ink.muted)
-                Text(n.text ?? "").font(skin.font(.body, 11)).lineLimit(2).foregroundColor(ink.ink)
+                Text(n.text ?? "").font(skin.font(.body, 12)).lineLimit(lines(f.height, 14)).foregroundColor(ink.ink)
             }
             .padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: skin.r(6)).fill(ink.ink.opacity(0.08)))
@@ -135,36 +142,31 @@ struct RouteCanvas: View {
         }
     }
 
-    @ViewBuilder private func leg(_ n: RouteGraph.Node, _ sel: Bool) -> some View {
+    /// One shape at every zoom: the headline first; the route adds the tag and the count, close adds the rows.
+    private func leg(_ n: RouteGraph.Node, _ sel: Bool, _ h: CGFloat) -> some View {
         let ink = skin.ink
         let unasked = route.edges.contains { $0.kind == "unasked" && $0.to == n.id }
         let shape = RoundedRectangle(cornerRadius: skin.r(10))
-        let head = n.headline ?? "Claude worked"
-        Group {
-            if level == .far {
-                Text(head).font(skin.font(.title, 18, .black)).lineLimit(3).multilineTextAlignment(.center).padding(10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(shape.fill(ink.primary.opacity(0.2)))
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(head).font(skin.font(.title, 13, .black)).lineLimit(2)
-                    if unasked { Text("Not asked for").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(ink.warn) }
-                    if sel && level == .close {
-                        ForEach(Array((n.changes ?? []).prefix(ChangeCard.maxRows).enumerated()), id: \.offset) { _, c in
-                            HStack(spacing: 6) {
-                                Text(c.text).font(skin.font(.body, 10)).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(c.status).font(skin.font(.label, 9, .heavy)).foregroundColor(c.unasked || c.found ? ink.warn : ink.good).lineLimit(1)
-                            }
-                        }
-                    } else if let c = n.changes, !c.isEmpty {
-                        Text("\(c.count) change\(c.count == 1 ? "" : "s")").font(skin.font(.body, 10)).foregroundColor(ink.muted)
-                    }
-                    Spacer(minLength: 0)
+        let rows = level == .close && sel ? Array((n.changes ?? []).prefix(ChangeCard.maxRows).enumerated()) : []
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(n.headline ?? "Claude worked").font(skin.font(.title, 15, .black)).lineLimit(lines(h - CGFloat(rows.count) * 18, 14))
+            if level != .far {
+                if unasked && h >= 64 { Text("Not asked for").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.warn) }
+                if rows.isEmpty, let c = n.changes, !c.isEmpty, h >= 84 {
+                    Text("\(c.count) change\(c.count == 1 ? "" : "s")").font(skin.font(.body, 12)).foregroundColor(ink.muted)
                 }
-                .foregroundColor(ink.ink).padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(shape.fill(ink.ink.opacity(0.08)))
             }
+            ForEach(rows, id: \.offset) { _, c in
+                HStack(spacing: 6) {
+                    Text(c.text).font(skin.font(.body, 12)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(c.status).font(skin.font(.label, 11, .heavy)).foregroundColor(c.unasked || c.found ? ink.warn : ink.good).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
         }
+        .foregroundColor(ink.ink).padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(shape.fill(ink.ink.opacity(0.08)))
         .overlay(shape.strokeBorder(sel ? ink.primary : unasked ? ink.warn : ink.ink.opacity(0.3),
                                     style: StrokeStyle(lineWidth: sel ? 2 : 1, dash: unasked && !sel ? [5, 3] : [])))
     }
@@ -173,13 +175,13 @@ struct RouteCanvas: View {
         let ink = skin.ink
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .top, spacing: 4) {
-                Text(n.title.isEmpty ? "New note" : n.title).font(skin.font(.title, 12, .black)).lineLimit(level == .far ? 3 : 2)
+                Text(n.title.isEmpty ? "New note" : n.title).font(skin.font(.title, 14, .black)).lineLimit(level == .far ? 3 : 2)
                 Spacer(minLength: 0)
-                if n.pinned { Circle().fill(ink.danger).frame(width: 7, height: 7).padding(.top, 3) }
+                if n.pinned { Circle().fill(ink.danger).frame(width: 8, height: 8).padding(.top, 4) }
             }
             if level != .far {
                 ForEach(Array(n.lines.prefix(3).enumerated()), id: \.offset) { _, l in
-                    Text("\(l.glyph) \(l.text)").font(skin.font(.body, 10)).lineLimit(1)
+                    Text("\(l.glyph) \(l.text)").font(skin.font(.body, 12)).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -203,18 +205,23 @@ struct RouteCanvas: View {
 
     private func screen(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * scale + offset.width, y: p.y * scale + offset.height) }
 
+    private func nodeFrame(_ id: String, _ layout: RouteLayout) -> CGRect? {
+        guard let r = layout.nodes[id], let k = route.nodes.first(where: { $0.id == id })?.kind else { return nil }
+        return frame(k, r)
+    }
+
     private func drawEdges(_ ctx: GraphicsContext, _ layout: RouteLayout, _ shown: Set<String>) {
         let ink = skin.ink
         for e in route.edges {
-            guard shown.contains(e.from), shown.contains(e.to), let a = layout.nodes[e.from], let b = layout.nodes[e.to] else { continue }
+            guard shown.contains(e.from), shown.contains(e.to), let a = nodeFrame(e.from, layout), let b = nodeFrame(e.to, layout) else { continue }
             var p = Path()
             if e.kind == "evidence" {
-                p.move(to: screen(CGPoint(x: a.minX + 12, y: a.maxY)))
-                p.addLine(to: screen(CGPoint(x: a.minX + 12, y: b.midY)))
-                p.addLine(to: screen(CGPoint(x: b.minX, y: b.midY)))
+                p.move(to: CGPoint(x: a.minX + 12, y: a.maxY))
+                p.addLine(to: CGPoint(x: a.minX + 12, y: b.midY))
+                p.addLine(to: CGPoint(x: b.minX, y: b.midY))
                 ctx.stroke(p, with: .color(ink.muted), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
             } else {
-                let s = screen(CGPoint(x: a.maxX, y: a.midY)), t = screen(CGPoint(x: b.minX, y: b.midY)), dx = (t.x - s.x) / 2
+                let s = CGPoint(x: a.maxX, y: a.midY), t = CGPoint(x: b.minX, y: b.midY), dx = (t.x - s.x) / 2
                 p.move(to: s)
                 p.addCurve(to: t, control1: CGPoint(x: s.x + dx, y: s.y), control2: CGPoint(x: t.x - dx, y: t.y))
                 ctx.stroke(p, with: .color(e.kind == "unasked" ? ink.warn : ink.ink.opacity(0.7)),
@@ -229,11 +236,12 @@ struct RouteCanvas: View {
         let parent = Dictionary(route.edges.filter { $0.kind == "evidence" }.map { ($0.to, $0.from) }, uniquingKeysWith: { a, _ in a })
         for n in notes {
             guard let r = noteRect(n, layout) else { continue }
+            let from = frame("note", r)
             for l in n.lines {
-                guard let ev = l.ev, let t = layout.nodes[shown.contains(ev) ? ev : parent[ev] ?? ev] else { continue }
+                guard let ev = l.ev, let t = nodeFrame(shown.contains(ev) ? ev : parent[ev] ?? ev, layout) else { continue }
                 var p = Path()
-                p.move(to: screen(CGPoint(x: r.minX + 10, y: r.minY + 8)))
-                p.addLine(to: screen(CGPoint(x: t.midX, y: t.midY)))
+                p.move(to: CGPoint(x: from.minX + 10, y: from.minY + 8))
+                p.addLine(to: CGPoint(x: t.midX, y: t.midY))
                 ctx.stroke(p, with: .color(skin.ink.danger), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             }
         }
@@ -261,14 +269,14 @@ struct RouteCanvas: View {
     }
 
     private func zoom(by f: Double, at p: CGPoint) {
-        let new = min(3, max(0.15, scale * f)), k = new / scale
+        let new = min(3, max(ZoomLevel.floorScale, scale * f)), k = new / scale
         offset = CGSize(width: p.x - (p.x - offset.width) * k, height: p.y - (p.y - offset.height) * k)
         scale = new
     }
 
     private func fit(_ layout: RouteLayout) {
         guard layout.bounds.width > 0, size.width > 0 else { return }
-        let s = min(3, max(0.15, min(size.width / layout.bounds.width, size.height / layout.bounds.height) * 0.9))
+        let s = min(3, max(ZoomLevel.floorScale, min(size.width / layout.bounds.width, size.height / layout.bounds.height) * 0.9))
         scale = s
         offset = CGSize(width: size.width / 2 - layout.bounds.midX * s, height: size.height / 2 - layout.bounds.midY * s)
     }
@@ -276,8 +284,8 @@ struct RouteCanvas: View {
     /// 100%, centred on the selected card, else on the newest end of the route.
     private func center(_ layout: RouteLayout) {
         scale = 1
-        if let r = selected.flatMap({ layout.nodes[$0] }) {
-            offset = CGSize(width: size.width / 2 - r.midX, height: size.height / 2 - r.midY)
+        if let id = selected, let r = layout.nodes[id], let f = nodeFrame(id, layout) {
+            offset = CGSize(width: size.width / 2 - r.minX - f.width / 2, height: size.height / 2 - r.minY - f.height / 2)
         } else {
             let end = layout.nodes.values.map(\.maxX).max() ?? 0, top = layout.nodes.values.map(\.minY).min() ?? 0
             offset = CGSize(width: min(40, size.width - 40 - end), height: 60 - top)
