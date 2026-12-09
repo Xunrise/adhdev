@@ -5,7 +5,7 @@ use crate::ctx::Ctx;
 use crate::panes::{self, Sel};
 use crate::projects::{self, Service};
 use crate::tickets::{self, NewTicket, Ticket};
-use crate::{connections, focus, items, palaver, settings, summary};
+use crate::{connections, focus, items, notes, palaver, settings, summary};
 use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
@@ -597,6 +597,42 @@ pub const TOOLS: &[Tool] = &[
             panes::up(&conn, &c.tmux, &s)
         },
     },
+    Tool {
+        name: "note.add",
+        desc: "Add a note (a post-it of what the user is after) to a session",
+        params: &[("key", "session key"), ("title", "what you are after"), ("lines", "optional list of {text, mark: ok|open|null, ev: route node id|null}")],
+        run: |c, a| notes::add(&c.db()?, &str_arg(&a, "key")?, &str_arg(&a, "title")?, &a["lines"]),
+    },
+    Tool {
+        name: "note.update",
+        desc: "Edit a note: a new title keeps the old one struck through (an empty one is refused), lines replace the list, x/y place it",
+        params: &[("id", "note id"), ("title", "optional"), ("lines", "optional list of {text, mark, ev}"), ("x", "optional"), ("y", "optional")],
+        run: |c, a| notes::update(&c.db()?, int_arg(&a, "id")?, &a),
+    },
+    Tool {
+        name: "note.pin",
+        desc: "Pin or unpin a note; pinning a suggestion accepts it",
+        params: &[("id", "note id"), ("pinned", "true | false")],
+        run: |c, a| notes::pin(&c.db()?, int_arg(&a, "id")?, a["pinned"].as_bool().unwrap_or(true)),
+    },
+    Tool {
+        name: "note.away",
+        desc: "Put a note away or bring it back; nothing is deleted",
+        params: &[("id", "note id"), ("away", "true | false")],
+        run: |c, a| notes::away(&c.db()?, int_arg(&a, "id")?, a["away"].as_bool().unwrap_or(true)),
+    },
+    Tool {
+        name: "note.dismiss",
+        desc: "Delete a note Claude suggested (only while it is still a suggestion)",
+        params: &[("id", "note id")],
+        run: |c, a| notes::dismiss(&c.db()?, int_arg(&a, "id")?),
+    },
+    Tool {
+        name: "note.list",
+        desc: "A session's notes, oldest first",
+        params: &[("key", "session key")],
+        run: |c, a| Ok(json!({"notes": notes::list(&c.db()?, &str_arg(&a, "key")?)?})),
+    },
 ];
 
 fn str_arg(a: &Value, k: &str) -> Result<String> {
@@ -799,6 +835,19 @@ mod tests {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn note_tools_round_trip() {
+        let (_d, c) = ctx();
+        let n = t(&c, "note.add", json!({"key": "A-1", "title": "Fast"}));
+        let id = n["id"].clone();
+        let n = t(&c, "note.update", json!({"id": id, "title": "Faster"}));
+        assert_eq!(n["was"], json!(["Fast"]));
+        assert!(call(&c, "note.update", json!({"id": id, "title": ""})).is_err());
+        assert!(call(&c, "note.dismiss", json!({"id": id})).is_err());
+        assert_eq!(t(&c, "note.pin", json!({"id": id, "pinned": true}))["pinned"], true);
+        assert_eq!(t(&c, "note.list", json!({"key": "A-1"}))["notes"].as_array().unwrap().len(), 1);
     }
 
     #[test]

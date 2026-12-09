@@ -137,6 +137,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/acp/:key", get(acp_get))
         .route("/api/acp/:key/thread", get(acp_thread))
         .route("/api/acp/:key/route", get(acp_route))
+        .route("/api/acp/:key/notes", get(acp_notes))
         .route("/api/acp/:key/start", post(acp_start))
         .route("/api/acp/:key/prompt", post(acp_prompt))
         .route("/api/acp/:key/permission", post(acp_permission))
@@ -294,6 +295,11 @@ async fn acp_thread(
 /// A session's route: `{"nodes": [...], "edges": [...]}`, empty for a session that never ran (see `route::for_key`).
 async fn acp_route(State(s): State<Arc<AppState>>, Path(key): Path<String>) -> ApiResult {
     Ok(Json(blocking(move || Ok(json!(crate::route::for_key(&s.ctx.db()?, &key)?))).await?))
+}
+
+/// A session's notes: `{"notes": [...]}` by id, empty for an unknown key.
+async fn acp_notes(State(s): State<Arc<AppState>>, Path(key): Path<String>) -> ApiResult {
+    Ok(Json(blocking(move || Ok(json!({"notes": crate::notes::list(&s.ctx.db()?, &key)?}))).await?))
 }
 
 /// `{prompt?, minutes?}`: starts (or resumes) the session. A fresh ticket session works on its ticket at once;
@@ -719,6 +725,16 @@ pub(crate) mod tests {
     async fn next_event(body: &mut Body) -> String {
         let f = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame()).await.unwrap().unwrap().unwrap();
         String::from_utf8_lossy(&f.into_data().unwrap()).into_owned()
+    }
+
+    #[tokio::test]
+    async fn notes_are_listed_by_id_and_an_unknown_key_has_none() {
+        let (_d, s, r) = app("http-notes");
+        crate::notes::add(&s.ctx.db().unwrap(), "A-1", "Fast", &json!([])).unwrap();
+        let (st, b) = send(&r, req("GET", "/api/acp/A-1/notes", Some("localhost:4747"), false, "")).await;
+        assert_eq!((st, b["notes"][0]["title"].as_str()), (StatusCode::OK, Some("Fast")));
+        let (_, b) = send(&r, req("GET", "/api/acp/NOPE/notes", Some("localhost:4747"), false, "")).await;
+        assert_eq!(b, json!({"notes": []}));
     }
 
     #[tokio::test]
