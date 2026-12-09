@@ -106,6 +106,9 @@ const MIGRATIONS: &[&str] = &[
         pinned INTEGER NOT NULL DEFAULT 0, suggested INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0,
         by TEXT NOT NULL DEFAULT 'you', turn INTEGER, x REAL, y REAL, created TEXT NOT NULL);
      CREATE INDEX notes_key ON notes(key);",
+    // v15: a branched session's parent session and the parent turn it branched from
+    "ALTER TABLE acp_sessions ADD COLUMN parent_key TEXT;
+     ALTER TABLE acp_sessions ADD COLUMN parent_turn INTEGER;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -265,7 +268,27 @@ mod tests {
         let c = open(&path).unwrap();
         c.execute("INSERT INTO notes(key, title, created) VALUES('A-1','t','x')", []).unwrap();
         let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(v, 14);
+        assert_eq!(v, MIGRATIONS.len());
+    }
+
+    #[test]
+    fn v15_adds_branch_links_to_a_v14_database() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(14).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        c.execute("INSERT INTO acp_sessions(key,cwd,kind,started) VALUES('A-1','/','ticket','x')", []).unwrap();
+        drop(c);
+        let c = open(&path).unwrap();
+        c.execute("UPDATE acp_sessions SET parent_key='A-0', parent_turn=3", []).unwrap();
+        let got: (Option<String>, Option<i64>) = c
+            .query_row("SELECT parent_key, parent_turn FROM acp_sessions", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!(got, (Some("A-0".into()), Some(3)));
+        let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v, 15);
     }
 
     #[test]

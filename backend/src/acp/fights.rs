@@ -232,6 +232,82 @@ pub fn start_task(ctx: &Ctx, prompt: &str, project: Option<&str>) -> Result<Valu
     }
 }
 
+/// A branch's first message: the parent's turns up to the branch point, as plain conversation.
+// ponytail: each reply is cut at 1500 chars and the whole at 16000, oldest turns dropped first; a summary of the
+// dropped part would keep more.
+fn branch_briefing(parent: &str, said: &[(String, String)], at: &str, head: Option<(&str, &str)>) -> String {
+    let cut = |s: &str, n: usize| -> String { s.trim().chars().take(n).collect() };
+    let mut turns: Vec<String> =
+        said.iter().map(|(p, r)| format!("User: {}\n\nClaude: {}", cut(p, 1500), cut(r, 1500))).collect();
+    while turns.iter().map(|t| t.chars().count()).sum::<usize>() > 16000 && turns.len() > 1 {
+        turns.remove(0);
+    }
+    let mut s = format!(
+        "This is a branch of ticket {parent}, taken at: {at}\n\nThe conversation up to that point (later steps in {parent} are not part of this branch):\n\n{}",
+        turns.join("\n\n---\n\n")
+    );
+    if let Some((cwd, sha)) = head {
+        s.push_str(&format!(
+            "\n\n---\nIn {cwd}, the code was at commit {sha} at that point. For work that needs it, make your own worktree off that commit."
+        ));
+    }
+    s.push_str("\n\nContinue from here with whatever the user asks next; for now only acknowledge in one line.");
+    s
+}
+
+/// Branches `key` at `turn`: a child ticket in the same project and repo, and a Claude session that starts from the
+/// parent's turns up to `turn`. The session runs where every ticket's does (the repo's folder), and its workflow makes
+/// its own worktree; the briefing names the commit the parent was at after `turn`.
+pub fn branch(ctx: &Ctx, key: &str, turn: i64) -> Result<Value> {
+    let conn = ctx.db()?;
+    let parent = tickets::get(&conn, key)?;
+    // what the user said in a turn: `shown` for a briefing (its prompt is ADHDev's instructions)
+    let said: Vec<(i64, String, String)> = conn
+        .prepare("SELECT id, COALESCE(NULLIF(trim(shown), ''), prompt), reply FROM acp_turns WHERE key=? AND id<=? ORDER BY id")?
+        .query_map(params![key, turn], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if said.last().map(|t| t.0) != Some(turn) {
+        bail!(NotFound(format!("no turn {turn} in {key}")));
+    }
+    let at: String =
+        said.last().and_then(|t| t.1.trim().lines().next()).unwrap_or_default().chars().take(120).collect();
+    let said: Vec<(String, String)> = said.into_iter().map(|(_, p, r)| (p, r)).collect();
+    let head: Option<(String, String)> = conn
+        .query_row(
+            "SELECT s.cwd, t.head_after FROM acp_turns t JOIN acp_sessions s ON s.key=t.key WHERE t.id=? AND t.head_after IS NOT NULL",
+            [turn],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let short: String = at.chars().take(40).collect();
+    let child = tickets::create(
+        &conn,
+        NewTicket {
+            repo: parent.repo.clone(),
+            title: format!("Branch of {key}: {short}"),
+            body: format!("Branched from {key} at: {at}"),
+            project: parent.project.clone(),
+            ..Default::default()
+        },
+    )?;
+    let start = StartArgs {
+        prompt: Some(branch_briefing(key, &said, &at, head.as_ref().map(|(c, h)| (c.as_str(), h.as_str())))),
+        shown: Some(format!("Branched from {key} at: {at}")),
+        briefing: true,
+        ..Default::default()
+    };
+    match join(ctx, &child, None, true, start) {
+        Ok(j) => {
+            conn.execute("UPDATE acp_sessions SET parent_key=?, parent_turn=? WHERE key=?", params![key, turn, child])?;
+            Ok(json!({"key": child, "fight": j["fight"]}))
+        }
+        Err(e) => {
+            let _ = tickets::delete(&conn, &child);
+            Err(e)
+        }
+    }
+}
+
 /// A ticket's repo changed under a running (or stored) session: the agent restarts fresh in the new folder, in the
 /// same fight, and picks the task up again from its original prompt. Runs in the background either way: the caller
 /// is usually Claude's own `adhd tool ticket.set_project`, which stopping the session ends.

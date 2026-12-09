@@ -2,6 +2,7 @@
 //! What changed comes from git (subagents edit through Bash, so tool calls miss their edits).
 
 use crate::acp::view::{self, Change};
+use crate::tickets;
 use crate::util::git;
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -77,7 +78,7 @@ pub struct EventRow {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Node {
     pub id: String,
-    /// `steer`, `gate`, `leg` or `ev`.
+    /// `steer`, `gate`, `leg`, `ev`, or `branch` (a session branched off this one; `key` is its ticket).
     pub kind: &'static str,
     pub turn: Option<i64>,
     pub at: String,
@@ -102,13 +103,22 @@ pub struct Node {
     /// An `ev` node's outcome: `ok` or `found`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ev: Option<&'static str>,
+    /// A `branch` node's child ticket and the headlines of its legs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub legs: Vec<String>,
+    /// In a branch's route: a step of the parent, before the branch point.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub inherited: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Edge {
     pub from: String,
     pub to: String,
-    /// `route`, `unasked` (into a leg that was all unrequested) or `evidence` (a leg to what backs it).
+    /// `route`, `unasked` (into a leg that was all unrequested), `evidence` (a leg to what backs it) or `branch`
+    /// (from the branch point to a branch, and in a branch from its inherited steps to its own).
     pub kind: &'static str,
 }
 
@@ -116,6 +126,9 @@ pub struct Edge {
 pub struct Route {
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
+    /// The ticket this session branched from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 /// Same rule as the app's route strip.
@@ -139,6 +152,9 @@ fn node(id: String, kind: &'static str, turn: Option<i64>, at: &str) -> Node {
         started: None,
         ended: None,
         ev: None,
+        key: None,
+        legs: vec![],
+        inherited: false,
     }
 }
 
@@ -229,8 +245,8 @@ pub fn build(turns: &[TurnRow], footprints: &HashMap<i64, BTreeMap<String, usize
     r
 }
 
-/// The stored route of a session; empty for a key that never ran.
-pub fn for_key(conn: &Connection, key: &str) -> Result<Route> {
+/// A session's own turns as a route.
+fn own(conn: &Connection, key: &str) -> Result<Route> {
     let cwd: Option<String> =
         conn.query_row("SELECT cwd FROM acp_sessions WHERE key=?", [key], |r| r.get(0)).optional()?;
     let mut st = conn.prepare(
@@ -263,6 +279,68 @@ pub fn for_key(conn: &Connection, key: &str) -> Result<Route> {
         .query_map(params![key], |r| Ok(EventRow { id: r.get(0)?, kind: r.get(1)?, text: r.get(2)?, at: r.get(3)? }))?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(build(&turns, &prints, &events))
+}
+
+/// The stored route of a session; empty for a key that never ran. A branch's route starts with its parent's steps up
+/// to the branch point (`inherited`); the parent's route holds a `branch` node for each branch off it.
+// ponytail: one level: a branch of a branch inherits its parent's own steps, not the grandparent's.
+pub fn for_key(conn: &Connection, key: &str) -> Result<Route> {
+    let mut r = own(conn, key)?;
+    let parent: Option<(Option<String>, Option<i64>)> = conn
+        .query_row("SELECT parent_key, parent_turn FROM acp_sessions WHERE key=?", [key], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    if let Some((Some(pk), Some(pt))) = parent {
+        let ended: Option<String> =
+            conn.query_row("SELECT ended FROM acp_turns WHERE id=?", [pt], |r| r.get(0)).optional()?;
+        let up = own(conn, &pk)?;
+        let mut nodes: Vec<Node> = up
+            .nodes
+            .into_iter()
+            .filter(|n| n.turn.map_or(ended.as_ref().is_some_and(|e| n.at <= *e), |t| t <= pt))
+            .map(|n| Node { inherited: true, ..n })
+            .collect();
+        let ids: BTreeSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+        let mut edges: Vec<Edge> =
+            up.edges.iter().filter(|e| ids.contains(e.from.as_str()) && ids.contains(e.to.as_str())).cloned().collect();
+        let hung: BTreeSet<&str> = edges.iter().filter(|e| e.kind == "evidence").map(|e| e.to.as_str()).collect();
+        if let (Some(tail), Some(first)) = (nodes.iter().rev().find(|n| !hung.contains(n.id.as_str())), r.nodes.first())
+        {
+            edges.push(Edge { from: tail.id.clone(), to: first.id.clone(), kind: "branch" });
+        }
+        nodes.append(&mut r.nodes);
+        r.nodes = nodes;
+        r.parent = Some(pk);
+        r.edges.splice(0..0, edges);
+    }
+    let mut st =
+        conn.prepare("SELECT key, parent_turn, started FROM acp_sessions WHERE parent_key=? ORDER BY started")?;
+    let kids = st
+        .query_map([key], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    for (child, turn, started) in kids {
+        // hangs off the leg of that turn, else what the turn said, else the last step before it
+        let at_turn: Vec<&Node> = r.nodes.iter().filter(|n| n.turn == Some(turn) && !n.inherited).collect();
+        let Some(from) = at_turn
+            .iter()
+            .find(|n| n.kind == "leg")
+            .or(at_turn.first())
+            .or(r.nodes.iter().rfind(|n| n.turn.is_some_and(|t| t < turn)).as_ref())
+            .map(|n| n.id.clone())
+        else {
+            continue;
+        };
+        let theirs = own(conn, &child)?;
+        let mut n = node(format!("b{child}"), "branch", Some(turn), &started);
+        n.text = tickets::find(conn, &child)?.map(|t| t.title).or_else(|| Some(child.clone()));
+        n.legs = theirs.nodes.iter().filter(|n| n.kind == "leg").filter_map(|n| n.headline.clone()).collect();
+        n.phase = theirs.nodes.iter().rev().find_map(|n| n.phase.clone());
+        n.key = Some(child);
+        r.edges.push(Edge { from, to: n.id.clone(), kind: "branch" });
+        r.nodes.push(n);
+    }
+    Ok(r)
 }
 
 #[cfg(test)]

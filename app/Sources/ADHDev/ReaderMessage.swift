@@ -15,6 +15,8 @@ struct MessageView: View {
     var highlighted = false
     let answer: (Int, String) -> Void
     let quote: (String) -> Void
+    /// Starts a branch of the session at this Claude message's turn; nil where branching is not offered.
+    var branch: ((Int) -> Void)? = nil
     @State private var hover = false
 
     var body: some View {
@@ -54,6 +56,7 @@ struct MessageView: View {
                 HStack(spacing: 10) {
                     action("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(m.plainText, forType: .string) }
                     action("Quote") { quote(m.text.isEmpty ? m.plainText : m.text) }
+                    if let branch, m.role == .claude, !m.live, let t = m.turn { action("Branch") { branch(t) } }
                 }
                 .opacity(hover ? 1 : 0)
             }

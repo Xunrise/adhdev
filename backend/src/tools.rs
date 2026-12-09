@@ -296,6 +296,12 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "session.branch",
+        desc: "Branch a Claude session at one of its turns: files a child ticket in the same project and starts a Claude session that carries the parent's turns up to `turn`. Returns {key, fight}. Needs the daemon",
+        params: &[("key", "ticket key of the session to branch"), ("turn", "id of the turn to branch from (a route node's `turn`)")],
+        run: |c, a| acp::fights::branch(c, &str_arg(&a, "key")?, int_arg(&a, "turn")?),
+    },
+    Tool {
         name: "fight.flee",
         desc: "Leave the fight: stops the ticket's Claude session and moves the ticket to canceled, todo or backlog",
         params: &[("key", "ticket key"), ("status", "canceled | todo | backlog")],
@@ -1030,6 +1036,7 @@ mod tests {
             "board_project.update",
             "fight.join",
             "task.start",
+            "session.branch",
             "fight.flee",
             "fight.defeat",
             "focus.start",

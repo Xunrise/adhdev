@@ -20,6 +20,12 @@ public struct RouteGraph: Decodable, Equatable, Sendable {
         /// A leg's `so far:` line, and the ticket phase the node happened in.
         public var soFar: String? = nil
         public var phase: String? = nil
+        public var at: String? = nil
+        /// A `branch` node: the child ticket, and the headlines of its legs. `text` is its title.
+        public var key: String? = nil
+        public var legs: [String]? = nil
+        /// In a branch's route: a step of the parent, before the branch point.
+        public var inherited: Bool? = nil
     }
     public struct Edge: Decodable, Equatable, Sendable {
         public let from: String
@@ -28,8 +34,16 @@ public struct RouteGraph: Decodable, Equatable, Sendable {
     }
     public let nodes: [Node]
     public let edges: [Edge]
+    /// The ticket this session branched from.
+    public var parent: String? = nil
 
-    public init(nodes: [Node], edges: [Edge]) { self.nodes = nodes; self.edges = edges }
+    public init(nodes: [Node], edges: [Edge], parent: String? = nil) { self.nodes = nodes; self.edges = edges; self.parent = parent }
+
+    /// The route without the boxes of branches off it: they hang off the layout, they are not part of it.
+    var withoutBranches: RouteGraph {
+        let gone = Set(nodes.filter { $0.kind == "branch" }.map(\.id))
+        return RouteGraph(nodes: nodes.filter { !gone.contains($0.id) }, edges: edges.filter { !gone.contains($0.to) }, parent: parent)
+    }
 }
 
 /// What a turn changed, as the chat shows it after that turn's reply.

@@ -1186,3 +1186,97 @@ async fn the_route_endpoint_serves_the_fold_and_is_empty_for_an_unknown_key() {
     let (st, v) = send(&r, req("GET", "/api/acp/DEM-99/route", H, false, "")).await;
     assert_eq!((st, v), (StatusCode::OK, json!({"nodes": [], "edges": []})));
 }
+
+#[tokio::test]
+async fn session_branch_seeds_a_child_with_the_turns_up_to_the_branch_point_and_links_both_routes() {
+    let fake = Fake::default();
+    let (_d, s, r) = app(&fake);
+    let conn = s.ctx.db().unwrap();
+    tickets::remember_repo(&conn, "/tmp").unwrap();
+    conn.execute("INSERT INTO projects(name, repo) VALUES('PSA', 'tmp')", []).unwrap();
+    let parent = tickets::create(
+        &conn,
+        NewTicket {
+            repo: "tmp".into(),
+            title: "p".into(),
+            body: "b".into(),
+            project: Some("PSA".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut ids = vec![];
+    for (i, (said, reply)) in
+        [("first ask", "```changes\nheadline: One\n```"), ("second ask", "did two"), ("third ask", "did three")]
+            .iter()
+            .enumerate()
+    {
+        conn.execute(
+            "INSERT INTO acp_turns(key,kind,started,ended,prompt,reply) VALUES(?,'user',?,?,?,?)",
+            params![parent, format!("2026-12-01T10:0{i}:00.000Z"), format!("2026-12-01T10:0{i}:30.000Z"), said, reply],
+        )
+        .unwrap();
+        ids.push(conn.last_insert_rowid());
+    }
+    let (st, v) = tool(&r, "session.branch", &format!(r#"{{"key":"{parent}","turn":{}}}"#, ids[1])).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let child = v["key"].as_str().unwrap().to_string();
+    let t = tickets::get(&conn, &child).unwrap();
+    assert_eq!((t.project.as_deref(), t.repo.as_str()), (Some("PSA"), "tmp"));
+    assert_eq!(t.title, format!("Branch of {parent}: second ask"));
+    until_prompts(&fake, 1).await;
+    let seed = fake.params("session/prompt")[0]["prompt"][0]["text"].as_str().unwrap().to_string();
+    assert!(seed.contains("first ask") && seed.contains("did two") && seed.contains("headline: One"), "{seed}");
+    assert!(
+        !seed.contains("third ask") && !seed.contains("did three"),
+        "exactly the turns up to the branch point: {seed}"
+    );
+    let links: (Option<String>, Option<i64>) = conn
+        .query_row("SELECT parent_key, parent_turn FROM acp_sessions WHERE key=?", [&child], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(links, (Some(parent.clone()), Some(ids[1])));
+    until("the seed turn", || stored(&s) == 4).await;
+    let th = thread(&r, &child, "").await;
+    assert_eq!(
+        (th["turns"][0]["kind"].as_str(), th["turns"][0]["shown"].as_str()),
+        (Some("seed"), Some("Branched from {P} at: second ask".replace("{P}", &parent).as_str()))
+    );
+
+    let route = |k: String| {
+        let r = r.clone();
+        async move { send(&r, req("GET", &format!("/api/acp/{k}/route"), H, false, "")).await.1 }
+    };
+    // the parent's route: a branch node off the leg of the branch point's turn, and nothing else changed
+    let up = route(parent.clone()).await;
+    let b = up["nodes"].as_array().unwrap().iter().find(|n| n["kind"] == "branch").unwrap();
+    assert_eq!(
+        (b["key"].as_str(), b["turn"].as_i64(), b["text"].as_str()),
+        (Some(child.as_str()), Some(ids[1]), Some(t.title.as_str()))
+    );
+    let edge = up["edges"].as_array().unwrap().iter().find(|e| e["kind"] == "branch").unwrap();
+    assert_eq!(edge["to"], b["id"]);
+    assert_eq!(edge["from"], format!("s{}", ids[1]), "turn two has no leg: it hangs off what was said");
+    // the child's route: the parent's steps up to the branch point, inherited, then its own
+    let down = route(child.clone()).await;
+    assert_eq!(down["parent"], parent.as_str());
+    let nodes: Vec<(String, bool)> = down["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| (n["id"].as_str().unwrap().to_string(), n["inherited"] == true))
+        .collect();
+    let want = [format!("s{}", ids[0]), format!("l{}", ids[0]), format!("s{}", ids[1])];
+    assert_eq!(nodes[..3].iter().map(|n| (n.0.clone(), n.1)).collect::<Vec<_>>(), want.clone().map(|id| (id, true)));
+    assert!(nodes[3..].iter().all(|n| !n.1) && nodes.len() == 4, "{nodes:?}");
+    assert!(down["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["kind"] == "branch" && e["from"] == want[2] && e["to"] == nodes[3].0.as_str()));
+    // a turn that does not exist is refused, and leaves no ticket behind
+    let n = tickets::all(&conn).unwrap().len();
+    let (st, _) = tool(&r, "session.branch", &format!(r#"{{"key":"{parent}","turn":9999}}"#)).await;
+    assert_eq!((st, tickets::all(&conn).unwrap().len()), (StatusCode::NOT_FOUND, n));
+}

@@ -17,6 +17,9 @@ struct RouteCanvas: View {
     var focus: String?
     /// Back to the chat at a card (nil: the chat as it was).
     let openChat: (String?) -> Void
+    /// Starts a branch at a turn; opens a branch's chat.
+    let branch: (Int) -> Void
+    let openBranch: (String) -> Void
     @State private var scale = 1.0
     @State private var offset = CGSize.zero
     @State private var size = CGSize.zero
@@ -57,6 +60,7 @@ struct RouteCanvas: View {
                     ForEach(route.nodes.filter { shown.contains($0.id) }, id: \.id) { n in
                         if layout.nodes[n.id] != nil, let f = nodeFrame(n.id, layout) {
                             card(n, f.size, expanded: false).overlay(alignment: .leading) { if n.kind != "gate", let c = phaseColor(groups.phaseOf[n.id]) { stripe(c) } }
+                                .opacity(n.inherited == true ? 0.45 : 1)
                                 .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                                 .onTapGesture(count: 2) { if n.kind != "ev" { openChat(n.id) } }
                                 .onTapGesture { selected = selected == n.id ? nil : n.id; selectedBox = nil }
@@ -69,6 +73,11 @@ struct RouteCanvas: View {
                             .onTapGesture(count: 2) { if let a = b.anchor { openChat(a) } else { split(b, layout, groups) } }
                             .onTapGesture { pick(box: b) }
                             .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
+                    ForEach(branchFrames(layout, groups, vis, shown), id: \.node.id) { b in
+                        branchCard(b.node, selected == b.node.id).frame(width: b.card.width, height: b.card.height).offset(x: b.card.minX, y: b.card.minY)
+                            .onTapGesture(count: 2) { if let k = b.node.key { openBranch(k) } }
+                            .onTapGesture { selected = selected == b.node.id ? nil : b.node.id; selectedBox = nil }
                     }
                     ForEach(notes.filter { boxes.isEmpty || $0.pinned }) { n in
                         if let r = noteRect(n, layout) { let f = frame("note", r); note(n).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY) }
@@ -391,8 +400,17 @@ struct RouteCanvas: View {
                 p.addLine(to: CGPoint(x: b.minX, y: b.midY))
                 ctx.stroke(p, with: .color(ink.muted), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
             } else {
-                flow(a, b, StrokeStyle(lineWidth: 2, dash: e.kind == "unasked" ? [6, 4] : []), e.kind == "unasked" ? ink.warn : phaseColor(groups.phaseOf[e.from]) ?? ink.ink.opacity(0.7))
+                flow(a, b, StrokeStyle(lineWidth: 2, dash: e.kind == "unasked" || e.kind == "branch" ? [6, 4] : []),
+                     e.kind == "unasked" ? ink.warn : e.kind == "branch" ? ink.xp : phaseColor(groups.phaseOf[e.from]) ?? ink.ink.opacity(0.7))
             }
+        }
+        // a branch hangs off what shows of its branch point: a dashed line down to its box
+        for b in branchFrames(layout, groups, vis, shown) {
+            let s = CGPoint(x: b.from.midX, y: b.from.maxY), t = CGPoint(x: b.card.minX + 24, y: b.card.minY), dy = (t.y - s.y) / 2
+            var p = Path()
+            p.move(to: s)
+            p.addCurve(to: t, control1: CGPoint(x: s.x, y: s.y + dy), control2: CGPoint(x: t.x, y: t.y - dy))
+            ctx.stroke(p, with: .color(ink.xp), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
         }
     }
 
@@ -421,10 +439,14 @@ struct RouteCanvas: View {
 
     private func hud(_ layout: RouteLayout) -> some View {
         HStack(spacing: 2) {
-            if let s = selected, shownCards(vis).contains(s), route.nodes.first(where: { $0.id == s })?.kind != "ev" {
+            if let s = selected, let k = route.nodes.first(where: { $0.id == s && $0.kind == "branch" })?.key {
+                hudButton("Open branch") { openBranch(k) }.padding(.horizontal, 6)
+            } else if let s = selected, shownCards(vis).contains(s), route.nodes.first(where: { $0.id == s })?.kind != "ev" {
                 hudButton("Open chat here") { openChat(s) }.padding(.horizontal, 6)
+                branchButton(s)
             } else if let id = selectedBox, let a = groups.boxes.first(where: { $0.id == id })?.anchor {
                 hudButton("Open chat here") { openChat(a) }.padding(.horizontal, 6)
+                branchButton(a)
             }
             hudButton("−") { zoom(by: 1 / 1.25, at: CGPoint(x: size.width / 2, y: size.height / 2)) }
             Text("\(Int(scale * 100))%").font(skin.font(.code, 10, .heavy)).frame(width: 40)
@@ -434,6 +456,13 @@ struct RouteCanvas: View {
         }
         .padding(4).foregroundColor(skin.ink.ink)
         .background(Capsule().fill(skin.ink.shade).overlay(Capsule().stroke(skin.ink.ink.opacity(0.2))))
+    }
+
+    /// Branching starts from a step of this session's own, not one inherited from its parent.
+    @ViewBuilder private func branchButton(_ node: String) -> some View {
+        if let n = route.nodes.first(where: { $0.id == node }), n.inherited != true, let t = n.turn {
+            hudButton("Branch from here") { branch(t) }.padding(.horizontal, 6)
+        }
     }
 
     private func hudButton(_ s: String, _ run: @escaping () -> Void) -> some View {
@@ -449,9 +478,49 @@ struct RouteCanvas: View {
     /// Everything that shows at the current scale: cards and boxes, and the notes.
     private func contentFrame(_ layout: RouteLayout) -> CGRect {
         let groups = groups, vis = vis
-        let items = shownCards(vis).compactMap { nodeFrame($0, layout) } + vis.boxes.map { boxFrame($0, layout, groups) }
-        let pinned = notes.filter { vis.boxes.isEmpty || $0.pinned }.compactMap { noteRect($0, layout) }.map { frame("note", $0) }
-        return (items + pinned).reduce(CGRect.null) { $0.union($1) }
+        let base = baseFrames(layout, groups, vis, shownCards(vis))
+        return (base + branchFrames(layout, groups, vis, shownCards(vis)).map(\.card)).reduce(CGRect.null) { $0.union($1) }
+    }
+
+    /// The cards, boxes and notes that show: what branches must stay clear of.
+    private func baseFrames(_ layout: RouteLayout, _ groups: RouteGroups, _ vis: RouteGroups.Visible, _ shown: Set<String>) -> [CGRect] {
+        let items = shown.compactMap { nodeFrame($0, layout) } + vis.boxes.map { boxFrame($0, layout, groups) }
+        return items + notes.filter { vis.boxes.isEmpty || $0.pinned }.compactMap { noteRect($0, layout) }.map { frame("note", $0) }
+    }
+
+    /// Each branch's box under what shows of its branch point: the card, or the box it merged into.
+    private func branchFrames(_ layout: RouteLayout, _ groups: RouteGroups, _ vis: RouteGroups.Visible, _ shown: Set<String>) -> [(node: RouteGraph.Node, from: CGRect, card: CGRect)] {
+        var items: [(id: String, anchor: CGRect, size: CGSize)] = []
+        var at: [String: CGRect] = [:]
+        let branches = route.nodes.filter { $0.kind == "branch" }
+        for n in branches {
+            guard let a = route.edges.first(where: { $0.kind == "branch" && $0.to == n.id })?.from else { continue }
+            let f = shown.contains(a) ? nodeFrame(a, layout) : vis.boxes.first { $0.members.contains(a) }.map { boxFrame($0, layout, groups) }
+            guard let f else { continue }
+            at[n.id] = f
+            items.append((n.id, f, RouteBranches.size(n, expanded: selected == n.id)))
+        }
+        if items.isEmpty { return [] }
+        let placed = RouteBranches.place(items, below: baseFrames(layout, groups, vis, shown))
+        return branches.compactMap { n in placed[n.id].flatMap { c in at[n.id].map { (n, $0, c) } } }
+    }
+
+    /// The dashed "New branch" box: its title, the phase it is in, and its headlines by room.
+    private func branchCard(_ n: RouteGraph.Node, _ sel: Bool) -> some View {
+        let ink = skin.ink, color = phaseColor(n.phase) ?? ink.xp, shape = RoundedRectangle(cornerRadius: skin.r(10))
+        let fit = RouteBranches.detail(n, expanded: sel)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text("New branch").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.muted)
+            }
+            Text(n.text ?? "").font(skin.font(.title, 15, .semibold)).lineLimit(3).foregroundColor(ink.ink)
+            if !fit.shown.isEmpty || fit.more > 0 { list(fit).padding(.top, RouteDetail.listGap) }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(shape.fill(sel ? ink.stage : color.opacity(0.10)))
+        .overlay(shape.strokeBorder(sel ? ink.primary : color, style: StrokeStyle(lineWidth: sel ? 2 : 1.5, dash: sel ? [] : [6, 4])))
     }
 
     /// Everything in view with a margin: shrinks until the boxes of the level that then shows, and the notes, fit.
