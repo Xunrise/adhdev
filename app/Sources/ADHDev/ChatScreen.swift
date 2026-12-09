@@ -60,7 +60,13 @@ struct ChatScreen: View {
             Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
                      send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
         }
-        .onChange(of: openNote) { _, n in if n != nil { focused = false } }
+        .onChange(of: openNote) { old, n in
+            if n != nil { focused = false }
+            // a note closed without a title is dropped, however its popover closed
+            if let old, old != n, thread.notes.first(where: { $0.id == old })?.title.isEmpty == true {
+                Task { await fights.note(key, "note.dismiss", NoteArgs(id: old)) }
+            }
+        }
         .watchSessions([key])
         .task(id: key) { await fights.loadThread(key) }
     }
@@ -89,10 +95,7 @@ struct ChatScreen: View {
             if !atBottom {
                 Button { latest += 1 } label: { Text("↓ latest").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             }
-            Button { Task { openNote = await fights.note(key, "note.add", NoteArgs(key: key))?.id } } label: { Text("+ Note").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
-                .popover(isPresented: Binding(get: { openNote.map { id in !thread.notes.contains { $0.id == id && $0.pinned && !$0.away } } ?? false }, set: { if !$0 { openNote = nil } }), arrowEdge: .bottom) {
-                    if let id = openNote { postIt(id, key, thread) }
-                }
+            Button { Task { await addNote(key) } } label: { Text("+ Note").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             Button { fresh = true; focused = true } label: { Text("+ New").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
             Text("Route").font(skin.font(.label, 12, .heavy)).textCase(skin.caps)
@@ -102,6 +105,13 @@ struct ChatScreen: View {
             FocusDock()
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    /// A new note starts pinned, so it has a tab (and a popover) to live in.
+    private func addNote(_ key: String) async {
+        guard let n = await fights.note(key, "note.add", NoteArgs(key: key)) else { return }
+        await fights.note(key, "note.pin", NoteArgs(id: n.id, pinned: true))
+        openNote = n.id
     }
 
     /// The post-it of note `id`, read live from the thread so edits show at once.

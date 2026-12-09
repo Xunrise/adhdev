@@ -24,7 +24,7 @@ struct PostItView: View {
                 Spacer()
                 if note.pinned { Circle().fill(skin.ink.danger).frame(width: 10, height: 10).help("Pinned") }
             }
-            TextField("What are you after?", text: $title, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).focused($titleFocus)
+            TextField("What are you after?", text: $title, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).focused($titleFocus).fixedSize(horizontal: false, vertical: true)
                 .font(skin.font(.title, 15, .black))
                 .onSubmit { commitTitle() }
             ForEach(note.was, id: \.self) { Text($0).font(skin.font(.body, 11)).strikethrough().opacity(0.55) }
@@ -54,8 +54,8 @@ struct PostItView: View {
         .opacity(note.suggested || note.away ? 0.65 : 1)
         // a popover is its own window: focus lands only after it is up
         .task { if note.title.isEmpty { try? await Task.sleep(for: .milliseconds(150)); titleFocus = true } }
-        // closing keeps a typed title; a note still without one is dropped
-        .onDisappear { if NoteEdit.commitTitle(old: note.title, new: title) != nil { commitTitle() } else if note.title.isEmpty { act("note.dismiss", NoteArgs(id: note.id)) } }
+        // closing keeps a typed title; the chat drops a note that still has none
+        .onDisappear { if NoteEdit.commitTitle(old: note.title, new: title) != nil { commitTitle() } }
         .onChange(of: note.title) { _, t in title = t }
     }
 
