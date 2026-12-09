@@ -705,6 +705,18 @@ pub const TOOLS: &[Tool] = &[
         params: &[("ticket", "ticket key")],
         run: |c, a| crate::auto::status(c, &str_arg(&a, "ticket")?),
     },
+    Tool {
+        name: "shape.start",
+        desc: "Start a Shape session: files a ticket in `project` and starts its Claude session with the Shape brief and your first message (the chat shows only the message). Returns {key}. Needs the daemon",
+        params: &[("first", "the idea, a ticket, or just the itch"), ("project", "project name"), ("repo", "optional repo; defaults to the project main repo")],
+        run: |c, a| crate::shape::start(c, &a),
+    },
+    Tool {
+        name: "shape.file",
+        desc: "File the TASK block of the ticket's newest Claude turn: sets the ticket's title and body (Goal, Scope, Rejected, the ladder as a checklist) and replaces its units with the ladder (title, card, and the red description in check_cmd). Errors when that turn has no TASK block, or a ladder line has no `red:`. Returns {ticket, title, body, units}",
+        params: &[("ticket", "the Shape ticket key")],
+        run: |c, a| crate::shape::file(&c.db()?, &str_arg(&a, "ticket")?),
+    },
 ];
 
 pub(crate) fn str_arg(a: &Value, k: &str) -> Result<String> {
@@ -1141,6 +1153,8 @@ mod tests {
             "auto.start",
             "auto.stop",
             "auto.status",
+            "shape.start",
+            "shape.file",
         ] {
             assert!(names.contains(&n), "{n}");
         }

@@ -24,6 +24,7 @@ pub mod route;
 pub mod score;
 pub mod sessions;
 pub mod settings;
+pub mod shape;
 pub mod ship;
 pub mod summary;
 pub mod tickets;
