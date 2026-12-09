@@ -6,16 +6,12 @@ import SwiftUI
 struct PostItView: View {
     @Environment(\.skin) private var skin
     let note: Note
+    /// The title being typed; its owner decides what closing does with it (`NoteEdit.close`).
+    @Binding var title: String
     let act: (String, NoteArgs) -> Void
     let close: () -> Void
-    @State private var title: String
     @State private var newLine = ""
     @FocusState private var titleFocus: Bool
-
-    init(note: Note, act: @escaping (String, NoteArgs) -> Void, close: @escaping () -> Void = {}) {
-        self.note = note; self.act = act; self.close = close
-        _title = State(initialValue: note.title)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -54,13 +50,6 @@ struct PostItView: View {
         .opacity(note.suggested || note.away ? 0.65 : 1)
         // a popover is its own window: focus lands only after it is up
         .task { if note.title.isEmpty { try? await Task.sleep(for: .milliseconds(150)); titleFocus = true } }
-        .onDisappear {
-            switch NoteEdit.close(draft: title, stored: note.title) {
-            case .commit(let t): act("note.update", NoteArgs(id: note.id, title: t))
-            case .dismiss: act("note.dismiss", NoteArgs(id: note.id))
-            case .keep: break
-            }
-        }
         .onChange(of: note.title) { _, t in title = t }
     }
 

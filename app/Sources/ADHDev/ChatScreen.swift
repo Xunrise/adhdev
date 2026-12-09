@@ -18,6 +18,8 @@ struct ChatScreen: View {
     @State private var latest = 0
     @State private var starting = false
     @State private var openNote: Int?
+    /// The open post-it's title as typed; closing it commits or drops it.
+    @State private var draft = ""
     @AppStorage(Prefs.Key.readerClean) private var clean = true
     @FocusState private var focused: Bool
 
@@ -60,7 +62,17 @@ struct ChatScreen: View {
             Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
                      send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
         }
-        .onChange(of: openNote) { _, n in if n != nil { focused = false } }
+        .onChange(of: openNote) { old, n in
+            if n != nil { focused = false }
+            if let old, old != n, let s = thread.notes.first(where: { $0.id == old })?.title {
+                switch NoteEdit.close(draft: draft, stored: s) {
+                case .commit(let t): Task { await fights.note(key, "note.update", NoteArgs(id: old, title: t)) }
+                case .dismiss: Task { await fights.note(key, "note.dismiss", NoteArgs(id: old)) }
+                case .keep: break
+                }
+            }
+            draft = thread.notes.first { $0.id == n }?.title ?? ""
+        }
         .watchSessions([key])
         .task(id: key) { await fights.loadThread(key) }
     }
@@ -111,7 +123,7 @@ struct ChatScreen: View {
     /// The post-it of note `id`, read live from the thread so edits show at once.
     @ViewBuilder private func postIt(_ id: Int, _ key: String, _ thread: ThreadModel) -> some View {
         if let n = thread.notes.first(where: { $0.id == id }) {
-            PostItView(note: n, act: { name, args in Task { await fights.note(key, name, args) } }, close: { openNote = nil })
+            PostItView(note: n, title: $draft, act: { name, args in Task { await fights.note(key, name, args) } }, close: { openNote = nil })
         }
     }
 
