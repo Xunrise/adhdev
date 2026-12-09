@@ -65,7 +65,7 @@ struct RouteCanvas: View {
                     }
                     ForEach(boxes) { b in
                         let f = boxFrame(b, layout, groups)
-                        box(b, f.minX, f.width, groups.detail(b, layout: layout, scale: scale), selectedBox == b.id).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+                        box(b, groups.detail(b, layout: layout, scale: scale), selectedBox == b.id).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                             .onTapGesture(count: 2) { if let a = b.anchor { openChat(a) } else { split(b, layout, groups) } }
                             .onTapGesture { pick(box: b) }
                             .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -147,10 +147,8 @@ struct RouteCanvas: View {
 
     /// One shape per level: a turn is a light outline with its phase's stripe, a phase a large soft fill of its
     /// colour with the name on top, the session a wide plain frame.
-    private func box(_ b: RouteGroups.Box, _ left: CGFloat, _ width: CGFloat, _ fit: RouteDetail.Fit, _ sel: Bool) -> some View {
+    private func box(_ b: RouteGroups.Box, _ fit: RouteDetail.Fit, _ sel: Bool) -> some View {
         let ink = skin.ink, color = phaseColor(b.phase)
-        // the label stays in view while the box runs off the left edge
-        let slide = max(0, min(-left, width - RouteGroups.need(of: b).width))
         let shape = RoundedRectangle(cornerRadius: skin.r(b.level == 1 ? 10 : b.level == 2 ? 22 : 6))
         return VStack(alignment: .leading, spacing: 2) {
             if let t = b.tag {
@@ -162,7 +160,7 @@ struct RouteCanvas: View {
             Text(b.label).font(skin.font(.title, b.level == 1 ? 15 : 16, b.level == 1 ? .semibold : .black)).lineLimit(3).foregroundColor(ink.ink)
             if !fit.shown.isEmpty || fit.more > 0 { list(fit).padding(.top, RouteDetail.listGap) }
         }
-        .padding(.leading, slide).padding(.horizontal, b.level == 1 ? 16 : 10).padding(.vertical, 10)
+        .padding(.horizontal, b.level == 1 ? 16 : 10).padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipShape(shape)
         .background(shape.fill(b.level == 2 ? (color ?? ink.muted).opacity(0.16) : ink.ink.opacity(b.level == 1 ? 0.04 : 0)))
@@ -352,7 +350,7 @@ struct RouteCanvas: View {
         } else if let id = selectedBox, let b = vis.boxes.first(where: { $0.id == id }) {
             let f = boxFrame(b, layout, groups), sz = groups.expanded(b, width: f.width)
             let all = RouteDetail.Fit(shown: groups.details[b.id] ?? [], more: 0)
-            box(b, f.minX, sz.width, all, true)
+            box(b, all, true)
                 .background(RoundedRectangle(cornerRadius: skin.r(b.level == 1 ? 10 : b.level == 2 ? 22 : 6)).fill(skin.ink.stage))
                 .shadow(color: skin.ink.ink.opacity(0.3), radius: 14, y: 5)
                 .frame(width: sz.width, height: max(f.height, sz.height)).offset(x: f.minX, y: f.minY)
