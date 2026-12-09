@@ -102,17 +102,20 @@ Changed during the build: Stage 1 is additive. The old ADHDev (Home, New task sh
   - lays out branches and unasked legs on their own rows;
   - keeps notes where the user dropped them;
   - avoids overlaps, which the prototype could not.
-- Core `ZoomLevel`: far, route or close, from the scale.
+- Core `RouteGroups`: boxes card → turn → phase → session, each with a label (leg headline; `so far:` or phase name; ticket title) and a phase; `visible(layout:scale:)` decides per box whether its children hold their labels (3-line rule, longest word, 28pt gap), else it shows merged.
+- Core `RouteDetail`: a pure fit of a box's or card's lines (headline, change rows, ✓ evidence, counts, turn headlines) to its room, with "+ n more"; box heights follow content.
+- `ZoomLevel` only marks close (evidence cards, chat on pinch); no floor scale. Text is constant size; frames and positions follow the zoom.
 - `RouteCanvas` view:
-  - pan with scroll or drag, zoom with `MagnifyGesture` and ⌃/⌘ scroll, plus `+`, `−`, Fit and 0;
-  - only the selected card shows its detail;
-  - edges and red string are drawn in a SwiftUI `Canvas` layer under and over the cards;
-  - Esc or a click on empty space lets go.
+  - pan with scroll or drag, zoom with `MagnifyGesture` and ⌃/⌘ scroll, plus `+`, `−`, Fit (includes notes and boxes) and 0;
+  - phase colours, a shape per level, phase-tinted route line, red strings ending at the nearest box border;
+  - click expands a card or box in place (z-order, shadow); Esc or an empty click collapses; double-click opens the chat (turn) or zooms to split (phase, session);
+  - no clamping to the viewport: everything moves rigidly with the canvas.
+- Daemon: `so_far` on legs (`so far:` line) and phase events on route nodes.
 - Transitions:
   - ⌘↑, pinch out, Route button or a change-card row: chat to canvas, with the chat scaling into the leg card through a matched geometry effect.
   - ⌘↓, double-click, pinch in on a card, or "Open chat here": back to the chat at that turn.
   - The `Swipe` monitor is gated off while the canvas is shown.
-- Tests: layout (ordering, branch rows, no overlaps) and zoom thresholds.
+- Tests: layout (ordering, branch rows, no overlaps), per-branch levels, gaps and word rule, detail fit, phase colours.
 
 ## Stage 6: Branching (daemon and app)
 
