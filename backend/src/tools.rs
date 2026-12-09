@@ -623,7 +623,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "note.dismiss",
-        desc: "Delete a note Claude suggested (only while it is still a suggestion)",
+        desc: "Delete a note Claude suggested, or one that never got a title",
         params: &[("id", "note id")],
         run: |c, a| notes::dismiss(&c.db()?, int_arg(&a, "id")?),
     },

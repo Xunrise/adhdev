@@ -60,6 +60,7 @@ struct ChatScreen: View {
             Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
                      send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
         }
+        .onChange(of: openNote) { _, n in if n != nil { focused = false } }
         .watchSessions([key])
         .task(id: key) { await fights.loadThread(key) }
     }
@@ -89,7 +90,7 @@ struct ChatScreen: View {
                 Button { latest += 1 } label: { Text("↓ latest").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
             }
             Button { Task { openNote = await fights.note(key, "note.add", NoteArgs(key: key))?.id } } label: { Text("+ Note").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
-                .popover(isPresented: Binding(get: { openNote.map { id in !thread.notes.contains { $0.id == id && $0.pinned && !$0.away } } ?? false }, set: { if !$0 { openNote = nil } })) {
+                .popover(isPresented: Binding(get: { openNote.map { id in !thread.notes.contains { $0.id == id && $0.pinned && !$0.away } } ?? false }, set: { if !$0 { openNote = nil } }), arrowEdge: .bottom) {
                     if let id = openNote { postIt(id, key, thread) }
                 }
             Button { fresh = true; focused = true } label: { Text("+ New").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)

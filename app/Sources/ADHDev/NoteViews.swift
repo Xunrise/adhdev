@@ -24,7 +24,7 @@ struct PostItView: View {
                 Spacer()
                 if note.pinned { Circle().fill(skin.ink.danger).frame(width: 10, height: 10).help("Pinned") }
             }
-            TextField("What are you after?", text: $title).textFieldStyle(.plain).focused($titleFocus)
+            TextField("What are you after?", text: $title, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).focused($titleFocus)
                 .font(skin.font(.title, 15, .black))
                 .onSubmit { commitTitle() }
             ForEach(note.was, id: \.self) { Text($0).font(skin.font(.body, 11)).strikethrough().opacity(0.55) }
@@ -52,7 +52,10 @@ struct PostItView: View {
         .background(RoundedRectangle(cornerRadius: skin.r(4)).fill(skin.ink.postit)
             .overlay(RoundedRectangle(cornerRadius: skin.r(4)).strokeBorder(skin.ink.postitInk.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: note.suggested ? [4, 3] : []))))
         .opacity(note.suggested || note.away ? 0.65 : 1)
-        .onAppear { if note.title.isEmpty { titleFocus = true } }
+        // a popover is its own window: focus lands only after it is up
+        .task { if note.title.isEmpty { try? await Task.sleep(for: .milliseconds(150)); titleFocus = true } }
+        // closing keeps a typed title; a note still without one is dropped
+        .onDisappear { if NoteEdit.commitTitle(old: note.title, new: title) != nil { commitTitle() } else if note.title.isEmpty { act("note.dismiss", NoteArgs(id: note.id)) } }
         .onChange(of: note.title) { _, t in title = t }
     }
 
@@ -100,14 +103,15 @@ struct NoteRail: View {
                         Button { open = n.id } label: {
                             HStack(spacing: 5) {
                                 Circle().fill(skin.ink.danger).frame(width: 6, height: 6)
-                                Text(n.title.isEmpty ? "New note" : n.title).font(skin.font(.body, 11, .semibold)).lineLimit(1)
+                                Text(n.title.isEmpty ? "New note" : n.title).font(skin.font(.body, 11, .semibold)).lineLimit(1).truncationMode(.tail)
                             }
+                            .frame(maxWidth: 220)
                             .foregroundColor(skin.ink.postitInk)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(RoundedRectangle(cornerRadius: skin.r(4)).fill(skin.ink.postit))
                         }
                         .buttonStyle(.plain)
-                        .popover(isPresented: Binding(get: { open == n.id }, set: { if !$0 && open == n.id { open = nil } })) { post(n) }
+                        .popover(isPresented: Binding(get: { open == n.id }, set: { if !$0 && open == n.id { open = nil } }), arrowEdge: .bottom) { post(n) }
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)

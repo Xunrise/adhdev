@@ -80,11 +80,11 @@ pub fn away(c: &Connection, id: i64, away: bool) -> Result<Value> {
     get(c, id)
 }
 
-/// Deletes a suggestion; anything else is the user's and stays.
+/// Deletes a suggestion or a note that never got a title; anything else is the user's and stays.
 pub fn dismiss(c: &Connection, id: i64) -> Result<Value> {
     let n = get(c, id)?;
-    if n["suggested"] != json!(true) {
-        bail!("only a suggested note can be dismissed");
+    if n["suggested"] != json!(true) && n["title"] != json!("") {
+        bail!("only a suggested or untitled note can be dismissed");
     }
     c.execute("DELETE FROM notes WHERE id=?", [id])?;
     Ok(n)
@@ -133,6 +133,8 @@ mod tests {
         assert!(dismiss(&c, ids[0]).is_err(), "pinned, no longer a suggestion");
         let mine = add(&c, "A-1", "Mine", &json!([])).unwrap();
         assert!(dismiss(&c, mine["id"].as_i64().unwrap()).is_err());
+        let blank = add(&c, "A-1", "", &json!([])).unwrap();
+        dismiss(&c, blank["id"].as_i64().unwrap()).unwrap();
         assert_eq!(away(&c, ids[0], true).unwrap()["away"], json!(true));
     }
 
