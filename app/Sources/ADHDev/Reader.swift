@@ -20,6 +20,9 @@ final class FightUI {
     var pick: ReadingPick?
 }
 
+/// Scrolls the chat to a message (`ReaderItem.id`); `seq` makes a repeat of the same message count.
+struct ThreadJump: Equatable { let id: String; let seq: Int }
+
 /// The target's ticket as the Reader and the side column show it, parsed once when it loads.
 struct TicketInfo: Equatable {
     let detail: TicketDetail
@@ -135,7 +138,7 @@ struct Reader: View {
 
 /// The messages of one thread, oldest first, opening at the bottom. A marker at the end tells whether the end is
 /// in view, which is what "↓ latest" in the header row follows.
-private struct ThreadList: View {
+struct ThreadList: View {
     @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let thread: ThreadModel
@@ -145,9 +148,12 @@ private struct ThreadList: View {
     let clean: Bool
     @Binding var atBottom: Bool
     let latest: Int
+    /// A click on the chat's route strip: scrolls to the message and lights it for a moment.
+    var jump: ThreadJump? = nil
     let answer: (Int, String) -> Void
     let quote: (String) -> Void
     @State private var viewport = CGFloat.zero
+    @State private var flash: String?
     /// The end marker is in view.
     @State private var near = true
     /// The reader has scrolled by hand (macOS 15+); until then the list follows new content.
@@ -194,7 +200,7 @@ private struct ThreadList: View {
                             .font(skin.font(.body, 12)).opacity(skin.dim(0.5)).frame(maxWidth: .infinity).padding(.top, 20)
                     }
                     ForEach(items) { item in
-                        MessageView(item: item, key: key, pinned: pinned(in: item), answer: answer, quote: quote).id(item.id)
+                        MessageView(item: item, key: key, pinned: pinned(in: item), highlighted: flash == item.id, answer: answer, quote: quote).id(item.id)
                             .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .leading)), removal: .opacity.combined(with: .scale(scale: 0.96))))
                             .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .leading)), removal: .opacity.combined(with: .scale(scale: 0.96))))
                     }
@@ -214,6 +220,11 @@ private struct ThreadList: View {
             .onChange(of: latest) { _, _ in withAnimation { sv.scrollTo("end", anchor: .bottom) } }
             .onChange(of: thread.items.last?.id) { _, _ in follow(sv) }
             .onChange(of: thread.items.last?.words) { _, _ in follow(sv) }
+            .onChange(of: jump) { _, j in
+                guard let j else { return }
+                withAnimation { sv.scrollTo(j.id, anchor: .center); flash = j.id }
+                Task { try? await Task.sleep(for: .seconds(1.2)); withAnimation { if flash == j.id { flash = nil } } }
+            }
             .onChange(of: userScrolled) { _, _ in sync() }
             .modifier(ScrollIntent(userScrolled: $userScrolled))
         }

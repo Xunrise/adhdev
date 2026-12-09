@@ -12,6 +12,7 @@ struct MessageView: View {
     let key: String
     /// The question number currently pinned above the input, if it belongs to this message.
     var pinned: Int?
+    var highlighted = false
     let answer: (Int, String) -> Void
     let quote: (String) -> Void
     @State private var hover = false
@@ -31,6 +32,7 @@ struct MessageView: View {
             .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.primary.opacity(highlighted ? 0.18 : 0)).padding(-6))
         .onHover { hover = $0 }
     }
 
