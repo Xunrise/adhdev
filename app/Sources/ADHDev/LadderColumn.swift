@@ -187,7 +187,7 @@ struct LadderColumn: View {
         Sound.relief()
         Task {
             if let u = ladder.current { await ladder.raiseHelp(u, to: level) }
-            if fights.session(key)?.view?.state == SessionState.none { await fights.start(key, prompt: text) } else { await fights.prompt(key, text) }
+            if fights.session(key)?.view?.state == SessionState.none { await fights.start(key, prompt: text, shown: question) } else { await fights.prompt(key, text, shown: question) }
         }
     }
 }

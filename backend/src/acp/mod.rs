@@ -608,13 +608,13 @@ impl Hub {
     pub async fn start(&self, key: &str, args: StartArgs) -> Result<Value> {
         if let Some(s) = self.live(key) {
             return match args.prompt {
-                Some(text) => self.prompt(key, &text).await,
+                Some(text) => self.prompt_shown(key, &text, args.shown.clone()).await,
                 None => Ok(s.json()),
             };
         }
         let (s, took) = self.launch(key, &args).await?;
         match args.prompt {
-            Some(text) if !took => self.prompt(key, &text).await,
+            Some(text) if !took => self.prompt_shown(key, &text, args.shown.clone()).await,
             _ => Ok(s.json()),
         }
     }
@@ -642,14 +642,20 @@ impl Hub {
 
     /// A user turn. 409 while one runs.
     pub async fn prompt(&self, key: &str, text: &str) -> Result<Value> {
+        self.prompt_shown(key, text, None).await
+    }
+
+    /// A user turn whose `text` carries ADHDev's briefing: the thread shows `shown` (what the user typed) instead.
+    pub async fn prompt_shown(&self, key: &str, text: &str, shown: Option<String>) -> Result<Value> {
         if text.trim().is_empty() {
             bail!("text required");
         }
         let s = self.ensure(key).await?;
         let juggle = self.mate_working(key);
-        s.begin(text.to_string(), false, None)?;
+        let said = shown.clone().unwrap_or_else(|| text.to_string());
+        s.begin(text.to_string(), false, shown)?;
         if let Some(boss) = s.boss() {
-            emit(&self.ctx, boss, "prompt", Some(text));
+            emit(&self.ctx, boss, "prompt", Some(&said));
             if juggle {
                 emit(&self.ctx, boss, "juggle", None);
             }

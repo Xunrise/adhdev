@@ -199,9 +199,9 @@ final class FightStore {
     private struct Join: Encodable { let key: String; let fight: Int?; let agent: Bool; let focus: [String]? }
     private struct Flee: Encodable { let key: String; let status: String }
     private struct Defeat: Encodable { let key: String; let summary: String? }
-    private struct Prompt: Encodable { let text: String }
+    private struct Prompt: Encodable { let text: String; let shown: String? }
     private struct Option: Encodable { let optionId: String }
-    private struct Start: Encodable { let prompt: String? }
+    private struct Start: Encodable { let prompt: String?; var shown: String? = nil }
     private struct Joined: Decodable, Sendable { let fight: Int }
     private struct Done: Decodable, Sendable {}
 
@@ -252,11 +252,12 @@ final class FightStore {
         return ok
     }
 
-    func prompt(_ key: String, _ text: String) async { await send(key, "prompt", Prompt(text: text)) }
+    /// `shown`: what the chat shows when `text` carries a briefing the user didn't type.
+    func prompt(_ key: String, _ text: String, shown: String? = nil) async { await send(key, "prompt", Prompt(text: text, shown: shown)) }
     func answer(_ key: String, _ optionId: String) async { await send(key, "permission", Option(optionId: optionId)) }
     func cancel(_ key: String) async { await send(key, "cancel") }
     /// Starts (or resumes) the session; with a prompt it replaces the ticket seed.
-    func start(_ key: String, prompt: String? = nil) async { await send(key, "start", Start(prompt: prompt)) }
+    func start(_ key: String, prompt: String? = nil, shown: String? = nil) async { await send(key, "start", Start(prompt: prompt, shown: shown)) }
 
     private func send(_ key: String, _ action: String, _ args: some Encodable & Sendable = [String: String]()) async {
         do {

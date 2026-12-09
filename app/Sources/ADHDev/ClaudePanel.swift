@@ -137,7 +137,7 @@ struct ClaudePanel: View {
         reply = ""
         Sound.relief()
         // No session yet: the first message starts one.
-        if let begin, fights.session(key)?.view?.state == SessionState.none { Task { await begin(t) } } else { Task { await fights.prompt(key, t) } }
+        if let begin, fights.session(key)?.view?.state == SessionState.none { Task { await begin(t) } } else { Task { await fights.prompt(key, t, shown: t == typed ? nil : typed) } }
     }
 }
 

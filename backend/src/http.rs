@@ -311,7 +311,7 @@ async fn acp_start(State(s): State<Arc<AppState>>, Path(key): Path<String>, body
         minutes: v["minutes"].as_f64(),
         resume_only: false,
         focus: vec![],
-        shown: None,
+        shown: shown(&v),
         briefing: false,
     };
     Ok(Json(s.acp.start(&key, args).await?))
@@ -319,8 +319,14 @@ async fn acp_start(State(s): State<Arc<AppState>>, Path(key): Path<String>, body
 
 /// `{text}`: a user turn; 409 while one runs. Brings a session back after a daemon restart.
 async fn acp_prompt(State(s): State<Arc<AppState>>, Path(key): Path<String>, body: Bytes) -> ApiResult {
-    let text = required(&body_json(&body)?, "text")?;
-    Ok(Json(s.acp.prompt(&key, &text).await?))
+    let v = body_json(&body)?;
+    let text = required(&v, "text")?;
+    Ok(Json(s.acp.prompt_shown(&key, &text, shown(&v)).await?))
+}
+
+/// `shown`: what the chat shows for a turn whose text carries a briefing.
+fn shown(v: &Value) -> Option<String> {
+    v["shown"].as_str().filter(|t| !t.trim().is_empty()).map(String::from)
 }
 
 /// `{optionId}`: answers the pending permission request with one of its options.
