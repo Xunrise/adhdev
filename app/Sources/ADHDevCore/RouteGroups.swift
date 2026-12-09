@@ -106,7 +106,8 @@ public struct RouteGroups: Equatable, Sendable {
 
     /// The label and tag at the constant size in a box `width` wide (the label wraps to at most 3 lines).
     public static func headHeight(_ box: Box, width: Double) -> Double {
-        let lines = min(3, ceil(Double(box.label.count) * charWidth / max(width - 24, 40)))
+        // the heavy 16pt label runs wider than the average character: leave 15% so a line never overflows
+        let lines = min(3, ceil(Double(box.label.count) * charWidth * 1.15 / max(width - 24, 40)))
         return lines * 20 + 26 + (box.tag == nil ? 0 : 16)
     }
 
@@ -116,7 +117,8 @@ public struct RouteGroups: Equatable, Sendable {
         let r = rect(box, in: layout), w = max(0, r.width * scale - Self.boxGap)
         let head = Self.headHeight(box, width: max(w, Self.need(of: box).width)), list = details[box.id] ?? []
         let full = head + (list.isEmpty ? 0 : RouteDetail.listGap + RouteDetail.height(of: list) + 4)
-        return CGSize(width: w, height: max(head, min(r.height * scale, full)))
+        // boxes of different turns never share a column, so one may grow taller than its span: up to 0.8 of its width
+        return CGSize(width: w, height: max(head, min(max(r.height * scale, w * 0.8), full)))
     }
 
     /// The lines a box shows in the room it has.

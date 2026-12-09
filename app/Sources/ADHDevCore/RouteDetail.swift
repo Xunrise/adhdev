@@ -20,6 +20,7 @@ public enum RouteDetail {
         public let shown: [Line]
         /// How many lines did not fit; one line of room was kept for "+ n more".
         public let more: Int
+        public init(shown: [Line], more: Int) { self.shown = shown; self.more = more }
     }
 
     public static let rowHeight = 20.0

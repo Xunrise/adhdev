@@ -21,6 +21,8 @@ struct RouteCanvas: View {
     @State private var offset = CGSize.zero
     @State private var size = CGSize.zero
     @State private var selected: String?
+    /// A selected box (turn, phase or session): it shows in full, in place.
+    @State private var selectedBox: String?
     @State private var hover: CGPoint?
     @State private var panStart: CGSize?
     @State private var lastMagnification = 1.0
@@ -48,30 +50,30 @@ struct RouteCanvas: View {
                             offset = CGSize(width: s.width + v.translation.width, height: s.height + v.translation.height)
                         }
                         .onEnded { _ in panStart = nil })
-                    .onTapGesture { selected = nil }
+                    .onTapGesture { selected = nil; selectedBox = nil }
                 Canvas { ctx, _ in drawEdges(ctx, layout, shown, vis, groups) }.allowsHitTesting(false)
                 // cards sit at their canvas spot but keep their text size: only the frame follows the zoom
                 ZStack(alignment: .topLeading) {
                     ForEach(route.nodes.filter { shown.contains($0.id) }, id: \.id) { n in
-                        if let r = layout.nodes[n.id] {
-                            let f = frame(n.kind, r)
-                            card(n, f.size).overlay(alignment: .leading) { if n.kind != "gate", let c = phaseColor(groups.phaseOf[n.id]) { stripe(c) } }
+                        if layout.nodes[n.id] != nil, let f = nodeFrame(n.id, layout) {
+                            card(n, f.size, expanded: false).overlay(alignment: .leading) { if n.kind != "gate", let c = phaseColor(groups.phaseOf[n.id]) { stripe(c) } }
                                 .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                                 .onTapGesture(count: 2) { if n.kind != "ev" { openChat(n.id) } }
-                                .onTapGesture { selected = selected == n.id ? nil : n.id }
+                                .onTapGesture { selected = selected == n.id ? nil : n.id; selectedBox = nil }
                                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
                         }
                     }
                     ForEach(boxes) { b in
                         let f = boxFrame(b, layout, groups)
-                        box(b, f.minX, f.width).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+                        box(b, f.minX, f.width, groups.detail(b, layout: layout, scale: scale), selectedBox == b.id).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                             .onTapGesture(count: 2) { if let a = b.anchor { openChat(a) } else { split(b, layout, groups) } }
-                            .onTapGesture { split(b, layout, groups) }
+                            .onTapGesture { pick(box: b) }
                             .transition(.opacity.combined(with: .scale(scale: 0.9)))
                     }
                     ForEach(notes.filter { boxes.isEmpty || $0.pinned }) { n in
                         if let r = noteRect(n, layout) { let f = frame("note", r); note(n).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY) }
                     }
+                    expandedView(layout, groups, vis, shown)
                 }
                 .frame(width: 1, height: 1, alignment: .topLeading)
                 Canvas { ctx, _ in drawStrings(ctx, layout, shown, vis, groups) }.allowsHitTesting(false)
@@ -103,8 +105,8 @@ struct RouteCanvas: View {
         }
         .background(skin.ink.stage)
         .background {
-            Button("") { selected = nil }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
-            Button("") { openChat(selected) }.keyboardShortcut(.downArrow, modifiers: .command).opacity(0).allowsHitTesting(false)
+            Button("") { selected = nil; selectedBox = nil }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
+            Button("") { openChat(selected ?? selectedBox.flatMap { id in groups.boxes.first { $0.id == id }?.anchor }) }.keyboardShortcut(.downArrow, modifiers: .command).opacity(0).allowsHitTesting(false)
         }
     }
 
@@ -145,7 +147,7 @@ struct RouteCanvas: View {
 
     /// One shape per level: a turn is a light outline with its phase's stripe, a phase a large soft fill of its
     /// colour with the name on top, the session a wide plain frame.
-    private func box(_ b: RouteGroups.Box, _ left: CGFloat, _ width: CGFloat) -> some View {
+    private func box(_ b: RouteGroups.Box, _ left: CGFloat, _ width: CGFloat, _ fit: RouteDetail.Fit, _ sel: Bool) -> some View {
         let ink = skin.ink, color = phaseColor(b.phase)
         // the label stays in view while the box runs off the left edge
         let slide = max(0, min(-left, width - RouteGroups.need(of: b).width))
@@ -158,12 +160,44 @@ struct RouteCanvas: View {
                 }
             }
             Text(b.label).font(skin.font(.title, b.level == 1 ? 15 : 16, b.level == 1 ? .semibold : .black)).lineLimit(3).foregroundColor(ink.ink)
+            if !fit.shown.isEmpty || fit.more > 0 { list(fit).padding(.top, RouteDetail.listGap) }
         }
         .padding(.leading, slide).padding(.horizontal, b.level == 1 ? 16 : 10).padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipShape(shape)
         .background(shape.fill(b.level == 2 ? (color ?? ink.muted).opacity(0.16) : ink.ink.opacity(b.level == 1 ? 0.04 : 0)))
         .overlay(alignment: .leading) { if b.level == 1, let c = color { stripe(c) } }
-        .overlay(shape.strokeBorder(b.level == 2 ? (color ?? ink.muted).opacity(0.55) : ink.ink.opacity(b.level == 3 ? 0.4 : 0.25), lineWidth: b.level == 3 ? 1.5 : 1))
+        .overlay(shape.strokeBorder(sel ? ink.primary : b.level == 2 ? (color ?? ink.muted).opacity(0.55) : ink.ink.opacity(b.level == 3 ? 0.4 : 0.25), lineWidth: sel ? 2 : b.level == 3 ? 1.5 : 1))
+    }
+
+    /// The lines a box or card shows, then how many it left out.
+    private func list(_ f: RouteDetail.Fit) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(f.shown.enumerated()), id: \.offset) { _, l in line(l) }
+            if f.more > 0 { Text("+ \(f.more) more").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.muted).frame(height: RouteDetail.lineHeight) }
+        }
+    }
+
+    @ViewBuilder private func line(_ l: RouteDetail.Line) -> some View {
+        let ink = skin.ink
+        switch l.kind {
+        case .row:
+            HStack(spacing: 6) {
+                Text(l.text).font(skin.font(.body, 12)).lineLimit(1)
+                Spacer(minLength: 4)
+                if l.tag != .none { Text(l.tag == .notAsked ? "not asked for" : "found").font(skin.font(.label, 10, .heavy)).textCase(skin.caps).foregroundColor(ink.warn).lineLimit(1) }
+                Text(l.status).font(skin.font(.label, 11, .heavy)).foregroundColor(l.tone == .ok ? ink.good : ink.warn).lineLimit(1)
+            }.frame(height: l.height)
+        case .evidence:
+            HStack(spacing: 6) {
+                Text(l.glyph).font(skin.font(.label, 11, .heavy)).foregroundColor(l.glyph == "✓" ? ink.good : l.glyph == "!" ? ink.warn : ink.muted)
+                Text(l.text).font(skin.font(.body, 12)).foregroundColor(ink.muted).lineLimit(1)
+            }.frame(height: l.height, alignment: .leading)
+        case .turn:
+            Text("\(l.glyph) \(l.text)").font(skin.font(.body, 12)).lineLimit(1).frame(height: l.height, alignment: .leading)
+        case .count:
+            Text(l.text).font(skin.font(.label, 11, .heavy)).foregroundColor(ink.muted).lineLimit(1).frame(height: l.height, alignment: .leading)
+        }
     }
 
     private func stripe(_ c: Color) -> some View { RoundedRectangle(cornerRadius: 2).fill(c).frame(width: 4).padding(.vertical, 6).padding(.leading, 4) }
@@ -182,7 +216,7 @@ struct RouteCanvas: View {
     /// Text is the same size at every zoom; a card too small for more shows less (`lines`), never smaller text.
     private func lines(_ h: CGFloat, _ taken: CGFloat = 20) -> Int { max(1, Int((h - taken) / 16)) }
 
-    @ViewBuilder private func card(_ n: RouteGraph.Node, _ f: CGSize) -> some View {
+    @ViewBuilder private func card(_ n: RouteGraph.Node, _ f: CGSize, expanded: Bool) -> some View {
         let sel = selected == n.id
         let ink = skin.ink
         switch n.kind {
@@ -191,11 +225,11 @@ struct RouteCanvas: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Capsule().fill(ink.ink))
                 .overlay(Capsule().stroke(ink.primary, lineWidth: sel ? 2 : 0))
         case "steer":
-            Text(n.text ?? "").font(skin.font(.body, 12)).lineLimit(lines(f.height)).foregroundColor(ink.ink).padding(8)
+            Text(n.text ?? "").font(skin.font(.body, 12)).lineLimit(expanded ? nil : lines(f.height)).foregroundColor(ink.ink).padding(8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(RoundedRectangle(cornerRadius: skin.r(5)).fill(ink.xp.opacity(0.14)))
                 .overlay(RoundedRectangle(cornerRadius: skin.r(5)).stroke(sel ? ink.primary : ink.xp, lineWidth: sel ? 2 : 1))
-        case "leg": leg(n, sel, f.height)
+        case "leg": leg(n, sel, f, expanded: expanded)
         default:
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(n.ev == "ok" ? "✓" : n.ev == "found" ? "!" : "?").font(skin.font(.label, 12, .heavy))
@@ -208,30 +242,20 @@ struct RouteCanvas: View {
         }
     }
 
-    /// One shape at every zoom: the headline first; the route adds the tag and the count, close adds the rows.
-    private func leg(_ n: RouteGraph.Node, _ sel: Bool, _ h: CGFloat) -> some View {
+    /// One shape at every zoom: the headline, then as many rows and checks as the card has room for.
+    private func leg(_ n: RouteGraph.Node, _ sel: Bool, _ f: CGSize, expanded: Bool) -> some View {
         let ink = skin.ink
         let unasked = route.edges.contains { $0.kind == "unasked" && $0.to == n.id }
         let shape = RoundedRectangle(cornerRadius: skin.r(5))
-        let rows = level == .close && sel ? Array((n.changes ?? []).prefix(ChangeCard.maxRows).enumerated()) : []
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(n.headline ?? "Claude worked").font(skin.font(.title, 15, .black)).lineLimit(lines(h - CGFloat(rows.count) * 18, 14))
-            if level != .far {
-                if unasked && h >= 64 { Text("Not asked for").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.warn) }
-                if rows.isEmpty, let c = n.changes, !c.isEmpty, h >= 84 {
-                    Text("\(c.count) change\(c.count == 1 ? "" : "s")").font(skin.font(.body, 12)).foregroundColor(ink.muted)
-                }
-            }
-            ForEach(rows, id: \.offset) { _, c in
-                HStack(spacing: 6) {
-                    Text(c.text).font(skin.font(.body, 12)).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(c.status).font(skin.font(.label, 11, .heavy)).foregroundColor(c.unasked || c.found ? ink.warn : ink.good).lineLimit(1)
-                }
-            }
+        let p = legPlan(n, width: f.width, height: expanded ? nil : f.height)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(n.headline ?? "Claude worked").font(skin.font(.title, 15, .black)).lineLimit(p.headlineLines)
+            if p.tag { Text("Not asked for").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.warn).frame(height: 14) }
+            if !p.fit.shown.isEmpty || p.fit.more > 0 { list(p.fit).padding(.top, RouteDetail.listGap) }
             Spacer(minLength: 0)
         }
-        .foregroundColor(ink.ink).padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .foregroundColor(ink.ink).padding(RouteDetail.cardPad).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipShape(shape)
         .background(shape.fill(ink.ink.opacity(0.08)))
         .overlay(shape.strokeBorder(sel ? ink.primary : unasked ? ink.warn : ink.ink.opacity(0.3),
                                     style: StrokeStyle(lineWidth: sel ? 2 : 1, dash: unasked && !sel ? [5, 3] : [])))
@@ -272,8 +296,70 @@ struct RouteCanvas: View {
     private func screen(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * scale + offset.width, y: p.y * scale + offset.height) }
 
     private func nodeFrame(_ id: String, _ layout: RouteLayout) -> CGRect? {
-        guard let r = layout.nodes[id], let k = route.nodes.first(where: { $0.id == id })?.kind else { return nil }
-        return frame(k, r)
+        guard let r = layout.nodes[id], let n = route.nodes.first(where: { $0.id == id }) else { return nil }
+        let k = n.kind
+        var f = cardFrame(n, r)
+        // the checks of the selected leg at close sit right under it, below its expanded card
+        if k == "ev", level == .close, let leg = route.edges.first(where: { $0.kind == "evidence" && $0.to == id })?.from, leg == selected,
+           let lf = expandedFrame(leg, layout) {
+            let mine = route.edges.filter { $0.kind == "evidence" && $0.from == leg }.firstIndex { $0.to == id } ?? 0
+            f = CGRect(x: lf.minX + 24, y: lf.maxY + 10 + CGFloat(mine) * (f.height + 6), width: min(f.width, lf.width - 24), height: f.height)
+        }
+        return f
+    }
+
+    /// A card's frame: a leg is never taller than what it lists, so no card stands empty.
+    private func cardFrame(_ n: RouteGraph.Node, _ r: CGRect) -> CGRect {
+        var f = frame(n.kind, r)
+        if n.kind == "leg" { f.size.height = max(RouteLayout.minSize(of: "leg").height * 0.72, min(f.height, legPlan(n, width: f.width, height: nil).full)) }
+        return f
+    }
+
+    /// A selected card in full: a leg with all its rows (and checks, when they are not their own cards), a steer
+    /// with all its text. It grows down from where the card is, never smaller than the card.
+    private func expandedFrame(_ id: String, _ layout: RouteLayout) -> CGRect? {
+        guard let n = route.nodes.first(where: { $0.id == id }), let r = layout.nodes[id] else { return nil }
+        let f = cardFrame(n, r), w = max(f.width, 260)
+        switch n.kind {
+        case "leg": return CGRect(x: f.minX, y: f.minY, width: w, height: max(f.height, legPlan(n, width: w, height: nil).full))
+        case "steer": return CGRect(x: f.minX, y: f.minY, width: w, height: max(f.height, CGFloat(RouteDetail.wrapped(n.text ?? "", width: w - 16, limit: 12)) * 16 + 16))
+        default: return nil
+        }
+    }
+
+    private func legPlan(_ n: RouteGraph.Node, width: Double, height: Double?) -> RouteDetail.CardPlan {
+        let unasked = route.edges.contains { $0.kind == "unasked" && $0.to == n.id }
+        let cards = level == .close && selected == n.id
+        let ev = cards ? [] : route.edges.filter { $0.kind == "evidence" && $0.from == n.id }.compactMap { e in route.nodes.first { $0.id == e.to } }
+        return RouteDetail.plan(headline: n.headline ?? "Claude worked", unasked: unasked, lines: RouteDetail.lines(leg: n, evidence: ev), width: width, height: height)
+    }
+
+    private func pick(box b: RouteGroups.Box) {
+        selectedBox = selectedBox == b.id ? nil : b.id
+        selected = nil
+    }
+
+    /// The selected card or box in full, above its neighbours.
+    @ViewBuilder private func expandedView(_ layout: RouteLayout, _ groups: RouteGroups, _ vis: RouteGroups.Visible, _ shown: Set<String>) -> some View {
+        if let id = selected, shown.contains(id), let n = route.nodes.first(where: { $0.id == id }), let r = expandedFrame(id, layout) {
+            card(n, r.size, expanded: true)
+                .background(RoundedRectangle(cornerRadius: skin.r(5)).fill(skin.ink.stage))
+                .shadow(color: skin.ink.ink.opacity(0.3), radius: 14, y: 5)
+                .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                .onTapGesture(count: 2) { openChat(id) }
+                .onTapGesture { selected = nil }
+                .transition(.opacity)
+        } else if let id = selectedBox, let b = vis.boxes.first(where: { $0.id == id }) {
+            let f = boxFrame(b, layout, groups), sz = groups.expanded(b, width: f.width)
+            let all = RouteDetail.Fit(shown: groups.details[b.id] ?? [], more: 0)
+            box(b, f.minX, sz.width, all, true)
+                .background(RoundedRectangle(cornerRadius: skin.r(b.level == 1 ? 10 : b.level == 2 ? 22 : 6)).fill(skin.ink.stage))
+                .shadow(color: skin.ink.ink.opacity(0.3), radius: 14, y: 5)
+                .frame(width: sz.width, height: max(f.height, sz.height)).offset(x: f.minX, y: f.minY)
+                .onTapGesture(count: 2) { if let a = b.anchor { openChat(a) } else { split(b, layout, groups) } }
+                .onTapGesture { pick(box: b) }
+                .transition(.opacity)
+        }
     }
 
     private func drawEdges(_ ctx: GraphicsContext, _ layout: RouteLayout, _ shown: Set<String>, _ vis: RouteGroups.Visible, _ groups: RouteGroups) {
@@ -298,7 +384,8 @@ struct RouteCanvas: View {
         }
         for (a, b) in zip(units, units.dropFirst()) where a.2 || b.2 { flow(a.1, b.0, StrokeStyle(lineWidth: 2.5), phaseColor(a.4) ?? ink.ink.opacity(0.5)) }
         for e in route.edges {
-            guard shown.contains(e.from), shown.contains(e.to), let a = nodeFrame(e.from, layout), let b = nodeFrame(e.to, layout) else { continue }
+            guard shown.contains(e.from), shown.contains(e.to), var a = nodeFrame(e.from, layout), let b = nodeFrame(e.to, layout) else { continue }
+            if e.from == selected, let x = expandedFrame(e.from, layout) { a = x }
             if e.kind == "evidence" {
                 var p = Path()
                 p.move(to: CGPoint(x: a.minX + 12, y: a.maxY))
@@ -338,6 +425,8 @@ struct RouteCanvas: View {
         HStack(spacing: 2) {
             if let s = selected, shownCards(vis).contains(s), route.nodes.first(where: { $0.id == s })?.kind != "ev" {
                 hudButton("Open chat here") { openChat(s) }.padding(.horizontal, 6)
+            } else if let id = selectedBox, let a = groups.boxes.first(where: { $0.id == id })?.anchor {
+                hudButton("Open chat here") { openChat(a) }.padding(.horizontal, 6)
             }
             hudButton("−") { zoom(by: 1 / 1.25, at: CGPoint(x: size.width / 2, y: size.height / 2)) }
             Text("\(Int(scale * 100))%").font(skin.font(.code, 10, .heavy)).frame(width: 40)
