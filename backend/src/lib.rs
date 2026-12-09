@@ -17,6 +17,7 @@ pub mod paths;
 pub mod projects;
 pub mod prompt;
 pub mod quest;
+pub mod review;
 pub mod route;
 pub mod score;
 pub mod sessions;
