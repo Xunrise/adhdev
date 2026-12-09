@@ -61,6 +61,14 @@ public enum NoteEdit {
         return t.isEmpty || t == old ? nil : t
     }
 
+    public enum Close: Equatable, Sendable { case commit(String), dismiss, keep }
+
+    /// What closing a post-it does: a typed title is kept, a note with neither a draft nor a stored title is dropped.
+    public static func close(draft: String, stored: String) -> Close {
+        if let t = commitTitle(old: stored, new: draft) { return .commit(t) }
+        return stored.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .dismiss : .keep
+    }
+
     public static func commitLine(_ lines: [Note.Line], _ index: Int, _ text: String) -> [Note.Line] {
         guard lines.indices.contains(index) else { return lines }
         var out = lines

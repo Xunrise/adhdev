@@ -60,13 +60,7 @@ struct ChatScreen: View {
             Composer(text: $text, focused: $focused, placeholder: "Reply to Claude. Return sends, Shift-Return adds a line.", key: key, working: working(key),
                      send: { s in send(s, to: key) }, stop: { Task { await fights.cancel(key) } })
         }
-        .onChange(of: openNote) { old, n in
-            if n != nil { focused = false }
-            // a note closed without a title is dropped, however its popover closed
-            if let old, old != n, thread.notes.first(where: { $0.id == old })?.title.isEmpty == true {
-                Task { await fights.note(key, "note.dismiss", NoteArgs(id: old)) }
-            }
-        }
+        .onChange(of: openNote) { _, n in if n != nil { focused = false } }
         .watchSessions([key])
         .task(id: key) { await fights.loadThread(key) }
     }

@@ -54,8 +54,13 @@ struct PostItView: View {
         .opacity(note.suggested || note.away ? 0.65 : 1)
         // a popover is its own window: focus lands only after it is up
         .task { if note.title.isEmpty { try? await Task.sleep(for: .milliseconds(150)); titleFocus = true } }
-        // closing keeps a typed title; the chat drops a note that still has none
-        .onDisappear { if NoteEdit.commitTitle(old: note.title, new: title) != nil { commitTitle() } }
+        .onDisappear {
+            switch NoteEdit.close(draft: title, stored: note.title) {
+            case .commit(let t): act("note.update", NoteArgs(id: note.id, title: t))
+            case .dismiss: act("note.dismiss", NoteArgs(id: note.id))
+            case .keep: break
+            }
+        }
         .onChange(of: note.title) { _, t in title = t }
     }
 

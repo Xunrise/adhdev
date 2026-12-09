@@ -37,4 +37,12 @@ struct NotesTests {
         #expect(NoteEdit.addLine([], " ").isEmpty)
         #expect(NoteEdit.addLine([Note.Line(text: "a")], "b").map(\.text) == ["a", "b"])
     }
+
+    @Test func closingKeepsATypedTitleAndDropsOnlyAnUntitledNote() {
+        #expect(NoteEdit.close(draft: " Typed ", stored: "") == .commit("Typed"))
+        #expect(NoteEdit.close(draft: "", stored: "") == .dismiss)
+        #expect(NoteEdit.close(draft: "  ", stored: "") == .dismiss)
+        #expect(NoteEdit.close(draft: "", stored: "Fast") == .keep)
+        #expect(NoteEdit.close(draft: "Fast", stored: "Fast") == .keep)
+    }
 }
