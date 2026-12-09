@@ -91,6 +91,7 @@ struct NoteRail: View {
     var body: some View {
         let tabs = notes.filter { $0.pinned && !$0.away }
         if !tabs.isEmpty {
+            ScrollViewReader { sv in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(tabs) { n in
@@ -104,11 +105,14 @@ struct NoteRail: View {
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(RoundedRectangle(cornerRadius: skin.r(4)).fill(skin.ink.postit))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.plain).id(n.id)
                         .popover(isPresented: Binding(get: { open == n.id }, set: { if !$0 && open == n.id { open = nil } }), arrowEdge: .bottom) { post(n) }
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
+            }
+            // a popover cannot anchor to a tab scrolled out of sight
+            .onChange(of: open) { _, id in if let id { withAnimation { sv.scrollTo(id) } } }
             }
         }
     }
