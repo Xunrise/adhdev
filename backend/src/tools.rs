@@ -600,8 +600,8 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "note.add",
         desc: "Add a note (a post-it of what the user is after) to a session",
-        params: &[("key", "session key"), ("title", "what you are after"), ("lines", "optional list of {text, mark: ok|open|null, ev: route node id|null}")],
-        run: |c, a| notes::add(&c.db()?, &str_arg(&a, "key")?, &str_arg(&a, "title")?, &a["lines"]),
+        params: &[("key", "session key"), ("title", "what you are after (may start empty)"), ("lines", "optional list of {text, mark: ok|open|null, ev: route node id|null}")],
+        run: |c, a| notes::add(&c.db()?, &str_arg(&a, "key")?, a["title"].as_str().unwrap_or_default(), &a["lines"]),
     },
     Tool {
         name: "note.update",
@@ -840,6 +840,7 @@ mod tests {
     #[test]
     fn note_tools_round_trip() {
         let (_d, c) = ctx();
+        assert_eq!(t(&c, "note.add", json!({"key": "A-1"}))["title"], "", "a new note starts empty");
         let n = t(&c, "note.add", json!({"key": "A-1", "title": "Fast"}));
         let id = n["id"].clone();
         let n = t(&c, "note.update", json!({"id": id, "title": "Faster"}));
@@ -847,7 +848,7 @@ mod tests {
         assert!(call(&c, "note.update", json!({"id": id, "title": ""})).is_err());
         assert!(call(&c, "note.dismiss", json!({"id": id})).is_err());
         assert_eq!(t(&c, "note.pin", json!({"id": id, "pinned": true}))["pinned"], true);
-        assert_eq!(t(&c, "note.list", json!({"key": "A-1"}))["notes"].as_array().unwrap().len(), 1);
+        assert_eq!(t(&c, "note.list", json!({"key": "A-1"}))["notes"].as_array().unwrap().len(), 2);
     }
 
     #[test]
