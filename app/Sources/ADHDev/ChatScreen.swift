@@ -58,7 +58,7 @@ struct ChatScreen: View {
             NoteRail(notes: thread.notes, open: $openNote) { n in AnyView(postIt(n.id, key, thread)) }
             Divider().overlay(skin.ink.ink.opacity(0.1))
             if canvas {
-                RouteCanvas(route: thread.route, notes: thread.notes, act: { name, args in Task { await fights.note(key, name, args) } },
+                RouteCanvas(route: thread.route, notes: thread.notes, title: fights.boss(key)?.boss.title ?? key, act: { name, args in Task { await fights.note(key, name, args) } },
                             open: $openNote, post: { n in AnyView(postIt(n.id, key, thread)) }, focus: canvasFocus,
                             openChat: { toChat(key, thread, $0) }).id(key)
                     .transition(.scale(scale: 3).combined(with: .opacity))

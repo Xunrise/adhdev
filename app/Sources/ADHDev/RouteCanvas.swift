@@ -8,6 +8,8 @@ struct RouteCanvas: View {
     @Environment(\.skin) private var skin
     let route: RouteGraph
     let notes: [Note]
+    /// The ticket's title: the label of the box that holds the whole session.
+    let title: String
     let act: (String, NoteArgs) -> Void
     @Binding var open: Int?
     let post: (Note) -> AnyView
@@ -25,11 +27,17 @@ struct RouteCanvas: View {
     @State private var dragged: (id: Int, by: CGSize)?
     @State private var scroll = ScrollTap()
 
-    private var level: ZoomLevel { ZoomLevel(scale: scale) }
+    private var layout: RouteLayout { RouteLayout(route, notes: notes) }
+    private var groups: RouteGroups { RouteGroups(route, title: title) }
+    /// 0 shows cards; 1, 2 and 3 show turn, phase and session boxes, whichever still hold their labels.
+    private var boxLevel: Int { groups.visibleLevel(layout: layout, scale: scale) }
+    /// What a card shows: merged boxes count as far, close adds rows and evidence.
+    private var level: ZoomLevel { boxLevel > 0 ? .far : scale >= ZoomLevel.closeFrom ? .close : .route }
 
     var body: some View {
-        let layout = RouteLayout(route, notes: notes)
+        let layout = layout, groups = groups, bl = boxLevel
         let shown = visible(layout)
+        let boxes = groups.boxes(at: bl)
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 Color.clear.contentShape(Rectangle())
@@ -41,24 +49,34 @@ struct RouteCanvas: View {
                         }
                         .onEnded { _ in panStart = nil })
                     .onTapGesture { selected = nil }
-                Canvas { ctx, _ in drawEdges(ctx, layout, shown) }.allowsHitTesting(false)
+                Canvas { ctx, _ in drawEdges(ctx, layout, shown, boxes, groups) }.allowsHitTesting(false)
                 // cards sit at their canvas spot but keep their text size: only the frame follows the zoom
                 ZStack(alignment: .topLeading) {
-                    ForEach(route.nodes.filter { shown.contains($0.id) }, id: \.id) { n in
+                    ForEach(route.nodes.filter { bl == 0 && shown.contains($0.id) }, id: \.id) { n in
                         if let r = layout.nodes[n.id] {
                             let f = frame(n.kind, r)
                             card(n, f.size).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                                 .onTapGesture(count: 2) { if n.kind != "ev" { openChat(n.id) } }
                                 .onTapGesture { selected = selected == n.id ? nil : n.id }
+                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
                         }
                     }
-                    ForEach(notes.filter { level != .far || $0.pinned }) { n in
+                    ForEach(boxes) { b in
+                        let f = boxFrame(b, layout, groups)
+                        box(b, f.minX, f.width).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+                            .onTapGesture(count: 2) { if let a = b.anchor { openChat(a) } else { split(b, layout, groups) } }
+                            .onTapGesture { split(b, layout, groups) }
+                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
+                    ForEach(notes.filter { bl == 0 || $0.pinned }) { n in
                         if let r = noteRect(n, layout) { let f = frame("note", r); note(n).frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY) }
                     }
                 }
-                Canvas { ctx, _ in drawStrings(ctx, layout, shown) }.allowsHitTesting(false)
+                .frame(width: 1, height: 1, alignment: .topLeading)
+                Canvas { ctx, _ in drawStrings(ctx, layout, shown, boxes) }.allowsHitTesting(false)
                 hud(layout).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(12)
             }
+            .animation(.easeInOut(duration: 0.25), value: bl)
             .coordinateSpace(.named("canvas"))
             .clipped()
             .onContinuousHover { if case .active(let p) = $0 { hover = p } else { hover = nil } }
@@ -92,14 +110,14 @@ struct RouteCanvas: View {
     // MARK: what shows
 
     private func frame(_ kind: String, _ canvas: CGRect) -> CGRect {
-        CGRect(origin: screen(canvas.origin), size: RouteLayout.frame(of: kind, scale: scale))
+        // merged away from the cards, a pinned note shrinks to its title
+        CGRect(origin: screen(canvas.origin), size: kind == "note" && boxLevel > 0 ? CGSize(width: 200, height: 44) : RouteLayout.frame(of: kind, scale: scale))
     }
 
-    /// Far: legs only. Route: the spine too. Close: and the evidence of the selected leg.
+    /// Route: the spine. Close: and the evidence of the selected leg.
     private func visible(_ layout: RouteLayout) -> Set<String> {
         let hanging = Dictionary(route.edges.filter { $0.kind == "evidence" }.map { ($0.to, $0.from) }, uniquingKeysWith: { a, _ in a })
         return Set(route.nodes.filter { n in
-            if level == .far { return n.kind == "leg" }
             if let leg = hanging[n.id] { return level == .close && selected == leg }
             return true
         }.map(\.id))
@@ -109,6 +127,36 @@ struct RouteCanvas: View {
         guard var r = layout.notes[n.id] else { return nil }
         if let d = dragged, d.id == n.id { r.origin.x += d.by.width / scale; r.origin.y += d.by.height / scale }
         return r
+    }
+
+    // MARK: boxes
+
+    /// A merged box: its label at the card text size, and the phase as a small tag.
+    private func boxFrame(_ b: RouteGroups.Box, _ layout: RouteLayout, _ groups: RouteGroups) -> CGRect {
+        let r = groups.rect(b, in: layout), sz = groups.size(b, layout: layout, scale: scale), c = screen(CGPoint(x: r.midX, y: r.midY))
+        return CGRect(x: c.x - sz.width / 2, y: c.y - sz.height / 2, width: sz.width, height: sz.height)
+    }
+
+    private func box(_ b: RouteGroups.Box, _ left: CGFloat, _ width: CGFloat) -> some View {
+        let ink = skin.ink
+        // the label stays in view while the box runs off the left edge
+        let slide = max(0, min(-left, width - RouteGroups.need(of: b).width))
+        return VStack(alignment: .leading, spacing: 2) {
+            if let t = b.tag { Text(t).font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.muted) }
+            Text(b.label).font(skin.font(.title, 15, .black)).lineLimit(3).foregroundColor(ink.ink)
+        }
+        .padding(.leading, slide).padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: skin.r(14)).fill(ink.ink.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: skin.r(14)).stroke(ink.ink.opacity(0.3)))
+    }
+
+    /// Zooms in on a merged box until it splits into the level below, keeping the box centred.
+    private func split(_ b: RouteGroups.Box, _ layout: RouteLayout, _ groups: RouteGroups) {
+        let r = groups.rect(b, in: layout), s = groups.scaleToSplit(layout: layout, from: scale)
+        withAnimation(.easeInOut(duration: 0.3)) {
+            scale = s
+            offset = CGSize(width: size.width / 2 - r.midX * s, height: size.height / 2 - r.midY * s)
+        }
     }
 
     // MARK: cards
@@ -210,35 +258,46 @@ struct RouteCanvas: View {
         return frame(k, r)
     }
 
-    private func drawEdges(_ ctx: GraphicsContext, _ layout: RouteLayout, _ shown: Set<String>) {
+    private func drawEdges(_ ctx: GraphicsContext, _ layout: RouteLayout, _ shown: Set<String>, _ boxes: [RouteGroups.Box], _ groups: RouteGroups) {
         let ink = skin.ink
+        func flow(_ a: CGRect, _ b: CGRect, _ style: StrokeStyle, _ color: Color) {
+            let s = CGPoint(x: a.maxX, y: a.midY), t = CGPoint(x: b.minX, y: b.midY), dx = (t.x - s.x) / 2
+            var p = Path()
+            p.move(to: s)
+            p.addCurve(to: t, control1: CGPoint(x: s.x + dx, y: s.y), control2: CGPoint(x: t.x - dx, y: t.y))
+            ctx.stroke(p, with: .color(color), style: style)
+        }
+        if !boxes.isEmpty {
+            let fs = boxes.map { boxFrame($0, layout, groups) }
+            for (a, b) in zip(fs, fs.dropFirst()) { flow(a, b, StrokeStyle(lineWidth: 2), ink.ink.opacity(0.5)) }
+            return
+        }
         for e in route.edges {
             guard shown.contains(e.from), shown.contains(e.to), let a = nodeFrame(e.from, layout), let b = nodeFrame(e.to, layout) else { continue }
-            var p = Path()
             if e.kind == "evidence" {
+                var p = Path()
                 p.move(to: CGPoint(x: a.minX + 12, y: a.maxY))
                 p.addLine(to: CGPoint(x: a.minX + 12, y: b.midY))
                 p.addLine(to: CGPoint(x: b.minX, y: b.midY))
                 ctx.stroke(p, with: .color(ink.muted), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
             } else {
-                let s = CGPoint(x: a.maxX, y: a.midY), t = CGPoint(x: b.minX, y: b.midY), dx = (t.x - s.x) / 2
-                p.move(to: s)
-                p.addCurve(to: t, control1: CGPoint(x: s.x + dx, y: s.y), control2: CGPoint(x: t.x - dx, y: t.y))
-                ctx.stroke(p, with: .color(e.kind == "unasked" ? ink.warn : ink.ink.opacity(0.7)),
-                           style: StrokeStyle(lineWidth: 2, dash: e.kind == "unasked" ? [6, 4] : []))
+                flow(a, b, StrokeStyle(lineWidth: 2, dash: e.kind == "unasked" ? [6, 4] : []), e.kind == "unasked" ? ink.warn : ink.ink.opacity(0.7))
             }
         }
     }
 
     /// A red string from a note to the node a line of it points at; a hidden node's leg stands in for it.
-    private func drawStrings(_ ctx: GraphicsContext, _ layout: RouteLayout, _ shown: Set<String>) {
-        guard level != .far else { return }
+    private func drawStrings(_ ctx: GraphicsContext, _ layout: RouteLayout, _ shown: Set<String>, _ boxes: [RouteGroups.Box]) {
         let parent = Dictionary(route.edges.filter { $0.kind == "evidence" }.map { ($0.to, $0.from) }, uniquingKeysWith: { a, _ in a })
         for n in notes {
             guard let r = noteRect(n, layout) else { continue }
             let from = frame("note", r)
             for l in n.lines {
-                guard let ev = l.ev, let t = nodeFrame(shown.contains(ev) ? ev : parent[ev] ?? ev, layout) else { continue }
+                guard let ev = l.ev else { continue }
+                // merged: the string ends on the box that holds its target
+                let target: CGRect? = boxes.isEmpty ? nodeFrame(shown.contains(ev) ? ev : parent[ev] ?? ev, layout)
+                    : boxes.first { $0.members.contains(ev) }.map { boxFrame($0, layout, groups) }
+                guard let t = target else { continue }
                 var p = Path()
                 p.move(to: CGPoint(x: from.minX + 10, y: from.minY + 8))
                 p.addLine(to: CGPoint(x: t.midX, y: t.midY))
@@ -251,7 +310,7 @@ struct RouteCanvas: View {
 
     private func hud(_ layout: RouteLayout) -> some View {
         HStack(spacing: 2) {
-            if let s = selected, layout.nodes[s] != nil, route.nodes.first(where: { $0.id == s })?.kind != "ev" {
+            if boxLevel == 0, let s = selected, layout.nodes[s] != nil, route.nodes.first(where: { $0.id == s })?.kind != "ev" {
                 hudButton("Open chat here") { openChat(s) }.padding(.horizontal, 6)
             }
             hudButton("−") { zoom(by: 1 / 1.25, at: CGPoint(x: size.width / 2, y: size.height / 2)) }
@@ -269,14 +328,14 @@ struct RouteCanvas: View {
     }
 
     private func zoom(by f: Double, at p: CGPoint) {
-        let new = min(3, max(ZoomLevel.floorScale, scale * f)), k = new / scale
+        let new = min(3, max(groups.minScale(layout: layout), scale * f)), k = new / scale
         offset = CGSize(width: p.x - (p.x - offset.width) * k, height: p.y - (p.y - offset.height) * k)
         scale = new
     }
 
     private func fit(_ layout: RouteLayout) {
         guard layout.bounds.width > 0, size.width > 0 else { return }
-        let s = min(3, max(ZoomLevel.floorScale, min(size.width / layout.bounds.width, size.height / layout.bounds.height) * 0.9))
+        let s = min(3, max(groups.minScale(layout: layout), min(size.width / layout.bounds.width, size.height / layout.bounds.height) * 0.9))
         scale = s
         offset = CGSize(width: size.width / 2 - layout.bounds.midX * s, height: size.height / 2 - layout.bounds.midY * s)
     }

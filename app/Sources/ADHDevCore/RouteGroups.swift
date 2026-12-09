@@ -73,12 +73,19 @@ public struct RouteGroups: Equatable, Sendable {
         return CGSize(width: min(240, w + 24), height: lines * 20 + 26 + (box.tag == nil ? 0 : 16))
     }
 
-    /// Cards hold their text from the floor scale up; a box holds its label when its span is as big as the label needs.
+    /// A box on screen: as wide as its span, as tall as its span or its label needs. Boxes of a level sit side by
+    /// side, so growing taller never collides.
+    public func size(_ box: Box, layout: RouteLayout, scale: Double) -> CGSize {
+        let r = rect(box, in: layout)
+        return CGSize(width: r.width * scale, height: max(r.height * scale, Self.need(of: box).height))
+    }
+
+    /// Cards hold their text from the floor scale up; a box holds its label when its span is as wide as the label needs.
     public func holds(_ level: Int, layout: RouteLayout, scale: Double) -> Bool {
         if level == 0 { return scale >= ZoomLevel.floorScale }
         return boxes(at: level).allSatisfy { b in
             let r = rect(b, in: layout), n = Self.need(of: b)
-            return r.width * scale >= n.width && r.height * scale >= n.height
+            return r.width * scale >= n.width
         }
     }
 
@@ -90,8 +97,7 @@ public struct RouteGroups: Equatable, Sendable {
     /// The scale below which even the session box cannot hold its label.
     public func minScale(layout: RouteLayout) -> Double {
         guard let s = boxes(at: 3).first else { return ZoomLevel.floorScale }
-        let r = rect(s, in: layout), n = Self.need(of: s)
-        return min(ZoomLevel.floorScale, max(0.02, max(n.width / max(r.width, 1), n.height / max(r.height, 1))))
+        return min(ZoomLevel.floorScale, max(0.02, Self.need(of: s).width / max(rect(s, in: layout).width, 1)))
     }
 
     /// The scale at which zooming in from `scale` first shows a more detailed level.
