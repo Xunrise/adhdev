@@ -96,6 +96,10 @@ const MIGRATIONS: &[&str] = &[
      ALTER TABLE projects ADD COLUMN after_ship TEXT;",
     // v12: what the user sees of a turn's prompt when it differs from what Claude got (NULL = the prompt itself)
     "ALTER TABLE acp_turns ADD COLUMN shown TEXT;",
+    // v13: git HEAD at a turn's start and end, and the files left uncommitted at its end (JSON array): the route's footprint
+    "ALTER TABLE acp_turns ADD COLUMN head_before TEXT;
+     ALTER TABLE acp_turns ADD COLUMN head_after TEXT;
+     ALTER TABLE acp_turns ADD COLUMN dirty TEXT;",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -201,6 +205,28 @@ mod tests {
     }
 
     #[test]
+    fn v13_adds_the_turn_heads_with_old_turns_unchanged() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(12).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        c.execute_batch(
+            "INSERT INTO acp_turns(key,kind,started,ended,prompt,reply) VALUES('A-1','user','x','y','p','r');",
+        )
+        .unwrap();
+        drop(c);
+        let c = open(&path).unwrap();
+        let r: (String, Option<String>, Option<String>, Option<String>) = c
+            .query_row("SELECT prompt, head_before, head_after, dirty FROM acp_turns", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap();
+        assert_eq!(r, ("p".into(), None, None, None));
+    }
+
+    #[test]
     fn v11_adds_the_workflow_columns_with_old_rows_unchanged() {
         let d = tempdir::Dir::new();
         let path = d.path().join("old.db");
@@ -258,6 +284,7 @@ mod tests {
         assert!(c.prepare("SELECT ended FROM fights").is_ok());
         assert!(c.prepare("SELECT payload, acked FROM outbox").is_ok());
         assert!(c.prepare("SELECT reply, tools, stop_reason FROM acp_turns").is_ok());
+        assert!(c.prepare("SELECT head_before, head_after, dirty FROM acp_turns").is_ok());
         assert!(c.prepare("SELECT account FROM projects").is_ok() && c.prepare("SELECT ticket FROM items").is_ok());
         assert!(c.prepare("SELECT due_edits, archive_days FROM accounts").is_ok());
         assert!(c.prepare("SELECT import_target FROM board_projects").is_ok());

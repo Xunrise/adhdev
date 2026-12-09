@@ -136,6 +136,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/fights", get(fights_route))
         .route("/api/acp/:key", get(acp_get))
         .route("/api/acp/:key/thread", get(acp_thread))
+        .route("/api/acp/:key/route", get(acp_route))
         .route("/api/acp/:key/start", post(acp_start))
         .route("/api/acp/:key/prompt", post(acp_prompt))
         .route("/api/acp/:key/permission", post(acp_permission))
@@ -288,6 +289,11 @@ async fn acp_thread(
     axum::extract::Query(q): axum::extract::Query<ThreadQuery>,
 ) -> ApiResult {
     Ok(Json(blocking(move || s.acp.thread(&s.ctx.db()?, &key, q.before, q.limit)).await?))
+}
+
+/// A session's route: `{"nodes": [...], "edges": [...]}`, empty for a session that never ran (see `route::for_key`).
+async fn acp_route(State(s): State<Arc<AppState>>, Path(key): Path<String>) -> ApiResult {
+    Ok(Json(blocking(move || Ok(json!(crate::route::for_key(&s.ctx.db()?, &key)?))).await?))
 }
 
 /// `{prompt?, minutes?}`: starts (or resumes) the session. A fresh ticket session works on its ticket at once;
