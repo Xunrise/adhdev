@@ -15,6 +15,8 @@ public struct RouteGraph: Decodable, Equatable, Sendable {
         public let text: String?
         public let headline: String?
         public let changes: [Change]?
+        /// For evidence nodes: ok, found or missing.
+        public let ev: String?
     }
     public struct Edge: Decodable, Equatable, Sendable {
         public let from: String
