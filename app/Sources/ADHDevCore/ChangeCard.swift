@@ -17,6 +17,9 @@ public struct RouteGraph: Decodable, Equatable, Sendable {
         public let changes: [Change]?
         /// For evidence nodes: ok, found or missing.
         public let ev: String?
+        /// A leg's `so far:` line, and the ticket phase the node happened in.
+        public var soFar: String? = nil
+        public var phase: String? = nil
     }
     public struct Edge: Decodable, Equatable, Sendable {
         public let from: String

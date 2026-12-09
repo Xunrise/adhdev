@@ -78,4 +78,44 @@ import Testing
         #expect(RouteJump.message(for: "e9", in: g, loaded: [5]) == nil && RouteJump.message(for: "l5", in: g, loaded: []) == nil)
         #expect(RouteJump.current(RouteGraph(nodes: [], edges: [])) == nil)
     }
+
+    func n(_ id: String, _ kind: String, _ turn: Int?, text: String? = nil, headline: String? = nil, soFar: String? = nil, phase: String? = nil) -> RouteGraph.Node {
+        .init(id: id, kind: kind, turn: turn, text: text, headline: headline, changes: nil, ev: nil, soFar: soFar, phase: phase)
+    }
+
+    @Test func groupsMergeCardsIntoTurnsPhasesAndTheSession() {
+        let r = RouteGraph(nodes: [n("s1", "steer", 1, text: "Add restarts", phase: "proto"), n("l1", "leg", 1, headline: "Restarts work", soFar: "Probing restarts", phase: "proto"),
+                                   n("c1-0", "ev", 1, phase: "proto"), n("e9", "ev", nil, text: "ticket moved", phase: "proto"),
+                                   n("s2", "steer", 2, text: "Looks right", phase: "spec"), n("l2", "leg", 2, headline: "Spec written", phase: "spec")], edges: [])
+        let g = RouteGroups(r, title: "Restarts")
+        #expect(g.boxes(at: 1).map(\.label) == ["Restarts work", "Spec written"])
+        #expect(g.boxes(at: 1)[0].members == ["s1", "l1", "c1-0", "e9"], "a ticket event joins the turn before it")
+        #expect(g.boxes(at: 1)[0].anchor == "l1")
+        #expect(g.boxes(at: 2).map(\.label) == ["Probing restarts", "Requirements"], "so far, else the phase name")
+        #expect(g.boxes(at: 2).map(\.tag) == ["Prototype", "Requirements"])
+        #expect(g.boxes(at: 3).map(\.label) == ["Restarts"])
+        #expect(RouteGroups(RouteGraph(nodes: [], edges: []), title: "T").boxes.isEmpty)
+    }
+
+    @Test func gatesStandInForPhasesWhenNoneAreLogged() {
+        let r = RouteGraph(nodes: [n("s1", "steer", 1, text: "go"), n("l1", "leg", 1, headline: "A"), n("s2", "gate", 2, text: "Feels right"), n("l2", "leg", 2, headline: "B"),
+                                   n("s3", "gate", 3, text: "Approve")], edges: [])
+        #expect(RouteGroups(r, title: "T").boxes(at: 2).map(\.tag) == ["Prototype", "Requirements", "Build"])
+        let plain = RouteGraph(nodes: [n("s1", "steer", 1, text: "go"), n("s2", "steer", 2, text: "more")], edges: [])
+        #expect(RouteGroups(plain, title: "T").boxes(at: 2).map(\.label) == ["T"], "one phase, labelled by the ticket")
+    }
+
+    @Test func theVisibleLevelMergesAsTheScaleDropsAndNeverSkipsBack() {
+        let r = graph
+        let layout = RouteLayout(r, notes: [])
+        let g = RouteGroups(RouteGraph(nodes: r.nodes.enumerated().map { i, x in n(x.id, x.kind, i / 2, text: "A fairly long label here", headline: "A fairly long label here") }, edges: r.edges), title: "Session title")
+        let levels = stride(from: 3.0, through: 0.02, by: -0.01).map { g.visibleLevel(layout: layout, scale: $0) }
+        #expect(levels.first == 0 && levels.last == 3)
+        #expect(levels == levels.sorted(), "zooming out only merges")
+        #expect(g.visibleLevel(layout: layout, scale: ZoomLevel.floorScale) == 0)
+        #expect(g.minScale(layout: layout) < ZoomLevel.floorScale)
+        #expect(g.holds(3, layout: layout, scale: g.minScale(layout: layout) + 0.001))
+        let split = g.scaleToSplit(layout: layout, from: g.minScale(layout: layout) + 0.001)
+        #expect(g.visibleLevel(layout: layout, scale: split) < 3)
+    }
 }
