@@ -6,6 +6,8 @@ public enum ZoomLevel: Equatable, Sendable {
 
     public static let farBelow = 0.45
     public static let closeFrom = 1.4
+    /// Pinching in past this on a selected card opens its chat.
+    public static let chatFrom = 2.5
 
     public init(scale: Double) { self = scale < Self.farBelow ? .far : scale >= Self.closeFrom ? .close : .route }
 }
@@ -61,5 +63,30 @@ public struct RouteLayout: Equatable, Sendable {
         }
         self.nodes = rects; self.notes = out
         self.bounds = (Array(rects.values) + Array(out.values)).reduce(CGRect.null) { $0.union($1) }
+    }
+}
+
+/// Which card a switch between the chat and the canvas lands on, and which chat message a card stands for.
+public enum RouteJump {
+    /// Where the canvas opens from the chat: the newest leg, else the newest node.
+    public static func current(_ route: RouteGraph) -> String? {
+        (route.nodes.last { $0.kind == "leg" } ?? route.nodes.last)?.id
+    }
+
+    /// The leg of a turn (a change-card row's card), if the route has one.
+    public static func leg(ofTurn turn: Int, in route: RouteGraph) -> String? {
+        route.nodes.first { $0.kind == "leg" && $0.turn == turn }?.id
+    }
+
+    public static func turn(of node: String, in route: RouteGraph) -> Int? {
+        route.nodes.first { $0.id == node }?.turn
+    }
+
+    /// The chat message of a card: what you said is `p<turn>`, what Claude did `t<turn>`. A turn that is not loaded
+    /// lands on the nearest loaded one.
+    public static func message(for node: String, in route: RouteGraph, loaded: [Int]) -> String? {
+        guard let n = route.nodes.first(where: { $0.id == node }), let turn = n.turn,
+              let near = loaded.min(by: { abs($0 - turn) < abs($1 - turn) }) else { return nil }
+        return (n.kind == "steer" || n.kind == "gate" ? "p" : "t") + String(near)
     }
 }

@@ -49,4 +49,18 @@ import Testing
         #expect(ZoomLevel(scale: ZoomLevel.closeFrom) == .close)
         #expect(ZoomLevel(scale: 3) == .close)
     }
+
+    @Test func jumpsMapCardsToMessages() {
+        var g = graph
+        g = RouteGraph(nodes: [.init(id: "s5", kind: "steer", turn: 5, text: nil, headline: nil, changes: nil, ev: nil),
+                               .init(id: "l5", kind: "leg", turn: 5, text: nil, headline: nil, changes: nil, ev: nil),
+                               .init(id: "e9", kind: "ev", turn: nil, text: nil, headline: nil, changes: nil, ev: nil)], edges: [])
+        #expect(RouteJump.current(g) == "l5")
+        #expect(RouteJump.leg(ofTurn: 5, in: g) == "l5" && RouteJump.leg(ofTurn: 6, in: g) == nil)
+        #expect(RouteJump.message(for: "s5", in: g, loaded: [4, 5]) == "p5")
+        #expect(RouteJump.message(for: "l5", in: g, loaded: [4, 5]) == "t5")
+        #expect(RouteJump.message(for: "l5", in: g, loaded: [7, 9]) == "t7", "nearest loaded turn")
+        #expect(RouteJump.message(for: "e9", in: g, loaded: [5]) == nil && RouteJump.message(for: "l5", in: g, loaded: []) == nil)
+        #expect(RouteJump.current(RouteGraph(nodes: [], edges: [])) == nil)
+    }
 }
