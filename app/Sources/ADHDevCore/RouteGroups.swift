@@ -27,6 +27,8 @@ public struct RouteGroups: Equatable, Sendable {
     public let boxes: [Box]
     /// The phase of each card.
     public let phaseOf: [String: String]
+    /// What each box can list beyond its label: a turn its leg's rows and checks, a phase its counts and turns.
+    public let details: [String: [RouteDetail.Line]]
 
     public init(_ route: RouteGraph, title: String) {
         // turns: a node without one (a ticket event) joins the turn before it
@@ -57,6 +59,19 @@ public struct RouteGroups: Equatable, Sendable {
         }
         out.append(Box(id: "s", level: 3, label: title, tag: nil, phase: nil, members: route.nodes.map(\.id), anchor: nil))
         boxes = route.nodes.isEmpty ? [] : out
+        let byId = Dictionary(route.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var det: [String: [RouteDetail.Line]] = [:]
+        for b in out {
+            if b.level == 1, let leg = b.members.compactMap({ byId[$0] }).first(where: { $0.kind == "leg" }) {
+                let ev = route.edges.filter { $0.kind == "evidence" && $0.from == leg.id }.compactMap { byId[$0.to] }
+                det[b.id] = RouteDetail.lines(leg: leg, evidence: ev)
+            } else if b.level == 2 {
+                let legs = b.members.compactMap { byId[$0] }.filter { $0.kind == "leg" }
+                let turns = out.filter { $0.level == 1 && Set($0.members).isSubset(of: b.members) }.map(\.label)
+                det[b.id] = RouteDetail.lines(phaseOf: legs, turns: turns)
+            }
+        }
+        details = det
         var of: [String: String] = [:]
         for (i, g) in nodes.enumerated() { if let p = phases[i] { for n in g { of[n.id] = p } } }
         phaseOf = of
@@ -86,15 +101,34 @@ public struct RouteGroups: Equatable, Sendable {
         // a word is never broken: the box is at least as wide as the longest one
         let word = Double(box.label.split(separator: " ").map(\.count).max() ?? 0) * charWidth + 24
         let width = max(word, min(w + 24, min(maxWidth, max(110, w / 3 + 24))))
-        let lines = min(3, ceil(w / (width - 24)))
-        return CGSize(width: width, height: lines * 20 + 26 + (box.tag == nil ? 0 : 16))
+        return CGSize(width: width, height: headHeight(box, width: width))
     }
 
-    /// A box on screen: as wide as its span, as tall as its span or its label needs. Boxes of a level sit side by
-    /// side, so growing taller never collides.
+    /// The label and tag at the constant size in a box `width` wide (the label wraps to at most 3 lines).
+    public static func headHeight(_ box: Box, width: Double) -> Double {
+        let lines = min(3, ceil(Double(box.label.count) * charWidth / max(width - 24, 40)))
+        return lines * 20 + 26 + (box.tag == nil ? 0 : 16)
+    }
+
+    /// A box on screen: as wide as its span, as tall as its content (label, then what lists fit) up to its span, so
+    /// a box never stands empty. Boxes of a level sit side by side, so height never collides.
     public func size(_ box: Box, layout: RouteLayout, scale: Double) -> CGSize {
-        let r = rect(box, in: layout)
-        return CGSize(width: max(0, r.width * scale - Self.boxGap), height: max(r.height * scale, Self.need(of: box).height))
+        let r = rect(box, in: layout), w = max(0, r.width * scale - Self.boxGap)
+        let head = Self.headHeight(box, width: max(w, Self.need(of: box).width)), list = details[box.id] ?? []
+        let full = head + (list.isEmpty ? 0 : RouteDetail.listGap + RouteDetail.height(of: list) + 4)
+        return CGSize(width: w, height: max(head, min(r.height * scale, full)))
+    }
+
+    /// The lines a box shows in the room it has.
+    public func detail(_ box: Box, layout: RouteLayout, scale: Double) -> RouteDetail.Fit {
+        let s = size(box, layout: layout, scale: scale), head = Self.headHeight(box, width: max(s.width, Self.need(of: box).width))
+        return RouteDetail.fit(details[box.id] ?? [], height: s.height - head - RouteDetail.listGap - 4)
+    }
+
+    /// A selected box in full: at least `minWidth` wide, tall enough for every line.
+    public func expanded(_ box: Box, width: Double, minWidth: Double = 300) -> CGSize {
+        let w = max(width, minWidth), list = details[box.id] ?? []
+        return CGSize(width: w, height: Self.headHeight(box, width: w) + (list.isEmpty ? 0 : RouteDetail.listGap + RouteDetail.height(of: list) + 4))
     }
 
     /// A box fits when its span is as wide as its label needs.

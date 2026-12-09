@@ -50,17 +50,19 @@ public struct ChangeCard: Equatable, Sendable {
     /// What Claude checked, from the leg's evidence edges.
     public let evidence: [String]
 
+    static func row(_ c: RouteGraph.Change) -> Row {
+        let s = c.status.lowercased()
+        return Row(text: c.text, status: c.status, tag: c.unasked ? .notAsked : c.found ? .foundByClaude : .none,
+                   tone: ["shipped", "ready", "done"].contains { s.hasPrefix($0) } ? .ok : .warn)
+    }
+
     /// One card per leg that has changes, by turn.
     public static func cards(from route: RouteGraph) -> [Int: ChangeCard] {
         let evs = Dictionary(route.nodes.filter { $0.kind == "ev" }.map { ($0.id, $0.text ?? "") }, uniquingKeysWith: { a, _ in a })
         var out: [Int: ChangeCard] = [:]
         for n in route.nodes where n.kind == "leg" {
             guard let turn = n.turn, let changes = n.changes, !changes.isEmpty else { continue }
-            let rows = changes.prefix(maxRows).map { c in
-                let s = c.status.lowercased()
-                return Row(text: c.text, status: c.status, tag: c.unasked ? .notAsked : c.found ? .foundByClaude : .none,
-                           tone: ["shipped", "ready", "done"].contains { s.hasPrefix($0) } ? .ok : .warn)
-            }
+            let rows = changes.prefix(maxRows).map(row)
             let evidence = route.edges.filter { $0.kind == "evidence" && $0.from == n.id }.compactMap { evs[$0.to] }
             out[turn] = ChangeCard(turn: turn, headline: n.headline ?? "", rows: rows, evidence: evidence)
         }
