@@ -109,6 +109,17 @@ const MIGRATIONS: &[&str] = &[
     // v15: a branched session's parent session and the parent turn it branched from
     "ALTER TABLE acp_sessions ADD COLUMN parent_key TEXT;
      ALTER TABLE acp_sessions ADD COLUMN parent_turn INTEGER;",
+    // v16: the ladder editor's units: one failing test to make pass, with what its last run recorded
+    "CREATE TABLE units(id INTEGER PRIMARY KEY, ticket TEXT NOT NULL, idx INTEGER NOT NULL, title TEXT NOT NULL,
+       test_name TEXT NOT NULL DEFAULT '', test_code TEXT NOT NULL DEFAULT '', check_cmd TEXT NOT NULL DEFAULT '',
+       card TEXT NOT NULL DEFAULT '', files TEXT NOT NULL DEFAULT '[]',
+       status TEXT NOT NULL DEFAULT 'todo' CHECK(status IN ('todo','red','green','stopped')),
+       tries INTEGER NOT NULL DEFAULT 0, help_level INTEGER NOT NULL DEFAULT 0,
+       red_msg TEXT, green_msg TEXT, secs REAL, diff TEXT, change TEXT, steps TEXT NOT NULL DEFAULT '[]',
+       started TEXT, greened TEXT);
+     CREATE INDEX units_ticket ON units(ticket, idx);",
+    // v17: Claude's pseudocode summaries, keyed by a hash of the prompt version and the file content
+    "CREATE TABLE pseudo_cache(hash TEXT PRIMARY KEY, prompt_version TEXT NOT NULL, json TEXT NOT NULL, created TEXT NOT NULL);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -288,7 +299,46 @@ mod tests {
             .unwrap();
         assert_eq!(got, (Some("A-0".into()), Some(3)));
         let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(v, 15);
+        assert_eq!(v, MIGRATIONS.len());
+    }
+
+    #[test]
+    fn v16_adds_units_to_a_v15_database() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(15).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        drop(c);
+        let c = open(&path).unwrap();
+        c.execute("INSERT INTO units(ticket, idx, title) VALUES('A-1', 1, 'first')", []).unwrap();
+        let got: (String, String, i64) = c
+            .query_row("SELECT status, steps, tries FROM units", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap();
+        assert_eq!(got, ("todo".into(), "[]".into(), 0));
+        assert!(c.execute("UPDATE units SET status='won'", []).is_err());
+        let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v, MIGRATIONS.len());
+    }
+
+    #[test]
+    fn v17_adds_the_pseudo_cache_to_a_v16_database() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(16).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        drop(c);
+        let c = open(&path).unwrap();
+        c.execute("INSERT INTO pseudo_cache(hash, prompt_version, json, created) VALUES('h','1','{}','x')", [])
+            .unwrap();
+        assert!(c
+            .execute("INSERT INTO pseudo_cache(hash, prompt_version, json, created) VALUES('h','1','{}','x')", [])
+            .is_err());
+        let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v, MIGRATIONS.len());
     }
 
     #[test]

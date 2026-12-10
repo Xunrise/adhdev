@@ -41,6 +41,7 @@ struct TaskScreen: View {
 struct TicketPanel: View {
     @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
+    @Environment(Navigator.self) private var nav
     let key: String
     let color: Color
     @State private var t: TicketDetail?
@@ -104,6 +105,7 @@ struct TicketPanel: View {
                 }
                 Spacer()
                 if let b = t.blockedBy { Text("⛔ blocked by \(b)").font(skin.font(.label, 11)).foregroundColor(skin.ink.danger) }
+                NavButton(label: "Workbench") { nav.go(.workbench(key)) }
                 Text(t.repo).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
             }
         }

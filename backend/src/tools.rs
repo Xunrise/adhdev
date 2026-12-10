@@ -645,17 +645,89 @@ pub const TOOLS: &[Tool] = &[
         params: &[("key", "session key")],
         run: |c, a| Ok(json!({"notes": notes::list(&c.db()?, &str_arg(&a, "key")?)?})),
     },
+    Tool {
+        name: "unit.add",
+        desc: "Add a unit (one failing test to make pass) to a ticket's ladder, after its last one. Returns the unit",
+        params: &[("ticket", "ticket key"), ("title", "what the unit does"), ("test_name", "optional test name"), ("test_code", "optional test source"), ("check_cmd", "optional check command"), ("card", "optional card text"), ("files", "optional array of file paths")],
+        run: |c, a| crate::units::add(&c.db()?, &a),
+    },
+    Tool {
+        name: "unit.update",
+        desc: "Change fields of a unit: title, test_name, test_code, check_cmd, card, files, status (todo|red|green|stopped), tries, help_level, red_msg, green_msg, secs, diff, change, steps, started, greened. Returns the unit",
+        params: &[("id", "unit id"), ("...", "the fields to set; null clears red_msg, green_msg, secs, diff, change, started, greened")],
+        run: |c, a| crate::units::update(&c.db()?, &a),
+    },
+    Tool {
+        name: "unit.list",
+        desc: "A ticket's units in order, as {units: [...]}; files and steps come back as JSON",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::units::list(&c.db()?, &str_arg(&a, "ticket")?).map(|u| json!({"units": u})),
+    },
+    Tool {
+        name: "unit.delete",
+        desc: "Delete a unit. The others keep their idx, so the order is unchanged",
+        params: &[("id", "unit id")],
+        run: |c, a| crate::units::delete(&c.db()?, int_arg(&a, "id")?),
+    },
+    Tool {
+        name: "workbench.run",
+        desc: "Run a check in a ticket's repo (Cargo only; the root needs a Cargo.toml): unit = cargo test <test>, check = cargo check --all-targets, test = cargo test, lint = cargo clippy --all-targets. Returns {kind, ok, code, secs, output (last ~200 lines), first_error (null on a pass)}",
+        params: &[("ticket", "ticket key"), ("kind", "unit | check | test | lint"), ("test", "test name, for kind unit")],
+        run: |c, a| crate::workbench::run(&c.db()?, &a),
+    },
+    Tool {
+        name: "workbench.files",
+        desc: "The repo's files (git ls-files --cached --others --exclude-standard) as {files: [paths relative to the repo root]}",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::workbench::files(&c.db()?, &str_arg(&a, "ticket")?),
+    },
+    Tool {
+        name: "pseudo.summarise",
+        desc: "Claude's nested line ranges with one-line summaries for a file, cached by content. `path` is absolute, or relative to the repo of `ticket` when that is given. Returns {summary, nodes: [{start, end, summary, children}], secs, cached}; errors on a timeout (90 s) or a reply that is not the expected JSON. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
+        params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to")],
+        run: |c, a| crate::pseudo::summarise(&c.db()?, &a),
+    },
+    Tool {
+        name: "auto.start",
+        desc: "Start an automatic run on a ticket's ladder: Claude (session `auto:<ticket>`, in the ticket's repo) works the units with a red check (test_name) one at a time, at most 3 tries each; the daemon records red_msg, steps, change, diff, secs on each unit. It answers Claude's file-edit and shell permissions inside the repo and leaves the rest pending. One run per ticket. Returns the status. Needs the daemon",
+        params: &[("ticket", "ticket key"), ("autoplay", "optional: false stops after each green (default true)")],
+        run: |c, a| crate::auto::start_tool(c, &a),
+    },
+    Tool {
+        name: "auto.stop",
+        desc: "Stop the ticket's automatic run and interrupt Claude's turn. Returns the status. Needs the daemon",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::auto::stop(c, &str_arg(&a, "ticket")?),
+    },
+    Tool {
+        name: "auto.status",
+        desc: "The ticket's automatic run: {ticket, session, running, autoplay, unit (id), idx, try, phase}; phase is \"idle\" when there was none. The units carry the rest. Needs the daemon",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::auto::status(c, &str_arg(&a, "ticket")?),
+    },
+    Tool {
+        name: "shape.start",
+        desc: "Start a Shape session: files a ticket in `project` and starts its Claude session with the Shape brief and your first message (the chat shows only the message). Returns {key}. Needs the daemon",
+        params: &[("first", "the idea, a ticket, or just the itch"), ("project", "project name"), ("repo", "optional repo; defaults to the project main repo")],
+        run: |c, a| crate::shape::start(c, &a),
+    },
+    Tool {
+        name: "shape.file",
+        desc: "File the TASK block of the ticket's newest Claude turn: sets the ticket's title and body (Goal, Scope, Rejected, the ladder as a checklist) and replaces its units with the ladder (title, card, and the red description in check_cmd). Errors when that turn has no TASK block, or a ladder line has no `red:`. Returns {ticket, title, body, units}",
+        params: &[("ticket", "the Shape ticket key")],
+        run: |c, a| crate::shape::file(&c.db()?, &str_arg(&a, "ticket")?),
+    },
 ];
 
-fn str_arg(a: &Value, k: &str) -> Result<String> {
+pub(crate) fn str_arg(a: &Value, k: &str) -> Result<String> {
     opt_str(a, k).ok_or_else(|| anyhow!("{k} required"))
 }
 
-fn int_arg(a: &Value, k: &str) -> Result<i64> {
+pub(crate) fn int_arg(a: &Value, k: &str) -> Result<i64> {
     a[k].as_i64().ok_or_else(|| anyhow!("{k} must be an integer"))
 }
 
-fn opt_int(a: &Value, k: &str) -> Result<Option<i64>> {
+pub(crate) fn opt_int(a: &Value, k: &str) -> Result<Option<i64>> {
     if a[k].is_null() {
         return Ok(None);
     }
@@ -669,7 +741,7 @@ fn num(a: &Value, k: &str, default: f64) -> Result<f64> {
     a[k].as_f64().ok_or_else(|| anyhow!("{k} must be a number"))
 }
 
-fn opt_str(a: &Value, k: &str) -> Option<String> {
+pub(crate) fn opt_str(a: &Value, k: &str) -> Option<String> {
     a[k].as_str().filter(|s| !s.is_empty()).map(String::from)
 }
 
@@ -1071,6 +1143,18 @@ mod tests {
             "pane.up",
             "pane.layout",
             "adhd.summary",
+            "unit.add",
+            "unit.update",
+            "unit.list",
+            "unit.delete",
+            "workbench.run",
+            "workbench.files",
+            "pseudo.summarise",
+            "auto.start",
+            "auto.stop",
+            "auto.status",
+            "shape.start",
+            "shape.file",
         ] {
             assert!(names.contains(&n), "{n}");
         }

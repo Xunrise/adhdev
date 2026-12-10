@@ -20,6 +20,8 @@ struct ClaudePanel: View {
     /// A change puts the cursor in the reply field.
     var focusTick = 0
     var begin: ((String) async -> Void)?
+    /// Rewrites what the reply box sends (the workbench's Ask wraps each question in the tutor brief).
+    var outgoing: ((String) -> String)?
     @State private var reply = ""
     @FocusState private var replyFocused: Bool
 
@@ -129,12 +131,13 @@ struct ClaudePanel: View {
     }
 
     private func send() {
-        let t = reply.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
+        let typed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return }
+        let t = outgoing?(typed) ?? typed
         reply = ""
         Sound.relief()
         // No session yet: the first message starts one.
-        if let begin, fights.session(key)?.view?.state == SessionState.none { Task { await begin(t) } } else { Task { await fights.prompt(key, t) } }
+        if let begin, fights.session(key)?.view?.state == SessionState.none { Task { await begin(t) } } else { Task { await fights.prompt(key, t, shown: t == typed ? nil : typed) } }
     }
 }
 

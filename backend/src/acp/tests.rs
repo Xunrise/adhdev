@@ -988,6 +988,11 @@ async fn the_seed_turn_shows_the_ticket_body_and_a_given_shown_text_is_stored() 
         (v["turns"][0]["prompt"].as_str(), v["turns"][0]["shown"].as_str()),
         (Some("full prompt"), Some("short"))
     );
+    hub.prompt_shown(&k2, "brief + question", Some("question".into())).await.unwrap();
+    until("the third turn", || stored(&s) == 3).await;
+    let v = hub.thread(&s.ctx.db().unwrap(), &k2, None, None).unwrap();
+    let last = v["turns"].as_array().unwrap().iter().find(|t| t["prompt"] == "brief + question").unwrap().clone();
+    assert_eq!(last["shown"], "question", "a prompt's shown text is stored");
 }
 
 #[tokio::test]

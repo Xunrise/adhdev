@@ -20,6 +20,8 @@ pub struct Cfg {
     pub updates: Vec<Value>,
     /// Asks permission (options `allow` and `reject`) after the updates and ends the turn once answered.
     pub permission: bool,
+    /// The `toolCall` of the permission request (default: an `execute` titled "Run the tests").
+    pub tool_call: Option<Value>,
     /// Keeps the turn open until `release()` or a `session/cancel`.
     pub hold: bool,
     /// Drops the connection when a prompt arrives.
@@ -174,7 +176,8 @@ async fn run(
                 if cfg.permission {
                     asking = true;
                     held = Some(id);
-                    let params = json!({"sessionId":"x","toolCall":{"title":"Run the tests","kind":"execute"},"options":[
+                    let call = cfg.tool_call.clone().unwrap_or(json!({"title":"Run the tests","kind":"execute"}));
+                    let params = json!({"sessionId":"x","toolCall":call,"options":[
                         {"optionId":"allow","name":"Allow once","kind":"allow_once"},{"optionId":"reject","name":"Reject","kind":"reject_once"}]});
                     put(&mut w, json!({"jsonrpc":"2.0","id":"perm-1","method":"session/request_permission","params":params})).await;
                 } else if cfg.hold {

@@ -1,5 +1,7 @@
 import Foundation
 
+public struct Repo: Codable, Equatable, Sendable { public let name: String; public let path: String }
+
 public enum APIError: Error, Equatable, LocalizedError {
     /// The daemon answered with a non-2xx status; `message` is its `{"error": msg}` when present.
     case server(status: Int, message: String)
@@ -27,11 +29,14 @@ public actor API {
 
     private let port: Int
     private let session: URLSession
+    private let timeout: TimeInterval
     private var lastRev: String?
     private var lastFights: Data?
 
-    public init(port: Int = API.port(), session: URLSession = .shared) {
+    /// `timeout` is per request: a workbench run (cargo) needs far more than the default.
+    public init(port: Int = API.port(), session: URLSession = .shared, timeout: TimeInterval = 10) {
         self.port = port
+        self.timeout = timeout
         self.session = session
     }
 
@@ -120,6 +125,12 @@ public actor API {
         try decode([RecentTicket].self, from: try await send("POST", "api/tools/ticket.recent", body: Data("{}".utf8)), decoder: Board.decoder)
     }
 
+    /// The repos the daemon knows: name and checkout path (from `/api/state`).
+    public func repos() async throws -> [Repo] {
+        struct State: Decodable { let repos: [Repo] }
+        return try decode(State.self, from: try await send("GET", "api/state", body: nil)).repos
+    }
+
     /// `POST /api/tools/<name>`. A tool may change the board, so the next `board()` call always decodes.
     public func tool<T: Decodable & Sendable>(_ name: String, _ args: some Encodable = [String: String](), as: T.Type = T.self) async throws -> T {
         lastRev = nil
@@ -132,7 +143,7 @@ public actor API {
     }
 
     private func send(_ method: String, _ path: String, body: Data?) async throws -> Data {
-        var r = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/\(path)")!, timeoutInterval: 10)
+        var r = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/\(path)")!, timeoutInterval: timeout)
         r.httpMethod = method
         r.setValue("localhost:\(port)", forHTTPHeaderField: "Host")
         r.setValue("1", forHTTPHeaderField: "x-tk")

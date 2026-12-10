@@ -16,6 +16,9 @@ app="$dest/$name.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$bin" "$app/Contents/MacOS/ADHDev"
+# SwiftPM resource bundles (the tree-sitter highlight queries); without them highlighting fails at runtime.
+mkdir -p "$app/Contents/Resources"
+for b in "$(dirname "$bin")"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$app/Contents/Resources/"; done
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
