@@ -34,7 +34,6 @@ struct ListCommand: Equatable {
     let seq: Int
 }
 
-enum Pane { case sidebar, main }
 
 enum PrepColumn: CaseIterable { case pick, lineup, round }
 
@@ -48,7 +47,7 @@ struct Flash: Equatable {
 /// same spring.
 @MainActor @Observable
 final class Navigator {
-    private(set) var screen: Screen = .home
+    private(set) var screen: Screen = .workbench(nil)
     /// The new-task sheet.
     var composing = false
     /// The ⌘K quick picker.
@@ -61,10 +60,7 @@ final class Navigator {
     var composeAccount: String?
     /// The `?` key card.
     var showKeys = false
-    /// Which half the keyboard drives: Tab switches. In the sidebar, j/k move `sidebarPick` and ⏎ opens it.
-    var pane: Pane = .main
-    var sidebarPick: Screen?
-    /// On Prep, the column the keyboard drives; Tab walks sidebar → pick → lineup → round.
+    /// On Prep, the column the keyboard drives; Tab walks pick → lineup → round.
     var prepColumn: PrepColumn = .pick
     /// A short confirmation toast (mute).
     var flash: Flash?
@@ -79,9 +75,9 @@ final class Navigator {
     private var forward: [Screen] = []
 
     func go(_ s: Screen) {
-        pane = .main
         prepColumn = .pick
         if case .task(let ref) = s { onOpen?(ref) }
+        if case .workbench(let key?) = s { onOpen?("adhd:" + key) }
         guard s != screen else { return }
         back.append(screen)
         if back.count > Tuning.Feedback.historyLimit { back.removeFirst() }

@@ -56,31 +56,29 @@ struct ShapeView: View {
     let shape: ShapeModel
     let project: String
     let repo: String?
-    let close: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(("Shape").uppercased()).font(Skin.sans(18, .bold))
-                if let k = shape.key { Text(k).font(Skin.sans(12, .heavy)).foregroundColor(Skin.blue) }
-                Spacer()
-                NavButton(label: "Close", action: close)
+                sectionLabel("Shaping with Claude")
+                if let k = shape.key { Text(k).font(Skin.mono(10.5)).foregroundStyle(Skin.blue) }
             }
             if let e = shape.error { Text(e).font(Skin.sans(11)).foregroundColor(Skin.red) }
             if let filed = shape.filed { filedView(filed) } else if let key = shape.key { chat(key) } else { firstMessage }
         }
-        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var firstMessage: some View {
         @Bindable var shape = shape
         return VStack(alignment: .leading, spacing: 10) {
             Text("An idea, a ticket, or just the itch. Shape asks short questions, then proposes a task with a ladder of units.")
-                .font(Skin.sans(12)).opacity(0.7)
-            TextEditor(text: $shape.first).font(Skin.sans(13)).scrollContentBackground(.hidden)
-                .padding(8).frame(minHeight: 140, maxHeight: 260)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05)))
-            NavButton(label: shape.busy ?? "Start", enabled: !shape.first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && shape.busy == nil) {
+                .font(Skin.sans(12.5)).foregroundStyle(Skin.soft).fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $shape.first).font(Skin.sans(12.5)).scrollContentBackground(.hidden)
+                .padding(8).frame(minHeight: 90, maxHeight: 260)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.lineStrong, lineWidth: 1))
+            SmallButton(shape.busy ?? "Start shaping", primary: true) {
+                guard !shape.first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, shape.busy == nil else { return }
                 Task { await shape.start(project: project, repo: repo) }
             }
         }

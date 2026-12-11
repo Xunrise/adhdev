@@ -1,141 +1,177 @@
 import ADHDevCore
 import SwiftUI
 
-/// The workbench: header, run toolbar, file tree, editor, hover strip, and the Output / Problems panel.
+/// One ticket in its mode, under the shell's top bar: Plan (shaping and the ticket's card), or the one centred editor
+/// (Code, Review) with the minimap slot on its right. The files and the ladder are tools that float over the margins
+/// and never push the editor.
 struct WorkbenchScreen: View {
-    let ticket: String?
+    let ticket: String
     @Environment(Navigator.self) private var nav
     @Environment(FightStore.self) private var fights
+    @Environment(WorkspaceStore.self) private var ws
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
-    @State private var shape = ShapeModel()
     @State private var expanded: Set<String> = []
-    @State private var key = ""
+    /// The mode whose editor state is live, so a switch saves the right one.
+    @State private var shownMode: WorkMode = .code
+
+    private static let ladderW: CGFloat = 340
+    private static let headerH: CGFloat = 30
 
     var body: some View {
-        Group {
-            if let ticket { workbench(ticket) } else { picker }
+        let mode = ws.mode(ticket)
+        VStack(spacing: 0) {
+            if let e = model.error { Text(e).font(Skin.caption).foregroundStyle(Skin.red).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
+            ZStack {
+                if mode == .plan {
+                    PlanTaskView(ticket: ticket, model: model, ladder: ladder, shape: ws.shape(for: ticket)) { startCode(at: $0) }
+                } else {
+                    editorArea
+                }
+            }
+            .overlay(alignment: .leading) { if ws.treeShown { tool(fileTree.frame(width: Skin.fileTreeW), edge: .trailing) } }
+            .overlay(alignment: .trailing) {
+                if ws.ladderShown {
+                    tool(LadderColumn(ladder: ladder, wb: model, shape: ws.shape(for: ticket),
+                                      toPlan: { ws.setMode(.plan, for: ticket) }, toCode: { if mode == .plan { ws.setMode(.code, for: ticket) } })
+                        .frame(width: Self.ladderW), edge: .leading)
+                }
+            }
         }
+        .background { shortcuts(mode) }
         .task(id: ticket) {
-            guard let ticket else { return }
+            ws.enter(ticket)
+            shownMode = ws.mode(ticket)
             await model.load(ticket: ticket)
+            if let root = model.root { ws.remember(root: root, of: ticket) }
+            restore(shownMode)
             ladder.onTick = { [model] in model.reloadFromDisk() }
             await ladder.load(ticket: ticket)
             #if DEBUG
-            ladder.applyDebug(ProcessInfo.processInfo.environment, wb: model, shape: shape, fights: fights)
+            applyDebug()
             #endif
         }
-        .onDisappear { model.stop(); ladder.stop() }
-    }
-
-    /// No ticket yet: name one.
-    private var picker: some View {
-        VStack(spacing: 14) {
-            Text("Open a ticket's workbench").font(Skin.sans(20, .bold))
-            HStack {
-                TextField("Ticket key, e.g. ADH-4", text: $key).textFieldStyle(.roundedBorder).frame(width: 220)
-                    .onSubmit { open() }
-                NavButton(label: "Open", enabled: !key.trimmingCharacters(in: .whitespaces).isEmpty) { open() }
-            }
+        .onChange(of: ws.mode(ticket)) { _, new in
+            guard new != shownMode else { return }
+            capture(shownMode)
+            shownMode = new
+            restore(new)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func open() { nav.go(.workbench(key.trimmingCharacters(in: .whitespaces).uppercased())) }
-
-    private func workbench(_ ticket: String) -> some View {
-        VStack(spacing: 0) {
-            header(ticket)
-            Divider().overlay(Skin.ink.opacity(0.1))
-            if let e = model.error { Text(e).font(Skin.sans(11)).foregroundColor(Skin.red).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
-            HStack(spacing: 0) {
-                fileTree.frame(width: 210)
-                Divider().overlay(Skin.ink.opacity(0.1))
-                VStack(spacing: 0) {
-                    zoomBar
-                    Divider().overlay(Skin.ink.opacity(0.1))
-                    switch ladder.center {
-                    case .route: UnitRouteView(ladder: ladder)
-                    case .shape: ShapeView(shape: shape, project: model.project ?? model.repoName, repo: model.repoName) { ladder.center = .editor }
-                    case .editor:
-                        CodeEditor(model: model)
-                        hoverStrip
-                        if model.panel != nil { Divider().overlay(Skin.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
-                    }
-                }
-                Divider().overlay(Skin.ink.opacity(0.1))
-                LadderColumn(ladder: ladder, wb: model, shape: shape).frame(width: 340)
-            }
+        .onChange(of: ws.switcher != nil) { _, open in
+            // The HUD previews where each ticket was left, this one included.
+            if open { capture(shownMode) }
         }
-        .background { shortcuts }
+        .onDisappear {
+            capture(shownMode)
+            ws.leave(ticket)
+            model.stop(); ladder.stop()
+        }
     }
 
-    /// Hidden buttons carry the shortcuts (keyboardShortcut only fires on a real Button, and works while the editor has focus).
-    private var shortcuts: some View {
+    /// Saves where the editor is for the ticket's mode; Plan has no editor.
+    private func capture(_ mode: WorkMode) {
+        guard mode != .plan, model.ticket == ticket, let place = model.place else { return }
+        ws.save(place, ticket: ticket, mode: mode)
+    }
+
+    /// Puts the editor back where the ticket's mode was left. A mode with no place yet keeps the file that is open.
+    private func restore(_ mode: WorkMode) {
+        guard mode != .plan, let s = ws.workspace.restore(ticket: ticket, mode: mode, files: model.files) else { return }
+        model.restore(s)
+    }
+
+    /// Plan's "Start now" and "Start at": Code, at the file when one is given.
+    private func startCode(at file: String?) {
+        if let file { ws.save(WorkState(file: file), ticket: ticket, mode: .code) }
+        ws.setMode(.code, for: ticket)
+    }
+
+    #if DEBUG
+    /// `ADHDEV_WB_VIEW=<plan|code|review>`, `ADHDEV_WB_LADDER=1`, `ADHDEV_WB_TREE=1`, and the ladder's own hooks.
+    private func applyDebug() {
+        let env = ProcessInfo.processInfo.environment
+        if let m = env["ADHDEV_WB_VIEW"], let mode = WorkMode.allCases.first(where: { $0.label.lowercased() == m }) { ws.setMode(mode, for: ticket) }
+        if env["ADHDEV_WB_LADDER"] == "1" { ws.ladderShown = true }
+        if env["ADHDEV_WB_TREE"] == "1" { ws.treeShown = true }
+        ladder.applyDebug(env, wb: model, shape: ws.shape(for: ticket), fights: fights, workspace: ws)
+    }
+    #endif
+
+    /// A tool panel: opaque, with a hairline on the side facing the editor, floating over the margin.
+    private func tool<V: View>(_ content: V, edge: Edge.Set) -> some View {
+        content
+            .background(Skin.win)
+            .overlay(alignment: edge == .leading ? .leading : .trailing) { Rectangle().fill(Skin.line).frame(width: 1) }
+            .shadow(color: Skin.shadow.opacity(0.4), radius: 12, x: edge == .leading ? -4 : 4)
+            .transition(.move(edge: edge == .leading ? .trailing : .leading).combined(with: .opacity))
+    }
+
+    /// Hidden buttons carry ⌘S, ⌘R, ⌘B and (in Plan) ⌘↵: keyboardShortcut only fires on a real Button, and works while
+    /// the editor has focus. ⌘1–3, ⌘L and ⌘\\ are read by `ShellKeys`.
+    private func shortcuts(_ mode: WorkMode) -> some View {
         Group {
             Button("") { model.save() }.keyboardShortcut("s", modifiers: .command)
             Button("") { Task { if !ladder.automatic, ladder.current?.runnable == true { await ladder.runCurrent(in: model) } else { await model.run(.unit) } } }
                 .keyboardShortcut("r", modifiers: .command)
             Button("") { Task { await model.run(.check) } }.keyboardShortcut("b", modifiers: .command)
-            ForEach(Zoom.allCases, id: \.self) { z in
-                Button("") { model.zoom = z }.keyboardShortcut(KeyEquivalent(Character("\(z.rawValue + 1)")), modifiers: .command)
-            }
+            if mode == .plan { Button("") { startCode(at: nil) }.keyboardShortcut(.return, modifiers: .command) }
         }
         .opacity(0).allowsHitTesting(false)
     }
 
-    // MARK: Zoom bar
+    // MARK: Editor
 
-    /// ⌘1 to ⌘4, and where the pseudocode on screen came from.
-    private var zoomBar: some View {
-        HStack(spacing: 8) {
-            ForEach(Zoom.allCases, id: \.self) { z in
-                Chip(label: "\(z.label) ⌘\(z.rawValue + 1)", on: ladder.center == .editor && model.zoom == z, color: Skin.blue) { ladder.center = .editor; model.zoom = z }
+    /// The editor centred in its column, the minimap slot right of it, then the hover strip and the bottom panel.
+    @ViewBuilder private var editorArea: some View {
+        if ladder.center == .route {
+            // The route canvas is not the editor: it makes room for the ladder instead of sitting under it.
+            UnitRouteView(ladder: ladder).padding(.trailing, ws.ladderShown ? Self.ladderW : 0)
+        } else {
+            VStack(spacing: 0) {
+                HStack(alignment: .top, spacing: 0) {
+                    Color.clear.frame(maxWidth: .infinity)
+                    VStack(spacing: 0) {
+                        editorHeader
+                        CodeEditor(model: model)
+                    }
+                    .frame(width: Skin.editorW)
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                        // The minimap's place; story 6 draws it.
+                        Skin.win.frame(width: Skin.minimapW)
+                            .overlay(alignment: .leading) { Rectangle().fill(Skin.line).frame(width: 1) }
+                            .padding(.top, Self.headerH)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                hoverStrip
+                if model.panel != nil { Rectangle().fill(Skin.line).frame(height: 1); bottomPanel.frame(height: 190) }
             }
-            Chip(label: "Route", on: ladder.center == .route, color: Skin.blue) { ladder.center = ladder.center == .route ? .editor : .route }
-            Spacer()
-            if ladder.center == .editor, model.zoom != .code { Text(model.pseudoSource).font(Skin.sans(11)).opacity(0.6).lineLimit(1) }
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
-    // MARK: Header and toolbar
-
-    private func header(_ ticket: String) -> some View {
-        HStack(spacing: 14) {
-            Text(ticket).font(Skin.sans(12, .heavy)).foregroundColor(Skin.blue)
-            Text(model.repoName).font(Skin.sans(11)).opacity(0.5)
-            Text(model.openPath + (model.dirty ? " ●" : "")).font(Skin.mono(12, .semibold)).lineLimit(1)
+    /// The file's path, then what the last run said and the problem count.
+    private var editorHeader: some View {
+        HStack(spacing: 10) {
+            Text(model.openPath).font(Skin.mono(11)).foregroundStyle(Skin.dim).lineLimit(1)
+            if model.dirty { Text("● unsaved · ⌘S").font(Skin.caption).foregroundStyle(Skin.faint) }
             Spacer()
-            toolbar
-            Text(model.languageState).font(Skin.sans(11)).opacity(0.6).lineLimit(1)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-    }
-
-    private var toolbar: some View {
-        HStack(spacing: 8) {
-            runButton(.unit, "⌘R")
-            runButton(.check, "⌘B")
-            runButton(.test, nil)
-            runButton(.lint, nil)
             if let r = model.running {
-                ProgressView().controlSize(.small)
-                Text("\(r.label)…").font(Skin.sans(11)).opacity(0.6)
+                ProgressView().controlSize(.mini)
+                Text("\(r.label)…").font(Skin.caption).foregroundStyle(Skin.blue)
             } else if let l = model.last {
                 Button { model.panel = model.panel == .output ? nil : .output } label: {
                     Text("\(l.result.ok ? "✓" : "✕") \(l.kind.label) \(String(format: "%.1fs", l.result.secs))")
-                        .font(Skin.sans(11, .bold)).foregroundColor(l.result.ok ? Skin.green : Skin.red)
+                        .font(Skin.caption).foregroundStyle(l.result.ok ? Skin.green : Skin.red)
                 }.buttonStyle(.plain)
             }
-            Button { model.panel = model.panel == .problems ? nil : .problems } label: {
-                Text("Problems \(model.problems.count)").font(Skin.sans(11)).opacity(model.problems.isEmpty ? 0.5 : 1)
-            }.buttonStyle(.plain)
+            if !model.problems.isEmpty {
+                Button { model.panel = model.panel == .problems ? nil : .problems } label: {
+                    Text("\(model.problems.count) problems").font(Skin.caption).foregroundStyle(Skin.amber)
+                }.buttonStyle(.plain)
+            }
         }
-    }
-
-    private func runButton(_ kind: WorkbenchModel.RunKind, _ hint: String?) -> some View {
-        NavButton(label: kind.label + (hint.map { " \($0)" } ?? ""), enabled: model.running == nil) { Task { await model.run(kind) } }
+        .padding(.horizontal, 16).frame(height: Self.headerH)
     }
 
     // MARK: Files
@@ -151,19 +187,18 @@ struct WorkbenchScreen: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: n.isDirectory ? (expanded.contains(n.path) ? "chevron.down" : "chevron.right") : "doc.text")
-                                .font(Skin.sans(9)).frame(width: 12).opacity(0.6)
-                            Text(n.name).font(Skin.mono(12, n.path == model.openPath ? .bold : .regular)).lineLimit(1)
+                                .font(Skin.sans(9)).frame(width: 12).foregroundStyle(Skin.dim)
+                            Text(n.name).font(Skin.sans(12.5)).foregroundStyle(n.path == model.openPath ? Skin.ink : Skin.soft).lineLimit(1)
                             Spacer(minLength: 0)
                         }
                         .padding(.leading, 8 + CGFloat(row.depth) * 12).padding(.vertical, 3).padding(.trailing, 6)
-                        .background(n.path == model.openPath ? Skin.blue.opacity(0.15) : .clear)
+                        .background(n.path == model.openPath ? Skin.selection : .clear)
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             }
             .padding(.vertical, 6)
         }
-        .background(Skin.card.opacity(0.2))
         .onChange(of: model.openPath) { _, p in expanded.formUnion(FileTree.parents(of: p)) }
         .onChange(of: model.files) { _, f in expanded.formUnion(FileTree.build(f).filter(\.isDirectory).map(\.path)) }
     }
@@ -172,10 +207,10 @@ struct WorkbenchScreen: View {
 
     @ViewBuilder private var hoverStrip: some View {
         if let h = model.hover, !h.isEmpty {
-            Divider().overlay(Skin.ink.opacity(0.1))
-            Text(h).font(Skin.mono(11)).lineLimit(3).textSelection(.enabled)
+            Rectangle().fill(Skin.line).frame(height: 1)
+            Text(h).font(Skin.mono(11)).foregroundStyle(Skin.soft).lineLimit(3).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Skin.card.opacity(0.25))
+                .background(Skin.win)
         }
     }
 
@@ -195,31 +230,33 @@ struct WorkbenchScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8)
             }
         }
-        .background(Skin.card.opacity(0.25))
+        .background(Skin.win)
     }
 
     private func tab(_ label: String, _ p: WorkbenchModel.Panel) -> some View {
-        Button { model.panel = p } label: { Text(label).font(Skin.sans(11, model.panel == p ? .heavy : .regular)) }.buttonStyle(.plain)
+        Button { model.panel = p } label: {
+            Text(label).font(Skin.sans(11, model.panel == p ? .semibold : .regular)).foregroundStyle(model.panel == p ? Skin.ink : Skin.dim)
+        }.buttonStyle(.plain)
     }
 
     private var output: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let l = model.last {
                 Text("\(l.result.ok ? "✓" : "✕") \(l.kind.label) · \(String(format: "%.1fs", l.result.secs))" + (l.result.firstError.map { " · \($0.components(separatedBy: "\n")[0])" } ?? ""))
-                    .font(Skin.sans(11, .bold)).foregroundColor(l.result.ok ? Skin.green : Skin.red)
-                Text(l.result.output).font(Skin.mono(11)).textSelection(.enabled)
+                    .font(Skin.sans(11, .bold)).foregroundStyle(l.result.ok ? Skin.green : Skin.red)
+                Text(l.result.output).font(Skin.mono(11)).foregroundStyle(Skin.soft).textSelection(.enabled)
             } else {
-                Text("Nothing run yet.").font(Skin.sans(11)).opacity(0.6)
+                Text("Nothing run yet.").font(Skin.sans(11)).foregroundStyle(Skin.dim)
             }
         }
     }
 
     private var problemList: some View {
         VStack(alignment: .leading, spacing: 3) {
-            if model.problems.isEmpty { Text("No problems.").font(Skin.sans(11)).opacity(0.6) }
+            if model.problems.isEmpty { Text("No problems.").font(Skin.sans(11)).foregroundStyle(Skin.dim) }
             ForEach(model.problems) { p in
                 Button { model.jump(to: p.path, line: p.diagnostic.line, character: p.diagnostic.character) } label: {
-                    Text(p.text).font(Skin.mono(11)).foregroundColor(p.diagnostic.severity == 1 ? Skin.red : Skin.amber).lineLimit(2)
+                    Text(p.text).font(Skin.mono(11)).foregroundStyle(p.diagnostic.severity == 1 ? Skin.red : Skin.amber).lineLimit(2)
                 }.buttonStyle(.plain)
             }
         }

@@ -21,7 +21,7 @@ private struct KeyList: ViewModifier {
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
             content.onChange(of: nav.listCommand) { _, c in
-                guard !nav.picking, nav.pane == .main else { return }
+                guard !nav.picking else { return }
                 switch c.action {
                 case .move(let m):
                     selected = ListNav.apply(m, from: selected, in: refs)
@@ -72,7 +72,7 @@ struct ListFilter: View {
             }
         }
         .onChange(of: nav.listCommand) { _, c in
-            guard !nav.picking, nav.pane == .main else { return }
+            guard !nav.picking else { return }
             switch c.action {
             case .search:
                 open = true
