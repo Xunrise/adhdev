@@ -82,6 +82,7 @@ final class Navigator {
         pane = .main
         prepColumn = .pick
         if case .task(let ref) = s { onOpen?(ref) }
+        if case .workbench(let key?) = s { onOpen?("adhd:" + key) }
         guard s != screen else { return }
         back.append(screen)
         if back.count > Tuning.Feedback.historyLimit { back.removeFirst() }

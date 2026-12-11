@@ -41,7 +41,10 @@ struct CodeEditor: NSViewRepresentable {
         context.coordinator.ruler = ruler
         scroll.contentView.postsBoundsChangedNotifications = true
         context.coordinator.scrollObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { _ in ruler.needsDisplay = true }
+            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [model, weak scroll] _ in
+                ruler.needsDisplay = true
+                if let scroll { MainActor.assumeIsolated { model.scrollY = scroll.contentView.bounds.origin.y } }
+            }
         return scroll
     }
 
@@ -74,7 +77,15 @@ struct CodeEditor: NSViewRepresentable {
             tv.window?.makeFirstResponder(tv)
             tv.setSelectedRange(sel)
             tv.scrollRangeToVisible(sel)
-            tv.showFindIndicator(for: NSRange(location: sel.location, length: min(1, storage.length - sel.location)))
+            if model.pendingScrollY == nil { tv.showFindIndicator(for: NSRange(location: sel.location, length: min(1, storage.length - sel.location))) }
+        }
+        if let y = model.pendingScrollY {
+            model.pendingScrollY = nil
+            if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
+            let clip = scroll.contentView
+            let max = Swift.max(0, tv.frame.height - clip.bounds.height)
+            clip.scroll(to: NSPoint(x: 0, y: Swift.min(Swift.max(0, y), max)))
+            scroll.reflectScrolledClipView(clip)
         }
         context.coordinator.ruler?.needsDisplay = true
     }
