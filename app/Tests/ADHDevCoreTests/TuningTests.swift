@@ -97,4 +97,10 @@ struct TuningTests {
         typealias T = Tuning.Shell
         #expect(T.switcherLimit == 6)
     }
+
+    @Test func veil() {
+        typealias T = Tuning.Veil
+        #expect([T.blurRadius, T.opacity] == [3.5, 0.42] && T.shortBlock == 3)
+        #expect([T.cardBarWidth, T.cardFontSize, T.cardInset, T.eyeSize, T.eyeLeft] == [3, 12.5, 6, 11, 5])
+    }
 }
