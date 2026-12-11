@@ -45,16 +45,24 @@ struct CodeEditor: NSViewRepresentable {
         scroll.rulersVisible = true
         context.coordinator.ruler = ruler
         scroll.contentView.postsBoundsChangedNotifications = true
-        context.coordinator.scrollObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [model, weak scroll] _ in
-                ruler.needsDisplay = true
-                if let scroll { MainActor.assumeIsolated { model.scrollY = scroll.contentView.bounds.origin.y } }
+        let report: (Notification) -> Void = { [model, weak scroll] _ in
+            ruler.needsDisplay = true
+            if let scroll {
+                MainActor.assumeIsolated {
+                    model.scrollY = scroll.contentView.bounds.origin.y
+                    model.scrolled(.init(offset: scroll.contentView.bounds.minY, height: scroll.contentView.bounds.height))
+                }
             }
+        }
+        context.coordinator.scrollObservers = [
+            NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main, using: report),
+            NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main, using: report),
+        ]
         return scroll
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-        if let o = coordinator.scrollObserver { NotificationCenter.default.removeObserver(o) }
+        coordinator.scrollObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     func updateNSView(_ scroll: NSScrollView, context: NSViewRepresentableContext<CodeEditor>) {
@@ -92,7 +100,16 @@ struct CodeEditor: NSViewRepresentable {
             clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: Swift.min(Swift.max(0, y), max)))
             scroll.reflectScrolledClipView(clip)
         }
+        if let target = model.scrollTarget {
+            model.scrollTarget = nil
+            // Not clip.scroll(to:): a jump this far into unlaid text sends the text view's height creeping until it hangs the app.
+            tv.scrollToVisible(NSRect(x: 0, y: target, width: 1, height: scroll.contentView.bounds.height))
+        }
+        // The marks and the blame redraw when the daemon's answer (or another source's state) arrives.
+        _ = model.markSources
+        _ = model.caretText
         context.coordinator.ruler?.needsDisplay = true
+        tv.needsDisplay = true
     }
 
     /// Token colours and diagnostic underlines, as attributes over the plain text.
@@ -156,7 +173,7 @@ struct CodeEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         let model: WorkbenchModel
         weak var ruler: LineRuler?
-        var scrollObserver: Any?
+        var scrollObservers: [Any] = []
         init(model: WorkbenchModel) { self.model = model }
 
         func textDidChange(_ n: Notification) {
@@ -217,6 +234,23 @@ final class CodeTextView: NSTextView {
             currentLineColor.setFill()
             r.fill()
         }
+    }
+
+    /// The caret line's trailing text (the blame), right-aligned over the end of the line on a fade, as the design draws it.
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard selectedRange().length == 0, let text = model?.caretText, let r = caretLineRect() else { return }
+        let pad: CGFloat = 24, trail: CGFloat = 8
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let label = NSAttributedString(string: text, attributes: [.font: Skin.nsSans(11), .foregroundColor: NSColor(Skin.faint), .paragraphStyle: style,
+                                                                             .kern: CGFloat(Tuning.Marks.caretTextKern)])
+        let width = min(CGFloat(Tuning.Marks.caretTextW), label.size().width + pad + trail)
+        let box = NSRect(x: bounds.width - width, y: r.minY, width: width, height: Skin.codeLineH)
+        let bg = NSColor(Skin.bg)
+        NSGradient(colors: [bg.withAlphaComponent(0), bg, bg])?.draw(in: box, angle: 0)
+        let h = label.size().height
+        label.draw(in: NSRect(x: box.minX + pad, y: box.minY + (box.height - h) / 2, width: width - pad - trail, height: h))
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
@@ -310,6 +344,7 @@ final class LineRuler: NSRulerView {
         super.init(scrollView: textView.enclosingScrollView, orientation: .verticalRuler)
         clientView = textView
         ruleThickness = width
+        clipsToBounds = true  // a line scrolled half out of view must not draw over the header (macOS 14 stopped clipping by default)
     }
 
     required init(coder: NSCoder) { fatalError("unused") }
@@ -343,6 +378,7 @@ final class LineRuler: NSRulerView {
         bounds.fill()
         guard let tv = textView else { return }
         let caretLine = TextLines.line(containing: tv.selectedRange().location, starts: tv.lineStarts)
+        let sources = model.projection == nil ? model.markSources : []
         // As the prototype: an 18 pt column for marks (the caret ▌, a test ▶, an error ●), the number right-aligned
         // in the next 34 pt, then 14 pt to the code. The caret line is tinted across the gutter too.
         for l in visibleLines() {
@@ -358,6 +394,24 @@ final class LineRuler: NSRulerView {
                 a.draw(at: NSPoint(x: (18 - a.size().width) / 2, y: l.y + (l.height - a.size().height) / 2))
             }
             if g.test != nil { mark("▶", Skin.green) } else if g.error { mark("●", Skin.red) } else if l.line == caretLine { mark("▌", Skin.blue) }
+            for m in sources.flatMap({ $0.gutter(line: g.number - 1) }) { draw(m, row: row) }
+        }
+    }
+
+    /// A mark from a `MarkSource`, in the row's coordinates.
+    private func draw(_ mark: GutterMark, row: NSRect) {
+        NSColor(mark.color).setFill()
+        switch mark.shape {
+        case .bar(let x, let w):
+            NSRect(x: x, y: row.minY, width: w, height: row.height).fill()
+        case .wedge(let x):
+            // ▶ just above the line: its tip points at the lines that lost text.
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: x + 0.5, y: row.minY - 4))
+            p.line(to: NSPoint(x: x + 0.5, y: row.minY + 2))
+            p.line(to: NSPoint(x: x + 6, y: row.minY - 1))
+            p.close()
+            p.fill()
         }
     }
 

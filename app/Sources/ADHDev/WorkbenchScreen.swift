@@ -137,10 +137,7 @@ struct WorkbenchScreen: View {
                     .frame(width: Skin.editorW)
                     ZStack(alignment: .topLeading) {
                         Color.clear
-                        // The minimap's place; story 6 draws it.
-                        Skin.win.frame(width: Skin.minimapW)
-                            .overlay(alignment: .leading) { Rectangle().fill(Skin.line).frame(width: 1) }
-                            .padding(.top, Self.headerH)
+                        MinimapBar(model: model).frame(width: Skin.minimapW).padding(.top, Self.headerH)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -152,7 +149,7 @@ struct WorkbenchScreen: View {
 
     /// The file's path, then what the last run said and the problem count.
     private var editorHeader: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(model.openPath).font(Skin.mono(11)).foregroundStyle(Skin.dim).lineLimit(1)
             if model.dirty { Text("● unsaved · ⌘S").font(Skin.caption).foregroundStyle(Skin.faint) }
             Spacer()
