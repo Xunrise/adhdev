@@ -28,17 +28,16 @@ struct HoldRelease: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(color.opacity(0.08)).overlay(Capsule().stroke(color.opacity(0.3 + 0.6 * charge), lineWidth: 1.5))
-            Capsule()
-                .fill(LinearGradient(colors: [color.opacity(0.3), armed ? Skin.ink : color], startPoint: .leading, endPoint: .trailing))
+            RoundedRectangle(cornerRadius: 6).fill(color.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: 6).stroke(color.opacity(0.4 + 0.6 * charge), lineWidth: 1))
+            RoundedRectangle(cornerRadius: 6)
+                .fill(armed ? Skin.ink : color.opacity(0.6))
                 .frame(width: max(0, T.width * charge))
-                .glow(color.opacity(charge), 4 + 18 * charge)
-            Text(label).font(Skin.sans(10, .heavy)).textCase(.uppercase)
+            Text(label).font(Skin.sans(11, .semibold))
                 .foregroundColor(armed ? Skin.onAccent : Skin.ink)
                 .frame(maxWidth: .infinity)
             ForEach(0..<14, id: \.self) { i in
                 let a = Double(i) / 14 * 2 * .pi
-                Circle().fill(i % 3 == 0 ? Skin.ink : color).frame(width: 5, height: 5).glow(color, 4)
+                Circle().fill(i % 3 == 0 ? Skin.ink : color).frame(width: 5, height: 5)
                     .offset(x: T.width / 2 + (burst ? cos(a) * 110 : 0), y: burst ? sin(a) * 40 : 0)
                     .opacity(burst ? 0 : (fired ? 1 : 0))
             }
@@ -47,7 +46,7 @@ struct HoldRelease: View {
         .scaleEffect(fired ? T.pop : holding ? 1 - T.squeeze * charge : 1)
         .offset(x: jitter.width + shake, y: jitter.height)
         .animation(.spring(response: 0.2, dampingFraction: 0.4), value: fired)
-        .contentShape(Capsule())
+        .contentShape(Rectangle())
         .juicyHover(color, lift: 1.02)
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in if !holding && !fired { begin() } }

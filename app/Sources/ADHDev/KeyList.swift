@@ -41,7 +41,7 @@ private struct KeySelected: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay(
-            RoundedRectangle(cornerRadius: (radius)).stroke(Skin.blue, lineWidth: 1.5).glow(Skin.blue, 5)
+            RoundedRectangle(cornerRadius: (radius)).stroke(Skin.blue, lineWidth: 1.5)
                 .opacity(on ? 1 : 0).allowsHitTesting(false))
     }
 }
@@ -58,16 +58,15 @@ struct ListFilter: View {
         VStack {
             if open || !query.isEmpty {
                 HStack(spacing: 8) {
-                    Image(systemName: "line.3.horizontal.decrease").opacity(0.5)
+                    Image(systemName: "line.3.horizontal.decrease").font(Skin.caption).foregroundStyle(Skin.dim)
                     TextField("Filter this list…", text: $query).textFieldStyle(.plain).font(Skin.sans(13)).focused($focused)
                         .onSubmit { focused = false }
                         .onKeyPress(.escape) { clear(); return .handled }
-                    Text(focused ? "⏎ keep · esc clear" : "/ edit · esc clear").font(Skin.sans(10)).opacity(0.4)
+                    Text(focused ? "⏎ keep · esc clear" : "/ edit · esc clear").font(Skin.micro).foregroundStyle(Skin.faint)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.blue.opacity(focused ? 0.6 : 0.15))))
-                .padding(.top, 14)
+                .background(Skin.card, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+                .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(focused ? Skin.blue : Skin.lineStrong, lineWidth: 1))
                 .transition(.opacity)
             }
         }
