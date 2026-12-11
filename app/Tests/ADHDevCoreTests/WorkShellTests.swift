@@ -76,4 +76,13 @@ struct WorkShellTests {
         #expect(s.items == ["A-1", "A-2"] && s.selected == "A-1")
         #expect(Switcher.open(current: nil, mru: [], recent: ["A-1"])?.selected == "A-1")
     }
+
+    @Test func lastFocusNamesTheModeFileAndLine() {
+        var w = Workspace()
+        #expect(w.lastFocus("A-1") == "Last: code, nothing open yet")
+        w.save(WorkState(file: "src/deep/lib.rs", line: 41), ticket: "A-1", mode: .code)
+        #expect(w.lastFocus("A-1") == "Last: code · lib.rs, line 42")
+        w.setMode(.plan, for: "A-1")
+        #expect(w.lastFocus("A-1") == "Last: planning")
+    }
 }

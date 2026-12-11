@@ -67,6 +67,14 @@ public struct Workspace: Equatable, Sendable {
         return s
     }
 
+    /// "Last: code · lib.rs, line 42": where the ticket's current mode was left, for the switcher.
+    public func lastFocus(_ ticket: String) -> String {
+        let m = mode(of: ticket)
+        if m == .plan { return "Last: planning" }
+        guard let s = states[ticket]?[m] else { return "Last: \(m.label.lowercased()), nothing open yet" }
+        return "Last: \(m.label.lowercased()) · \(s.file.split(separator: "/").last.map(String.init) ?? s.file), line \(s.line + 1)"
+    }
+
     /// The state as saved, for the switcher's preview (the file may have been deleted since).
     public func state(ticket: String, mode: WorkMode) -> WorkState? { states[ticket]?[mode] }
 }
