@@ -9,6 +9,8 @@ public struct Provenance: Decodable, Equatable, Sendable {
     }
 
     public let lines: [Line]
+    /// What it blamed on, for the legend: "wishlang journal · …" or "commits with a Claude co-author".
+    public let source: String?
 
     /// The writer of a 1-based source line; nil past the end (a buffer edited since the answer came in).
     public func who(line: Int) -> Who? { lines.indices.contains(line - 1) ? lines[line - 1].who : nil }

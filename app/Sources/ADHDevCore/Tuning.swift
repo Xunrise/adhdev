@@ -266,6 +266,12 @@ public enum Tuning {
     public enum Marks {
         /// How long the buffer rests before the daemon is asked what changed against HEAD.
         public static let linesDelay = 0.4
+        /// The who-wrote-it stripe: left edge in the gutter (right of the eye column) and width; yours is this opaque, and
+        /// the row Claude wrote is tinted this much.
+        public static let whoX = 18.0
+        public static let whoW = 2.0
+        public static let youOpacity = 0.7
+        public static let claudeTint = 0.07
         /// The change bar's left edge in the gutter, and its width.
         public static let changeBarX = 57.0
         public static let changeBarW = 3.0
