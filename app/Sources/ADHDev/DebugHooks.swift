@@ -22,7 +22,10 @@ import SwiftUI
 /// - `ADHDEV_QUIT_AFTER=<seconds>` quits the app that long after launch (for runs started in the background);
 /// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `%x` is ⌥x, `~r` ⏎, `~e` esc, `~t` tab, `_` space,
 ///   `&` lets go of the modifiers (⌥ up), `#` writes the next numbered snapshot (`<ADHDEV_SNAP>` with `-1`, `-2`… before `.png`),
-///   and a space waits 1.5 s.
+///   and a space waits 1.5 s;
+/// - `ADHDEV_SNAP_WS=1` writes the window server's copy of this app's own window (`screencapture -l`, read-only) instead of
+///   `cacheDisplay`, which keeps layer effects like the blur; the headless window then is 1 % opaque instead of 0 (a fully
+///   transparent window cannot be captured).
 @MainActor
 enum DebugHooks {
     private static var timer: Timer?
@@ -56,7 +59,8 @@ enum DebugHooks {
         NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in
             guard let w = n.object as? NSWindow else { return }
             MainActor.assumeIsolated {
-                if w.alphaValue != 0 { w.alphaValue = 0 }
+                let alpha: CGFloat = ProcessInfo.processInfo.environment["ADHDEV_SNAP_WS"].flatMap { Double($0) }.map { CGFloat($0 < 1 ? $0 : 0.01) } ?? 0
+                if w.alphaValue != alpha { w.alphaValue = alpha }
                 if !w.ignoresMouseEvents { w.ignoresMouseEvents = true }
             }
         }
@@ -98,6 +102,15 @@ enum DebugHooks {
     }
 
     private static func snapshot(to path: String) {
+        if ProcessInfo.processInfo.environment["ADHDEV_SNAP_WS"] != nil, let w = window() {
+            let n = w.windowNumber
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            p.arguments = ["-x", "-o", "-l\(n)", path]
+            try? p.run()
+            p.waitUntilExit()
+            return
+        }
         guard let view = window()?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         if let png = rep.representation(using: .png, properties: [:]) { try? png.write(to: URL(fileURLWithPath: path)) }
