@@ -74,7 +74,8 @@ struct CodeEditor: NSViewRepresentable {
         if let projection { paint(projection, storage) } else { paint(storage) }
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
             model.pendingSelection = nil
-            tv.window?.makeFirstResponder(tv)
+            if model.selectionTakesFocus { tv.window?.makeFirstResponder(tv) }
+            model.selectionTakesFocus = true
             tv.setSelectedRange(sel)
             tv.scrollRangeToVisible(sel)
             if model.pendingScrollY == nil { tv.showFindIndicator(for: NSRange(location: sel.location, length: min(1, storage.length - sel.location))) }

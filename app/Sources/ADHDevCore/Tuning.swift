@@ -290,8 +290,7 @@ public enum Tuning {
 
     /// The file tree over the editor's left margin, and the visit path beside its rows in Review.
     public enum Tree {
-        public static let width = 220.0
-        /// Review pins the tree narrower so the tree and the path fit the margin beside the centred editor.
+        /// Review pins the tree narrower (the open tree is `Shell.treeWidth` wide) so the tree and the path fit the margin beside the centred editor.
         public static let reviewWidth = 196.0
         public static let rowHeight = 22.0
         public static let indent = 12.0

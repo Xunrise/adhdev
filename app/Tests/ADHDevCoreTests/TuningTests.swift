@@ -88,14 +88,15 @@ struct TuningTests {
         #expect([Tuning.Cozy.manageResponse, Tuning.Cozy.manageDamping, Tuning.Cozy.manageStagger] == [0.75, 1, 0.1])
     }
 
-    @Test func tree() {
-        typealias T = Tuning.Tree
-        #expect([T.width, T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [220, 196, 22, 12, 12])
-        #expect(T.pathSteps == 14)
-=======
     @Test func shell() {
         typealias T = Tuning.Shell
         #expect([T.editorWidth, T.ladderWidth, T.treeWidth, T.roleBand] == [860, 340, 210, 3])
         #expect(T.switcherLimit == 6)
+    }
+
+    @Test func tree() {
+        typealias T = Tuning.Tree
+        #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [196, 22, 12, 12])
+        #expect(T.pathSteps == 14)
     }
 }

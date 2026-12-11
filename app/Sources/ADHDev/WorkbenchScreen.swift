@@ -12,7 +12,7 @@ struct WorkbenchScreen: View {
     @Environment(WorkspaceStore.self) private var ws
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
-    @State private var expanded: Set<String> = []
+    @State private var tree = TreeModel()
     @State private var key = ""
     /// The mode whose editor state is live, so a switch saves the right one.
     @State private var shownMode: WorkMode = .code
@@ -101,7 +101,7 @@ struct WorkbenchScreen: View {
                     editorColumn
                 }
             }
-            .overlay(alignment: .leading) { if ws.treeShown { tool(fileTree.frame(width: Tuning.Shell.treeWidth), edge: .trailing) } }
+            .overlay(alignment: .leading) { if tree.visible { tool(TreeOverlay(tree: tree, wb: model, ladder: ladder), edge: .trailing) } }
             .overlay(alignment: .trailing) {
                 if ws.ladderShown {
                     tool(LadderColumn(ladder: ladder, wb: model, shape: ws.shape(for: ticket),
@@ -111,6 +111,12 @@ struct WorkbenchScreen: View {
             }
         }
         .background { shortcuts }
+        .onChange(of: model.files, initial: true) { _, f in tree.sync(files: f) }
+        .onChange(of: mode, initial: true) { _, m in tree.pinned = m == .review }
+        .onChange(of: ws.treeShown) { _, shown in if shown { tree.show(wb: model) } else { tree.leave(wb: model) } }
+        .onChange(of: tree.focused) { _, f in nav.treeKeys = f }
+        .onAppear { tree.ws = ws }
+        .onDisappear { nav.treeKeys = false }
     }
 
     /// A tool panel: opaque, with a hairline on the side facing the editor, floating over the margin.
@@ -229,36 +235,6 @@ struct WorkbenchScreen: View {
 
     private func runButton(_ kind: WorkbenchModel.RunKind, _ hint: String?) -> some View {
         NavButton(label: kind.label + (hint.map { " \($0)" } ?? ""), enabled: model.running == nil) { Task { await model.run(kind) } }
-    }
-
-    // MARK: Files
-
-    private var fileTree: some View {
-        let tree = FileTree.build(model.files)
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(FileTree.rows(tree, expanded: expanded), id: \.node.path) { row in
-                    let n = row.node
-                    Button {
-                        if n.isDirectory { if expanded.contains(n.path) { expanded.remove(n.path) } else { expanded.insert(n.path) } } else { model.open(n.path) }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: n.isDirectory ? (expanded.contains(n.path) ? "chevron.down" : "chevron.right") : "doc.text")
-                                .font(.system(size: 9)).frame(width: 12).opacity(0.6)
-                            Text(n.name).font(skin.font(.code, 12, n.path == model.openPath ? .bold : .regular)).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.leading, 8 + CGFloat(row.depth) * 12).padding(.vertical, 3).padding(.trailing, 6)
-                        .background(n.path == model.openPath ? skin.ink.primary.opacity(0.15) : .clear)
-                        .contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 6)
-        }
-        .background(skin.ink.shade.opacity(0.2))
-        .onChange(of: model.openPath) { _, p in expanded.formUnion(FileTree.parents(of: p)) }
-        .onChange(of: model.files) { _, f in expanded.formUnion(FileTree.build(f).filter(\.isDirectory).map(\.path)) }
     }
 
     // MARK: Below the editor

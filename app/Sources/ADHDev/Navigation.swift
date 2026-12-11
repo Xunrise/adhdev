@@ -55,6 +55,8 @@ final class Navigator {
     var picking = false
     /// A Manage overlay is open: the normal-mode keys stay off so typing and esc reach it.
     var managing = false
+    /// The file tree has the keys: the normal-mode keys stay off so its own (s, p, h, l ...) reach it.
+    var treeKeys = false
     /// The next account or project view opens with Manage up (the sidebar's "Manage…").
     var manageOnOpen = false
     /// The account the new-task sheet was opened for (its menu's "New task in account…").

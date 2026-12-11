@@ -57,8 +57,16 @@ final class WorkbenchModel {
     var pendingScrollY: Double?
     /// The editor's vertical offset, reported by its scroll view (not observed: it changes on every scroll).
     @ObservationIgnored var scrollY = 0.0
+    /// False for a selection that only shows a place (a tree preview): the keys stay where they were.
+    var selectionTakesFocus = true
     /// The unit test of the last run, for ⌘R when the caret isn't in one.
     private(set) var lastTest: String?
+    /// The open file's top-level items and their members.
+    private(set) var outline: [Syntax.Symbol] = []
+    /// A file the tree is only previewing: not a visit, and dropped for the kept file when the tree goes back.
+    private(set) var previewing = false
+    /// The files and functions worked in, for the tree's "My path".
+    private(set) var visits = VisitPath()
 
     // MARK: Pseudocode view
 
@@ -99,6 +107,7 @@ final class WorkbenchModel {
     func load(ticket: String) async {
         guard self.ticket != ticket else { return }
         stop()
+        visits = VisitPath()
         self.ticket = ticket
         error = nil
         do {
@@ -154,7 +163,7 @@ final class WorkbenchModel {
 
     func uri(_ path: String) -> String { root!.appendingPathComponent(path).absoluteString }
 
-    func open(_ path: String, selecting selection: NSRange? = nil) {
+    func open(_ path: String, selecting selection: NSRange? = nil, asPreview: Bool = false) {
         guard let root else { return }
         if dirty { save() }
         guard let content = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else {
@@ -170,6 +179,9 @@ final class WorkbenchModel {
         hover = nil
         semanticTokens = []
         syntaxTokens = Syntax.highlights(text, path: path)
+        outline = Syntax.outline(text, path: path)
+        previewing = asPreview
+        if !asPreview { recordVisit(line: 0) }
         mergeTokens()
         ensureLSP(for: path)
         if lspReady { didOpen(path) }
@@ -192,6 +204,7 @@ final class WorkbenchModel {
         guard new != text else { return }
         text = new
         syntaxTokens = Syntax.highlights(text, path: openPath)
+        outline = Syntax.outline(text, path: openPath)
         semanticTokens = []
         mergeTokens()
         if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didChange(uri(openPath), text: text) }
@@ -203,6 +216,7 @@ final class WorkbenchModel {
         // In the pseudo view the editor's offsets are display offsets: keep the last source caret and show no hover.
         guard projection == nil else { hoverTask?.cancel(); hover = nil; return }
         caret = offset
+        if !previewing { recordVisit(line: caretLine - 1) }
         hoverTask?.cancel()
         guard lspReady, LanguageServers.languageID(for: openPath) != nil else { hover = nil; return }
         let (line, character) = TextLines.position(of: min(offset, text.utf16.count), starts: lineStarts)
@@ -218,6 +232,38 @@ final class WorkbenchModel {
     /// Hover markdown without its code fences.
     private static func plain(_ markdown: String) -> String {
         markdown.components(separatedBy: "\n").filter { !$0.hasPrefix("```") }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func recordVisit(line: Int) {
+        visits.record(path: openPath, line: line, symbols: outline)
+    }
+
+    // MARK: Tree preview
+
+    /// Shows a file (at a line, or the offset the caret was at) without making it the one you work in, or taking the keys.
+    func preview(_ path: String, line: Int = 0, offset: Int? = nil) {
+        if path != openPath { open(path, asPreview: true) }
+        previewing = true
+        if line > 0 { zoom = .code; goingTo(line: line, character: 0) } else if let offset { pendingSelection = NSRange(location: offset, length: 0) }
+        selectionTakesFocus = false
+    }
+
+    /// Makes a file the one you work in, at a symbol's line, and puts the keys in the editor.
+    func keep(_ path: String, line: Int = 0) {
+        previewing = false
+        if path != openPath { open(path, selecting: NSRange(location: 0, length: 0)) }
+        if line > 0 { zoom = .code; goingTo(line: line, character: 0) } else if pendingSelection == nil { pendingSelection = NSRange(location: path == openPath ? caret : 0, length: 0) }
+        selectionTakesFocus = true
+        recordVisit(line: line)
+    }
+
+    /// The previewed file was edited: it is the one you work in now.
+    func adoptPreview() { previewing = false }
+
+    /// The keys back to the editor, where the caret was.
+    func focusEditor() {
+        pendingSelection = NSRange(location: min(caret, text.utf16.count), length: 0)
+        selectionTakesFocus = true
     }
 
     func save() {
