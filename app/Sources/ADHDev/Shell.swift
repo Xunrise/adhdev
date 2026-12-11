@@ -24,7 +24,15 @@ struct Shell: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipped()
                         .background(Skin.bg)
-                    HintBar(hints: hints)
+                    if let tree, tree.focused, ws.switcher == nil {
+                        // The file tree has the keys.
+                        HintBar(hints: TreeKeys.hints, status: "-- FILES --", prompt: tree.prompt.map { "/" + $0 })
+                    } else if ws.active != nil, ws.mode != .plan, ws.switcher == nil {
+                        // The editor's vim layer: mode, command line, notices, which-key.
+                        HintBar(hints: ws.keys.hints, status: ws.keys.status, pending: ws.keys.pending, prompt: ws.keys.prompt, message: ws.keys.message)
+                    } else {
+                        HintBar(hints: hints)
+                    }
                 }
             }
         }
@@ -48,6 +56,9 @@ struct Shell: View {
         default: LegacyScreen()
         }
     }
+
+    /// The file tree of the unit on screen, when it can have the keys.
+    private var tree: TreeModel? { ws.mode == .plan ? nil : ws.activeTree }
 
     /// The keys that do something here and now.
     private var hints: [(String, String)] {
@@ -192,10 +203,31 @@ struct Kbd: View {
 
 struct HintBar: View {
     let hints: [(String, String)]
+    /// The editor's vim layer: its mode, the command line being typed, a notice, and the keys typed and waiting.
+    var status: String?
+    var pending = ""
+    var prompt: String?
+    var message: String?
+
     var body: some View {
         HStack(spacing: 18) {
-            ForEach(hints, id: \.0) { k, verb in HStack(spacing: 6) { Kbd(k); Text(verb) } }
+            if let status, prompt == nil { Text(status).font(Skin.mono(11, .semibold)).foregroundStyle(Skin.blue) }
+            if let prompt {
+                // The command line, as in vim.
+                HStack(spacing: 0) {
+                    Text(prompt).font(Skin.mono(12)).foregroundStyle(Skin.ink)
+                    Rectangle().fill(Skin.blue).frame(width: 7, height: 14)
+                }
+                Text(prompt.hasPrefix(":") ? ":w  :wa  :q  :wq  :q!  :e!  or a line number" : "↵ search · Esc cancel").foregroundStyle(Skin.faint)
+            } else if let message {
+                Text(message).font(Skin.mono(11.5)).foregroundStyle(message.hasPrefix("E") ? Skin.red : Skin.soft)
+            } else {
+                if pending == "␣" { Text("␣").font(Skin.mono(12)).foregroundStyle(Skin.blue) }
+                ForEach(hints, id: \.0) { k, verb in HStack(spacing: 6) { Kbd(k); Text(verb) } }
+            }
             Spacer()
+            // showcmd: the count or prefix typed so far.
+            if !pending.isEmpty, pending != "␣" { Text(pending).font(Skin.mono(12)).foregroundStyle(Skin.blue) }
         }
         .font(Skin.sans(11)).foregroundStyle(Skin.dim)
         .padding(.horizontal, 16)

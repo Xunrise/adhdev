@@ -150,6 +150,14 @@ final class WorkbenchModel {
         pendingScrollY = state.scroll
     }
 
+    /// Shows `line` (0-based) of `path`, a few lines down from the top, without the find flash: the tree's preview and open.
+    func show(_ path: String, line: Int) {
+        if path != openPath { open(path) }
+        guard openPath == path else { return }
+        pendingSelection = NSRange(location: TextLines.offset(line: line, character: 0, starts: lineStarts, length: text.utf16.count), length: 0)
+        pendingScrollY = Double(max(0, line - 4)) * Skin.codeLineH
+    }
+
     /// Where the editor is now, to be saved against a ticket and mode.
     var place: WorkState? {
         openPath.isEmpty ? nil : WorkState(file: openPath, scroll: scrollY, cursor: caret, line: caretLine - 1)
@@ -178,6 +186,14 @@ final class WorkbenchModel {
         if lspReady { didOpen(path) }
         refreshTokens()
         fileOpened()
+    }
+
+    /// `:e!`: the buffer goes back to what is on disk, edits and all.
+    func revert() {
+        guard let root, !openPath.isEmpty, let content = try? String(contentsOf: root.appendingPathComponent(openPath), encoding: .utf8) else { return }
+        edited(content)
+        saved = content
+        fileSaved()
     }
 
     /// An automatic run changes files behind the editor's back: take the new text when the buffer has no unsaved edits.
