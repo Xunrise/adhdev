@@ -147,6 +147,18 @@ enum Skin {
         }
     }
 
+    /// A syntax token's colour, as the prototype paints code: keywords purple, strings green, comments dim,
+    /// attributes and macros amber, the rest ink.
+    static func token(_ kind: Syntax.TokenKind) -> Color {
+        switch kind {
+        case .keyword: purple
+        case .string: green
+        case .comment: dim
+        case .macro, .attribute: amber
+        case .function, .type, .number, .lifetime: ink
+        }
+    }
+
     /// Priority P0...P3.
     static func priority(_ p: Int) -> Color { [red, amber, blue, dim][min(3, max(0, p))] }
 }

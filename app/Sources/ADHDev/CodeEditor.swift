@@ -11,14 +11,17 @@ struct CodeEditor: NSViewRepresentable {
 
     func makeNSView(context: NSViewRepresentableContext<CodeEditor>) -> NSScrollView {
         let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true
+        scroll.hasVerticalScroller = false
         scroll.drawsBackground = false
         let tv = CodeTextView(usingTextLayoutManager: false)
         tv.model = model
         tv.autoresizingMask = [.width]
         tv.isVerticallyResizable = true
+        // Long lines are cut at the column's edge instead of wrapping, so every line stays one row high, as in the design.
+        // ponytail: no sideways scroll, so the end of a long line is hidden; add a horizontal scroller if that bites.
         tv.isHorizontallyResizable = false
-        tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.widthTracksTextView = false
+        tv.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.delegate = context.coordinator
         tv.isRichText = false
         tv.allowsUndo = true
@@ -30,7 +33,10 @@ struct CodeEditor: NSViewRepresentable {
         tv.isAutomaticSpellingCorrectionEnabled = false
         tv.isContinuousSpellCheckingEnabled = false
         tv.font = CodeTextView.font
-        tv.textContainerInset = NSSize(width: 6, height: 8)
+        tv.textContainerInset = .zero
+        tv.textContainer?.lineFragmentPadding = 0
+        tv.defaultParagraphStyle = CodeTextView.paragraph
+        tv.typingAttributes = CodeTextView.base
         scroll.documentView = tv
 
         let ruler = LineRuler(textView: tv, model: model)
@@ -40,7 +46,10 @@ struct CodeEditor: NSViewRepresentable {
         context.coordinator.ruler = ruler
         scroll.contentView.postsBoundsChangedNotifications = true
         context.coordinator.scrollObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { _ in ruler.needsDisplay = true }
+            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [model, weak scroll] _ in
+                ruler.needsDisplay = true
+                if let scroll { MainActor.assumeIsolated { model.scrollY = scroll.contentView.bounds.origin.y } }
+            }
         return scroll
     }
 
@@ -53,9 +62,9 @@ struct CodeEditor: NSViewRepresentable {
         tv.textColor = NSColor(Skin.ink)
         tv.insertionPointColor = NSColor(Skin.blue)
         tv.backgroundColor = NSColor(Skin.bg)
-        tv.currentLineColor = NSColor(Skin.ink).withAlphaComponent(0.06)
+        tv.currentLineColor = NSColor(Skin.focusTint)
         tv.bracketColor = NSColor(Skin.ink).withAlphaComponent(0.18)
-        tv.selectedTextAttributes = [.backgroundColor: NSColor(Skin.blue).withAlphaComponent(0.3)]
+        tv.selectedTextAttributes = [.backgroundColor: NSColor(Skin.selection)]
 
         let projection = model.projection
         tv.isEditable = projection == nil
@@ -72,7 +81,16 @@ struct CodeEditor: NSViewRepresentable {
             tv.window?.makeFirstResponder(tv)
             tv.setSelectedRange(sel)
             tv.scrollRangeToVisible(sel)
-            tv.showFindIndicator(for: NSRange(location: sel.location, length: min(1, storage.length - sel.location)))
+            if model.pendingScrollY == nil { tv.showFindIndicator(for: NSRange(location: sel.location, length: min(1, storage.length - sel.location))) }
+        }
+        if let y = model.pendingScrollY {
+            model.pendingScrollY = nil
+            if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
+            let clip = scroll.contentView
+            let max = Swift.max(0, tv.frame.height - clip.bounds.height)
+            // x stays: the gutter is a content inset, so the leftmost scroll position is not 0.
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: Swift.min(Swift.max(0, y), max)))
+            scroll.reflectScrolledClipView(clip)
         }
         context.coordinator.ruler?.needsDisplay = true
     }
@@ -81,9 +99,9 @@ struct CodeEditor: NSViewRepresentable {
     private func paint(_ storage: NSTextStorage) {
         let all = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        storage.setAttributes([.font: CodeTextView.font, .foregroundColor: NSColor(Skin.ink)], range: all)
+        storage.setAttributes(CodeTextView.base, range: all)
         for t in model.tokens where NSMaxRange(t.range) <= storage.length {
-            storage.addAttribute(.foregroundColor, value: NSColor(color(t.kind)), range: t.range)
+            storage.addAttribute(.foregroundColor, value: NSColor(Skin.token(t.kind)), range: t.range)
         }
         let starts = model.lineStarts
         for d in model.diagnostics {
@@ -103,7 +121,7 @@ struct CodeEditor: NSViewRepresentable {
     private func paint(_ p: Projection, _ storage: NSTextStorage) {
         let all = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        storage.setAttributes([.font: CodeTextView.font, .foregroundColor: NSColor(Skin.ink)], range: all)
+        storage.setAttributes(CodeTextView.base, range: all)
         let starts = model.lineStarts, tokens = model.tokens
         let summaryFont = Skin.nsSans(13.5)
         for row in p.rows where NSMaxRange(row.range) <= storage.length {
@@ -125,7 +143,7 @@ struct CodeEditor: NSViewRepresentable {
                 while i < tokens.count, tokens[i].range.location < NSMaxRange(src) {
                     let part = NSIntersectionRange(tokens[i].range, src)
                     if part.length > 0 {
-                        storage.addAttribute(.foregroundColor, value: NSColor(color(tokens[i].kind)),
+                        storage.addAttribute(.foregroundColor, value: NSColor(Skin.token(tokens[i].kind)),
                                              range: NSRange(location: row.range.location + part.location - src.location, length: part.length))
                     }
                     i += 1
@@ -133,17 +151,6 @@ struct CodeEditor: NSViewRepresentable {
             }
         }
         storage.endEditing()
-    }
-
-    /// Keywords purple, strings green, comments dim, attributes and macros amber, everything else ink.
-    private func color(_ kind: Syntax.TokenKind) -> Color {
-        switch kind {
-        case .keyword: Skin.purple
-        case .string: Skin.green
-        case .comment: Skin.dim
-        case .macro, .attribute: Skin.amber
-        case .function, .type, .number, .lifetime: Skin.ink
-        }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -171,6 +178,17 @@ struct CodeEditor: NSViewRepresentable {
 
 final class CodeTextView: NSTextView {
     static let font = Skin.codeNS
+    /// Every line is `Skin.codeLineH` tall, its text centred in it.
+    static let paragraph: NSParagraphStyle = {
+        let p = NSMutableParagraphStyle()
+        p.minimumLineHeight = Skin.codeLineH
+        p.maximumLineHeight = Skin.codeLineH
+        return p
+    }()
+    static let base: [NSAttributedString.Key: Any] = [
+        .font: font, .foregroundColor: NSColor(Skin.ink), .paragraphStyle: paragraph,
+        .baselineOffset: (Skin.codeLineH - (font.ascender - font.descender)) / 2,
+    ]
     weak var model: WorkbenchModel?
     var currentLineColor = NSColor.clear
     var bracketColor = NSColor.clear
@@ -284,7 +302,7 @@ final class CodeTextView: NSTextView {
 final class LineRuler: NSRulerView {
     private weak var textView: CodeTextView?
     private let model: WorkbenchModel
-    private let width: CGFloat = 52
+    private let width = Skin.gutterW
 
     init(textView: CodeTextView, model: WorkbenchModel) {
         self.textView = textView
@@ -325,20 +343,21 @@ final class LineRuler: NSRulerView {
         bounds.fill()
         guard let tv = textView else { return }
         let caretLine = TextLines.line(containing: tv.selectedRange().location, starts: tv.lineStarts)
-        let font = Skin.nsMono(11)
+        // As the prototype: an 18 pt column for marks (the caret ▌, a test ▶, an error ●), the number right-aligned
+        // in the next 34 pt, then 14 pt to the code. The caret line is tinted across the gutter too.
         for l in visibleLines() {
             guard let g = model.gutter(displayLine: l.line + 1) else { continue }
-            let ink = NSColor(l.line == caretLine ? Skin.ink : Skin.dim).withAlphaComponent(g.summary ? 0.5 : 1)
-            let label = NSAttributedString(string: "\(g.number)", attributes: [.font: font, .foregroundColor: ink])
-            let size = label.size()
-            label.draw(at: NSPoint(x: width - 18 - size.width, y: l.y + (l.height - size.height) / 2))
-            if g.test != nil {
-                NSAttributedString(string: "▶", attributes: [.font: Skin.nsSans(9), .foregroundColor: NSColor(Skin.green)])
-                    .draw(at: NSPoint(x: width - 13, y: l.y + (l.height - 11) / 2))
-            } else if g.error {
-                NSColor(Skin.red).setFill()
-                NSBezierPath(ovalIn: NSRect(x: width - 12, y: l.y + l.height / 2 - 3, width: 6, height: 6)).fill()
+            let row = NSRect(x: 0, y: l.y, width: width, height: l.height)
+            if l.line == caretLine, tv.selectedRange().length == 0 { NSColor(Skin.focusTint).setFill(); row.fill() }
+            let label = NSAttributedString(string: "\(g.number)", attributes: CodeTextView.base.merging(
+                [.foregroundColor: NSColor(Skin.faint).withAlphaComponent(g.summary ? 0.5 : 1)]) { _, new in new })
+            label.draw(with: NSRect(x: 18, y: l.y, width: 34, height: l.height).offsetBy(dx: 34 - label.size().width, dy: 0),
+                       options: .usesLineFragmentOrigin)
+            let mark = { (s: String, c: Color) in
+                let a = NSAttributedString(string: s, attributes: [.font: Skin.nsSans(10), .foregroundColor: NSColor(c)])
+                a.draw(at: NSPoint(x: (18 - a.size().width) / 2, y: l.y + (l.height - a.size().height) / 2))
             }
+            if g.test != nil { mark("▶", Skin.green) } else if g.error { mark("●", Skin.red) } else if l.line == caretLine { mark("▌", Skin.blue) }
         }
     }
 
