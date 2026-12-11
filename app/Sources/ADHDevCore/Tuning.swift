@@ -255,4 +255,20 @@ public enum Tuning {
         public static let fileTreeW = 250.0
         public static let minimapW = 176.0
     }
+
+    /// Marks in the gutter, at the caret and on the minimap.
+    public enum Marks {
+        /// How long the buffer rests before the daemon is asked what changed against HEAD.
+        public static let linesDelay = 0.4
+        /// The change bar's left edge in the gutter, and its width.
+        public static let changeBarX = 57.0
+        public static let changeBarW = 3.0
+        /// The widest the caret line's trailing text (the blame) may be.
+        public static let caretTextW = 380.0
+        /// SwiftUI sets 11 pt text a little looser than AppKit's `draw`, which the design was drawn with.
+        public static let caretTextKern = 0.08
+        /// A change tick on the minimap's right edge, and a deleted tick.
+        public static let tickW = 4.0
+        public static let deletedTickW = 6.0
+    }
 }

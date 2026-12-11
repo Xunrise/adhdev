@@ -99,15 +99,35 @@ public enum Minimap {
         public let edge: Edge
     }
 
-    /// An item is added when every one of its lines is new, modified when any line changed or lost text.
+    /// How a range of lines changed: added when every one is new, modified when any line changed or lost text.
+    public static func edge(of lines: ClosedRange<Int>, changes: LineChanges?) -> Edge {
+        guard let changes else { return .unchanged }
+        return lines.allSatisfy(changes.added.contains) ? .added
+            : lines.contains { changes.kind(of: $0) != nil || changes.deleted.contains($0) } ? .modified : .unchanged
+    }
+
     public static func cards(_ items: [CodeItem], changes: LineChanges?) -> [Card] {
-        items.map { item in
-            guard let changes else { return Card(item: item, edge: .unchanged) }
-            let lines = item.start...item.end
-            let edge: Edge = lines.allSatisfy(changes.added.contains) ? .added
-                : lines.contains { changes.kind(of: $0) != nil || changes.deleted.contains($0) } ? .modified : .unchanged
-            return Card(item: item, edge: edge)
+        items.map { Card(item: $0, edge: edge(of: $0.start...max($0.start, $0.end), changes: changes)) }
+    }
+
+    /// The items as the minimap lays them out: no gaps. Each runs to the next one's start, the last to the end of the file,
+    /// and what comes before the first item (the imports) is a card of its own.
+    public static func tiles(_ items: [CodeItem], lineCount: Int, lead: String = "use …") -> [CodeItem] {
+        var starts = items.map { ($0.name, $0.start, $0.doc) }
+        if let first = starts.first, first.1 > 0 { starts.insert((lead, 0, "Imports"), at: 0) }
+        return starts.enumerated().map { i, t in
+            let end = (i + 1 < starts.count ? starts[i + 1].1 : lineCount) - 1
+            return CodeItem(name: t.0, start: t.1, end: max(end, t.1), doc: t.2)
         }
+    }
+
+    /// Sorted line numbers as runs of consecutive lines, so a tick is one rectangle however many lines changed.
+    public static func runs(_ lines: [Int]) -> [(start: Int, count: Int)] {
+        var out: [(start: Int, count: Int)] = []
+        for l in lines {
+            if let last = out.last, last.start + last.count == l { out[out.count - 1].count += 1 } else { out.append((l, 1)) }
+        }
+        return out
     }
 
     /// Vertical position and height of a range of lines on a minimap `height` tall for a file of `lineCount` lines shown at
