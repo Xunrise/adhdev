@@ -132,7 +132,7 @@ struct WorkbenchScreen: View {
                     Color.clear.frame(maxWidth: .infinity)
                     VStack(spacing: 0) {
                         editorHeader
-                        CodeEditor(model: model)
+                        CodeEditor(model: model, keys: ws.keys)
                     }
                     .frame(width: Skin.editorW)
                     ZStack(alignment: .topLeading) {

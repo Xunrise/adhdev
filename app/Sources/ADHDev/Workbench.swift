@@ -235,6 +235,14 @@ final class WorkbenchModel {
         fileOpened()
     }
 
+    /// `:e!`: the buffer goes back to what is on disk, edits and all.
+    func revert() {
+        guard let root, !openPath.isEmpty, let content = try? String(contentsOf: root.appendingPathComponent(openPath), encoding: .utf8) else { return }
+        edited(content)
+        saved = content
+        fileSaved()
+    }
+
     /// An automatic run changes files behind the editor's back: take the new text when the buffer has no unsaved edits.
     func reloadFromDisk() {
         guard !dirty, let root, !openPath.isEmpty,
