@@ -13,24 +13,20 @@ struct ComboMeterView: View {
             let tint = Skin.combo(ComboGauge.tint(tier: r.tier))
             let w = Tuning.Round.meterWidth
             HStack(spacing: 8) {
-                Text(Skin.wording.combo).font(Skin.sans(9, .heavy)).textCase(.uppercase).opacity(0.6)
+                Text(Skin.wording.combo.uppercased()).font(Skin.micro).tracking(1).foregroundStyle(Skin.dim)
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Skin.ink.opacity(0.08))
-                    Capsule().fill(LinearGradient(colors: [Skin.blue, Skin.amber, Skin.amber, Skin.red], startPoint: .leading, endPoint: .trailing))
-                        .frame(width: w * ComboGauge.fraction(r.meter)).glow(tint, 6)
+                    Capsule().fill(Skin.line)
+                    Capsule().fill(tint).frame(width: w * ComboGauge.fraction(r.meter))
                     ForEach(ComboGauge.tickOffsets(), id: \.self) { x in
-                        Rectangle().fill(Skin.ink.opacity(0.4)).frame(width: 1, height: 8).offset(x: x)
+                        Rectangle().fill(Skin.lineStrong).frame(width: 1, height: 8).offset(x: x)
                     }
                 }
                 .frame(width: w, height: 6)
-                Text(ComboGauge.label(tier: r.tier)).font(Skin.sans(16, .black)).foregroundColor(tint)
-                    .glow(tint, 8).fixedSize()
-                    .contentTransition(.numericText()).animation(.spring(response: 0.3, dampingFraction: 0.4), value: r.tier)
-                    .scaleEffect(r.tier >= 2 ? 1.1 : 1)
+                Text(ComboGauge.label(tier: r.tier)).font(Skin.sans(13, .bold)).foregroundColor(tint).fixedSize()
             }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(Capsule().fill(Skin.card.opacity(0.6)).overlay(Capsule().stroke(tint.opacity(0.4))))
-            .animation(.spring(response: 0.4, dampingFraction: 0.7), value: r.meter)
+            .padding(.horizontal, 10).frame(height: 26)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Skin.lineStrong, lineWidth: 1))
+            .animation(.easeOut(duration: 0.2), value: r.meter)
             .fixedSize()
         }
     }
@@ -47,25 +43,24 @@ struct RoundControls: View {
         HStack(spacing: 10) {
             ComboMeterView()
             if let r = store.round {
-                JuicyButton(color: Skin.red, lift: 1.06, radius: 14, action: { nav.go(r.fight.map(Screen.battle) ?? .prep) }) {
-                    label(Skin.wording.roundOn, Skin.red)
-                }
-                .fixedSize()
+                button(Skin.wording.roundOn, Skin.red, on: false) { nav.go(r.fight.map(Screen.battle) ?? .prep) }
             } else {
-                JuicyButton(color: Skin.purple, lift: 1.06, radius: 14, action: { nav.go(.prep) }) {
-                    label(Skin.wording.prepRound, Skin.purple, on: nav.screen == .prep)
-                }
-                .fixedSize()
+                button(Skin.wording.prepRound, Skin.purple, on: nav.screen == .prep) { nav.go(.prep) }
             }
         }
     }
 
-    private func label(_ text: String, _ color: Color, on: Bool = false) -> some View {
-        Text(text).font(Skin.sans(12, .heavy)).textCase(.uppercase).foregroundColor(color)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(Capsule().fill(color.opacity(on ? 0.3 : 0.12)).overlay(Capsule().stroke(color.opacity(0.6))))
-            .glow(color.opacity(on ? 0.8 : 0), 8)
-            .contentShape(Capsule())
+    /// An outlined button in the colour of its meaning.
+    private func button(_ text: String, _ color: Color, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).font(Skin.sans(11, .semibold)).lineLimit(1).foregroundStyle(color)
+                .padding(.horizontal, 9).frame(height: 24)
+                .background(color.opacity(on ? 0.2 : 0.08), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(color, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 }
 

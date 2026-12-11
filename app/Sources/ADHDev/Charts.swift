@@ -11,9 +11,10 @@ struct Callout: View {
     let text: String
     let color: Color
     var body: some View {
-        Text(text).font(Skin.sans(10, .bold))
+        Text(text).font(Skin.micro).foregroundStyle(Skin.ink)
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Capsule().fill(Skin.card.opacity(0.85)).overlay(Capsule().stroke(color.opacity(0.6))))
+            .background(Skin.cardRaised, in: RoundedRectangle(cornerRadius: Skin.radiusXs))
+            .overlay(RoundedRectangle(cornerRadius: Skin.radiusXs).stroke(color, lineWidth: 1))
     }
 }
 
@@ -41,7 +42,7 @@ private struct ChartPointer: View {
 }
 
 private func axis() -> some AxisContent {
-    AxisMarks { AxisGridLine().foregroundStyle(Skin.ink.opacity(0.06)); AxisValueLabel().font(Skin.sans(9)) }
+    AxisMarks { AxisGridLine().foregroundStyle(Skin.line); AxisValueLabel().font(Skin.micro).foregroundStyle(Skin.dim) }
 }
 
 /// XP by hour of one day (bars) against the mean of the 14 days before (dashed line).
@@ -56,7 +57,7 @@ struct HourChart: View {
         Chart {
             ForEach(0..<24, id: \.self) { h in
                 BarMark(x: .value("Hour", h), y: .value("XP", series.hours[h]), width: .ratio(0.7))
-                    .foregroundStyle(LinearGradient(colors: [Skin.blue, Skin.blue.opacity(0.3)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(Skin.blue)
                     .opacity(sel == nil || sel == h ? 1 : 0.35).cornerRadius(3)
                 LineMark(x: .value("Hour", h), y: .value("Avg", series.average[h]), series: .value("Series", "avg"))
                     .foregroundStyle(Skin.purple).interpolationMethod(.catmullRom).lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 3]))
@@ -70,7 +71,7 @@ struct HourChart: View {
             }
         }
         .chartXScale(domain: -0.5...23.5)
-        .chartXAxis { AxisMarks(values: .stride(by: 3)) { AxisValueLabel().font(Skin.sans(9)) } }
+        .chartXAxis { AxisMarks(values: .stride(by: 3)) { AxisValueLabel().font(Skin.micro).foregroundStyle(Skin.dim) } }
         .chartYAxis { axis() }
         .chartOverlay { proxy in
             ChartPointer(proxy: proxy) { p in
@@ -96,14 +97,14 @@ struct DayChart: View {
             ForEach(Array(series.enumerated()), id: \.offset) { i, d in
                 if area {
                     AreaMark(x: .value("Day", i), y: .value(unit, d.value))
-                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(color.opacity(0.18))
                         .interpolationMethod(.catmullRom)
                     LineMark(x: .value("Day", i), y: .value(unit, d.value))
-                        .foregroundStyle(LinearGradient(colors: [Skin.blue, Skin.purple, Skin.red], startPoint: .leading, endPoint: .trailing))
-                        .lineStyle(StrokeStyle(lineWidth: 2.5)).interpolationMethod(.catmullRom)
+                        .foregroundStyle(color)
+                        .lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.catmullRom)
                 } else {
                     BarMark(x: .value("Day", i), y: .value(unit, d.value), width: .ratio(0.7))
-                        .foregroundStyle(LinearGradient(colors: [color, color.opacity(0.25)], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(color)
                         .opacity(sel == nil || sel == i ? 1 : 0.35).cornerRadius(3)
                 }
             }
@@ -118,7 +119,7 @@ struct DayChart: View {
         .chartXScale(domain: -0.5...(Double(series.count) - 0.5))
         .chartXAxis {
             AxisMarks(values: Array(stride(from: 0, to: series.count, by: series.count > 14 ? 7 : 2))) { v in
-                AxisValueLabel { if let i = v.as(Int.self), series.indices.contains(i) { Text(series[i].day.suffix(5)).font(Skin.sans(9)) } }
+                AxisValueLabel { if let i = v.as(Int.self), series.indices.contains(i) { Text(series[i].day.suffix(5)).font(Skin.micro).foregroundStyle(Skin.dim) } }
             }
         }
         .chartYAxis { axis() }
@@ -133,7 +134,7 @@ struct DayChart: View {
 }
 
 /// Stacked overdue / open / waiting bar per client. Hover outlines the client's bar in its colour; a press
-/// glow-fills it (`Tuning.Juice.barFill`); release on the same bar finishes the fill, then relief, and the list
+/// fills it (`Tuning.Juice.barFill`); release on the same bar finishes the fill, then relief, and the list
 /// opens `barNavigationDelay` later. Released elsewhere, the fill drains.
 struct ClientChart: View {
     @Environment(BoardStore.self) private var store
@@ -164,7 +165,7 @@ struct ClientChart: View {
         }
         .chartForegroundStyleScale(["Overdue": Skin.red, "Open": Skin.blue, "Waiting": Skin.amber])
         .chartLegend(position: .top, alignment: .leading)
-        .chartYAxis { AxisMarks(preset: .extended, position: .leading) { AxisValueLabel(horizontalSpacing: 8).font(Skin.sans(10, .semibold)) } }
+        .chartYAxis { AxisMarks(preset: .extended, position: .leading) { AxisValueLabel(horizontalSpacing: 8).font(Skin.micro).foregroundStyle(Skin.soft) } }
         .chartXAxis { axis() }
         .chartOverlay { proxy in
             ZStack {
@@ -186,32 +187,16 @@ struct ClientChart: View {
         .frame(height: 170)
     }
 
-    /// The hover outline, and while a click plays: the fill, then the shockwave and sparks.
+    /// The hover outline, and while a click plays: the fill.
     @ViewBuilder private func highlight(color c: Color, width: CGFloat, origin o: CGPoint, filling: Bool) -> some View {
         RoundedRectangle(cornerRadius: 5).stroke(c, lineWidth: 1.5)
-            .glow(c, 6).glow(c, 14)
             .frame(width: width, height: 22).offset(x: o.x, y: o.y - 11)
         if filling {
             RoundedRectangle(cornerRadius: 5)
-                .fill(LinearGradient(colors: [c, Skin.ink], startPoint: .leading, endPoint: .trailing))
-                .overlay(RoundedRectangle(cornerRadius: 5).fill(Skin.ink.opacity(reliefOn ? 0.8 * Double(1 - relief) : 0)))
-                .glow(c, 10).glow(c, 22)
+                .fill(c.opacity(0.5))
                 .frame(width: width * fill, height: 22)
-                .scaleEffect(y: reliefOn ? 1 + 0.35 * (1 - relief) : 1)
                 .offset(x: o.x, y: o.y - 11)
-                .opacity(reliefOn ? Double(1 - relief * 0.6) : 1)
-            if reliefOn {
-                RoundedRectangle(cornerRadius: 5 + 10 * relief).stroke(c, lineWidth: 3 * (1 - relief) + 0.5).glow(c, 8)
-                    .frame(width: width + 28 * relief, height: 22 + 28 * relief)
-                    .offset(x: o.x - 14 * relief, y: o.y - 11 - 14 * relief).opacity(Double(1 - relief))
-                ForEach(0..<12, id: \.self) { i in
-                    let ang = (Double(i) / 11 - 0.5) * 2.6
-                    let r = 8 + 60 * relief
-                    Circle().fill(i % 3 == 0 ? Skin.ink : c)
-                        .frame(width: 5 * (1 - relief) + 1, height: 5 * (1 - relief) + 1).glow(c, 4)
-                        .position(x: o.x + width + cos(ang) * r, y: o.y + sin(ang) * r).opacity(Double(1 - relief))
-                }
-            }
+                .opacity(reliefOn ? Double(1 - relief) : 1)
         }
     }
 

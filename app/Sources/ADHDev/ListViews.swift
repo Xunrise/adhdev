@@ -14,27 +14,31 @@ struct ListScreen: View {
     var body: some View {
         let sections = Lists.filter(self.sections, query: query)
         VStack(spacing: 0) {
-            ListFilter(query: $query).padding(.horizontal, 20)
+            PlanHeader("Now") {
+                PillToggle(options: [(false, "Day"), (true, "Now")], selection: Binding(get: { true }, set: { if !$0 { nav.go(.day(store.charts?.today ?? store.board?.today ?? "")) } }))
+            }
+            .padding(.horizontal, 24).padding(.top, 32).frame(maxWidth: 860)
+            ListFilter(query: $query).padding(.horizontal, 24).frame(maxWidth: 860)
             list(sections)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func list(_ sections: [ListSection]) -> some View {
         ScrollView {
             if sections.isEmpty {
-                Text(query.isEmpty ? "Nothing here" : "No match").font(Skin.sans(12, .heavy)).textCase(.uppercase).opacity(0.35)
-                    .frame(maxWidth: .infinity).padding(.top, 80)
+                planEmpty(query.isEmpty ? "Nothing here" : "No match").frame(maxWidth: .infinity).padding(.top, 60)
             }
             // headers and rows are siblings of one lazy stack, so only the rows on screen are built
             LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(sections) { s in
-                    Text("\(s.title) · \(s.entries.count)").font(Skin.sans(11, .heavy))
-                        .foregroundColor(color(s)).padding(.leading, 4).padding(.top, 16)
+                    groupLabel("\(s.title) · \(s.entries.count)", color: color(s)).padding(.leading, 4).padding(.top, 16)
                     ForEach(s.entries) { e in ItemRow(entry: e, showWhere: showWhere).keySelected(selected == e.id).id(e.id) }
                 }
             }
-            .padding(20)
-            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.board?.rev)
+            .padding(.horizontal, 24).padding(.vertical, 16)
+            .frame(maxWidth: 860).frame(maxWidth: .infinity)
+            .animation(.easeOut(duration: 0.2), value: store.board?.rev)
         }
         .keyList(sections.flatMap(\.entries).map(\.id), selected: $selected) { nav.go(.task($0)) }
     }
@@ -65,38 +69,38 @@ struct ItemRow: View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2).fill(waiting ? Skin.amber : color).frame(width: 3).opacity(it.isDone ? 0.3 : 1)
             VStack(alignment: .leading, spacing: 3) {
-                Text(it.title).font(Skin.sans(13, .medium)).strikethrough(it.isDone).opacity(it.isDone ? 0.4 : 1)
-                    .underline(hover, color: color.opacity(0.6))
+                Text(it.title).font(Skin.sans(13, .semibold)).foregroundStyle(it.isDone ? Skin.faint : Skin.ink).strikethrough(it.isDone)
+                    .underline(hover, color: color)
                 HStack(spacing: 8) {
-                    if showWhere { Text("\(store.title(account: entry.account)) · \(entry.project)").foregroundColor(color.opacity(0.8)) }
-                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? Skin.red : Skin.ink.opacity(0.5)) }
-                    if waiting { Label("blocker", systemImage: "hand.raised.fill").foregroundColor(Skin.amber) }
-                    Text(it.source).opacity(0.3)
-                }.font(Skin.sans(10))
+                    if showWhere { Text("\(store.title(account: entry.account)) · \(entry.project)").foregroundStyle(color) }
+                    if let d = it.due { Text("due \(d)").foregroundStyle(it.overdue ? Skin.red : Skin.dim) }
+                    if waiting { Text("blocker").foregroundStyle(Skin.amber) }
+                    Text(it.source).foregroundStyle(Skin.faint)
+                }.font(Skin.micro)
             }
             .contentShape(Rectangle())
-            .onTapGesture { Sound.press(); Sound.relief(); nav.go(.task(it.ref)) }
+            .onTapGesture { nav.go(.task(it.ref)) }
             Spacer()
             if it.isDone {
                 HStack {
-                    Image(systemName: "checkmark").foregroundColor(color.opacity(0.6))
+                    Image(systemName: "checkmark").foregroundStyle(Skin.faint)
                     Button("↺ undo") { Task { await store.undo(it.ref) } }.buttonStyle(.plain)
-                        .font(Skin.sans(10, .semibold)).foregroundColor(Skin.ink.opacity(0.7))
+                        .font(Skin.micro).foregroundStyle(Skin.soft)
                         .opacity(hover ? 1 : 0)
                 }.frame(width: Tuning.Check.slot)
             } else {
                 if waiting {
                     Button("Unblocked") { Task { await store.unblock(it.ref) } }.buttonStyle(.plain)
-                        .font(Skin.sans(10, .heavy)).foregroundColor(Skin.amber).frame(width: Tuning.Check.slot)
+                        .font(Skin.micro).foregroundStyle(Skin.amber).frame(width: Tuning.Check.slot)
                 } else {
                     CompleteCheck(color: color) { await store.complete(it.ref) }
                 }
             }
         }
-        .padding(.vertical, 8).padding(.horizontal, 10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Skin.ink.opacity(hover ? 0.05 : 0.025)))
+        .padding(.vertical, 8).padding(.horizontal, 12)
+        .planCard(selected: false)
+        .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(hover ? Skin.lineStrong : .clear, lineWidth: 1))
         .onHover { hover = $0 }
-        .juicyHover(color, lift: 1.008)
-        .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.9).combined(with: .opacity)))
+        .transition(.opacity)
     }
 }

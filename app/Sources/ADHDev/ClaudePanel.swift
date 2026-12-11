@@ -43,18 +43,18 @@ struct ClaudePanel: View {
         let look = BossLook.of(state)
         HStack(spacing: 10) {
             MiniBoss(state: state, phase: detail?.phase).frame(width: 34, height: 24)
-            Text(Skin.wording.state(state)).font(Skin.sans(12, .heavy)).textCase(.uppercase).foregroundColor(Skin.tone(look.pill).text)
-                .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(Skin.tone(look.pill).fill))
+            Text(Skin.wording.state(state)).font(Skin.sans(11, .semibold)).foregroundColor(Skin.tone(look.pill).text)
+                .padding(.horizontal, 8).padding(.vertical, 2).background(Skin.tone(look.pill).fill, in: RoundedRectangle(cornerRadius: Skin.radiusXs))
             if let s = v.status, state == .working { Text("⟳ " + s).font(Skin.sans(11)).foregroundColor(Skin.blue).lineLimit(1) }
             Spacer()
             if v.context != nil {
-                Text("\(Skin.wording.manaWord) \(BossBars.manaLabel(v.context))").font(Skin.sans(10)).opacity(0.5)
+                Text("\(Skin.wording.manaWord) \(BossBars.manaLabel(v.context))").font(Skin.micro).foregroundStyle(Skin.dim)
             }
         }
         if let e = v.error, !e.isEmpty { Text(e).font(Skin.sans(11)).foregroundColor(Skin.red) }
         if let p = v.permission, state == .needs {
             VStack(alignment: .leading, spacing: 8) {
-                Text("⚠ " + (p.title ?? "Permission needed")).font(Skin.sans(12, .semibold)).foregroundColor(Skin.red)
+                Text(p.title ?? "Permission needed").font(Skin.sans(12, .semibold)).foregroundColor(Skin.red)
                 HStack(spacing: 6) {
                     ForEach(p.options, id: \.optionId) { o in
                         Chip(label: o.name, on: false, color: o.isAllow ? Skin.green : Skin.red) {
@@ -65,7 +65,8 @@ struct ClaudePanel: View {
                 }
             }
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Skin.red.opacity(0.08)))
+            .background(Skin.red.opacity(0.08), in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+            .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(Skin.red, lineWidth: 1))
         }
         let spoken = Dialogue.spoken(v.segments)
         if !spoken.isEmpty || !(v.message ?? "").isEmpty {
@@ -73,7 +74,7 @@ struct ClaudePanel: View {
                 Text(spoken.isEmpty ? (v.message ?? "") : spoken).font(Skin.sans(12)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 220).padding(10)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Skin.tone(look.pill).text.opacity(0.08)))
+            .planCard()
         }
         if !v.tools.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
@@ -84,7 +85,7 @@ struct ClaudePanel: View {
                     }
                 }
             }
-            .font(Skin.sans(10.5)).foregroundColor(Skin.green.opacity(0.7))
+            .font(Skin.micro).foregroundStyle(Skin.dim)
         }
         if let d = detail, let phase = d.phase, let g = Workflow.gate(phase: phase, ready: d.ready, confirmed: d.confirmed, state: state) {
             GateBox(key: key, phase: phase, gate: g.gate, enabled: g.enabled, readOnly: !Workflow.canSend(state: state))
@@ -92,10 +93,10 @@ struct ClaudePanel: View {
         if state == .none, begin != nil {
             replyRow("What do you want to get done? (e.g. break down WIS-1)")
         } else if state == .none && !inFight {
-            Text(Skin.wording.noSessionHint).font(Skin.sans(11)).opacity(0.5)
+            Text(Skin.wording.noSessionHint).font(Skin.caption).foregroundStyle(Skin.dim)
         } else if state == .none || state == .solo {
             HStack {
-                Text(Skin.wording.soloBossHint).font(Skin.sans(11)).opacity(0.5)
+                Text(Skin.wording.soloBossHint).font(Skin.caption).foregroundStyle(Skin.dim)
                 Spacer()
                 // Outside a round, a Claude session is a quick task: it pays a smaller bonus when the ticket closes.
                 NavButton(label: board.round == nil ? Skin.wording.quickTask : "Start Claude") { Task { await fights.start(key) } }
@@ -109,7 +110,7 @@ struct ClaudePanel: View {
         HStack {
             TextField(placeholder, text: $reply).textFieldStyle(.plain).onSubmit(send).focused($replyFocused)
                 .onChange(of: focusTick) { replyFocused = true }
-                .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05)))
+                .font(Skin.ui).padding(8).planCard()
             NavButton(label: "Send", enabled: !reply.isEmpty, action: send)
             if interruptible { Chip(label: Skin.wording.interrupt, on: false, color: Skin.red) { Task { await fights.cancel(key) } } }
         }
@@ -150,14 +151,14 @@ struct GateButton: View {
     var shortcut = true
     var body: some View {
         let go = { Sound.relief(); Task { await fights.prompt(key, gate.text) } }
-        JuicyButton(color: Skin.blue, lift: 1.05, radius: 12, action: go) {
-            Text((enabled ? Skin.wording.gates[gate] ?? "" : "working…") + (enabled ? " ⌘⏎" : "")).font(Skin.sans(12, .black)).textCase(.uppercase).lineLimit(1)
+        Button(action: go) {
+            Text((enabled ? Skin.wording.gates[gate] ?? "" : "working…") + (enabled ? " ⌘⏎" : "")).font(Skin.sans(12, .semibold)).lineLimit(1)
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .foregroundColor(Skin.onAccent)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Skin.blue))
-                .glow(Skin.blue.opacity(0.5), 10)
+                .background(RoundedRectangle(cornerRadius: Skin.radiusLg).fill(Skin.blue))
                 .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.35).allowsHitTesting(enabled)
         .background { if shortcut { Button("") { if enabled { go() } }.keyboardShortcut(.return, modifiers: .command).opacity(0) } }
     }
@@ -175,12 +176,12 @@ struct GateBox: View {
         let w = Skin.wording
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(w.nextLead(w.phases[phase] ?? "", phase.next.flatMap { w.phases[$0] } ?? "")).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.6)
+                Text(w.nextLead(w.phases[phase] ?? "", phase.next.flatMap { w.phases[$0] } ?? "")).font(Skin.micro).foregroundStyle(Skin.dim)
                 Text("“\(gate.text)”").font(Skin.sans(12)).textSelection(.enabled)
             }
             Spacer()
             if readOnly {
-                Text("reply in your terminal").font(Skin.sans(11)).opacity(0.6)
+                Text("reply in your terminal").font(Skin.caption).foregroundStyle(Skin.dim)
             } else {
                 GateButton(key: key, gate: gate, enabled: enabled)
             }

@@ -20,11 +20,10 @@ private struct SlimField<C: View>: View {
     @ViewBuilder let content: C
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.55)
+            Text(label.uppercased()).font(Skin.micro).tracking(1).foregroundStyle(Skin.dim)
             content
                 .padding(.horizontal, 8).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.ink.opacity(0.1))))
+                .planCard()
         }
     }
 }
@@ -62,7 +61,7 @@ struct SlimMenu: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(value.isEmpty ? blank ?? "none" : SettingOptions.label(value, in: options)).font(Skin.sans(12)).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(Skin.sans(9)).opacity(0.5)
+                    Image(systemName: "chevron.up.chevron.down").font(Skin.sans(9)).foregroundStyle(Skin.faint)
                 }
                 .contentShape(Rectangle())
             }
