@@ -695,7 +695,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "code.provenance",
-        desc: "Who wrote each line of the buffer `text` of file `path` (relative to the ticket's repo, or absolute inside it): Claude or you. Blames the buffer on the repo's wishlang journal (refs/wish/<prefix>journal/<branch>, Claude = claude@wishlang) when it has one for the current branch, else on HEAD where commits co-authored by Claude count as Claude; uncommitted lines and files with no history are yours. Returns {lines: [{who: claude | you, sha: commit or null}]}, one per editor line (a trailing newline starts an empty last line)",
+        desc: "Who wrote each line of the buffer `text` of file `path` (relative to the ticket's repo, or absolute inside it): Claude or you. Blames the buffer on the repo's wishlang journal (refs/wish/<prefix>journal/<branch>, Claude = claude@wishlang) when it has one for the current branch, else on HEAD where commits co-authored by Claude count as Claude; uncommitted lines and files with no history are yours. Returns {lines: [{who: claude | you, sha: commit or null}], source}: one line per editor line (a trailing newline starts an empty last line), and what it blamed on: \"wishlang journal · <ref>\" or \"commits with a Claude co-author\"",
         params: &[("ticket", "ticket key"), ("path", "file path"), ("text", "the buffer's current text")],
         run: |c, a| crate::provenance::provenance(&c.db()?, &a),
     },
