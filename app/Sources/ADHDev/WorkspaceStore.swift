@@ -30,6 +30,13 @@ final class WorkspaceStore {
                 self.setMode(m, for: t)
             }
         }
+        // ␣f and - take the keys into the file tree; ␣g steps My path, Claude, Team in Review.
+        keys.bind("␣f", "files") { [weak self] _ in self?.toggleTree() }
+        keys.bind("-", "files", hint: .init("-", "files", order: 85)) { [weak self] _ in self?.toggleTree() }
+        keys.bind("␣g", "paths", whichKey: .hidden) { [weak self] _ in
+            guard let self, mode == .review else { return }
+            activeTree?.cycleGraph()
+        }
     }
 
     func mode(_ ticket: String) -> WorkMode { workspace.mode(of: ticket) }
