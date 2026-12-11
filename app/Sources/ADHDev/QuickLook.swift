@@ -44,7 +44,6 @@ struct QuickLook: View {
             .frame(maxWidth: 940, maxHeight: 640)
             .background(RoundedRectangle(cornerRadius: 16).fill(Skin.bg).overlay(RoundedRectangle(cornerRadius: 16).stroke(color.opacity(0.5), lineWidth: 1.5)))
             .clipShape(RoundedRectangle(cornerRadius: 16))
-            .glow(color.opacity(0.3), 24)
             .padding(40)
         }
         .task(id: it.ref) { await load() }
@@ -70,16 +69,16 @@ struct QuickLook: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(it.title).font(Skin.sans(17, .bold)).lineLimit(1)
                 HStack(spacing: 6) {
-                    if let t = it.ticket { Text(t).font(Skin.mono(10, .heavy)).foregroundColor(Skin.amber) }
+                    if let t = it.ticket { Text(t).font(Skin.mono(10, .semibold)).foregroundColor(Skin.amber) }
                     Text("\(store.title(account: entry.account)) · \(entry.project)").foregroundColor(color)
                     if let p = detail?.priority ?? it.priority { Text("P\(p)") }
                     Text(detail?.status ?? it.status.raw)
                     if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? Skin.red : Skin.ink) }
                 }
-                .font(Skin.sans(10)).opacity(0.8)
+                .font(Skin.micro).foregroundStyle(Skin.dim)
             }
             Spacer()
-            Text("\(position.0 + 1) of \(position.1) · ↑↓").font(Skin.sans(10)).opacity(0.5)
+            Text("\(position.0 + 1) of \(position.1) · ↑↓").font(Skin.micro).foregroundStyle(Skin.dim)
             Chip(label: "esc", on: false, color: Skin.dim, action: onClose)
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
@@ -90,10 +89,10 @@ struct QuickLook: View {
             if it.ticket == nil {
                 external
             } else if loading {
-                Text("Loading…").font(Skin.sans(11)).opacity(0.5)
+                Text("Loading…").font(Skin.caption).foregroundStyle(Skin.dim)
             } else if let d = detail {
                 if d.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("No description.").font(Skin.sans(12)).opacity(0.5)
+                    Text("No description.").font(Skin.caption).foregroundStyle(Skin.dim)
                 } else {
                     MarkdownView(blocks: MD.blocks(d.body).map(RBlock.init), size: 12).textSelection(.enabled)
                 }
@@ -108,18 +107,18 @@ struct QuickLook: View {
     /// A Secretary item has no body: what the board knows, and what picking does.
     private var external: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(it.source).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.6)
+            Text(it.source).font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim)
             if let d = it.due { Text("Due \(d)").font(Skin.sans(12)) }
-            if let u = it.url { Text(u).font(Skin.sans(10)).opacity(0.6).textSelection(.enabled) }
-            Text(Skin.wording.mirrorNote.prefix(1).uppercased() + Skin.wording.mirrorNote.dropFirst()).font(Skin.sans(12)).opacity(0.7)
+            if let u = it.url { Text(u).font(Skin.micro).foregroundStyle(Skin.dim).textSelection(.enabled) }
+            Text(Skin.wording.mirrorNote.prefix(1).uppercased() + Skin.wording.mirrorNote.dropFirst()).font(Skin.caption).foregroundStyle(Skin.dim)
         }
     }
 
     private func lastSession(_ s: LastSession.Summary) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(Skin.wording.lastSession).font(Skin.sans(10, .heavy)).textCase(.uppercase).foregroundColor(Skin.amber)
+            Text(Skin.wording.lastSession).font(Skin.sans(10, .semibold)).textCase(.uppercase).foregroundColor(Skin.amber)
             if !s.reply.isEmpty { Text(s.reply).font(Skin.sans(12)) }
-            if let c = s.closed { Text("Closed: \(c)").font(Skin.sans(12)).opacity(0.7) }
+            if let c = s.closed { Text("Closed: \(c)").font(Skin.caption).foregroundStyle(Skin.dim) }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(Skin.amber.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: 10).stroke(Skin.amber.opacity(0.3))))
@@ -128,13 +127,13 @@ struct QuickLook: View {
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { showComments.toggle() } label: {
-                Text("\(showComments ? "▾" : "▸") \(comments.count) comment\(comments.count == 1 ? "" : "s")").font(Skin.sans(11, .heavy)).opacity(0.7)
+                Text("\(showComments ? "▾" : "▸") \(comments.count) comment\(comments.count == 1 ? "" : "s")").font(Skin.sans(11, .semibold)).opacity(0.7)
             }
             .buttonStyle(.plain)
             if showComments {
                 ForEach(comments) { c in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(String(c.at.prefix(10))).font(Skin.sans(9)).opacity(0.5)
+                        Text(String(c.at.prefix(10))).font(Skin.micro).foregroundStyle(Skin.dim)
                         Text(c.text).font(Skin.sans(12))
                     }
                 }
@@ -144,9 +143,9 @@ struct QuickLook: View {
 
     private var aside: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(Skin.wording.bringObjectives).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.6)
+            Text(Skin.wording.bringObjectives).font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim)
             if objectives.isEmpty {
-                Text(loading && it.ticket != nil ? "…" : "No objectives in this ticket.").font(Skin.sans(11)).opacity(0.5)
+                Text(loading && it.ticket != nil ? "…" : "No objectives in this ticket.").font(Skin.caption).foregroundStyle(Skin.dim)
             }
             ForEach(Array(objectives.enumerated()), id: \.offset) { _, o in objective(o) }
             if !picked.isEmpty { Text("\(picked.count) picked · they steer Claude's first turn").font(Skin.sans(9)).foregroundColor(Skin.green) }
@@ -179,13 +178,13 @@ struct QuickLook: View {
         if let u = l.ref.flatMap(URL.init(string:)), u.scheme?.hasPrefix("http") == true {
             Link(text, destination: u).font(Skin.sans(11))
         } else {
-            Text(text).font(Skin.sans(11)).opacity(0.8)
+            Text(text).font(Skin.caption).foregroundStyle(Skin.dim)
         }
     }
 
     private var footer: some View {
         HStack {
-            Text("double-click or space opens · ↑↓ next · esc closes").font(Skin.sans(10)).opacity(0.5)
+            Text("double-click or space opens · ↑↓ next · esc closes").font(Skin.micro).foregroundStyle(Skin.dim)
             Spacer()
             if !canAdd { Text("Pick a project first").font(Skin.sans(10)).foregroundColor(Skin.amber) }
             NavButton(label: "\(Skin.wording.addToLineup) \(it.ticket ?? "") · ⏎", enabled: canAdd, action: onAdd)
