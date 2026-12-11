@@ -24,7 +24,7 @@ struct LooseEndsCard: View {
             }
             group(w.looseGroups[1], e.merged, "merged") { row in Task { await clean(row, force: false) } }
             if !e.doing.isEmpty {
-                Text(w.looseGroups[2]).font(Skin.sans(10, .heavy)).textCase(.uppercase).foregroundColor(Skin.amber)
+                groupLabel(w.looseGroups[2], color: Skin.amber)
                 ForEach(e.doing, id: \.key) { d in
                     line(icon: "moon.zzz", name: d.key, detail: d.title, age: Formatting.age(d.since), does: "moves it back to todo; the session stays resumable") {
                         Task { await store.update(.init(key: d.key, status: "todo")); await load() }
@@ -41,7 +41,7 @@ struct LooseEndsCard: View {
 
     @ViewBuilder private func group(_ title: String, _ rows: [LooseEnds.Row], _ id: String, _ act: @escaping (LooseEnds.Row) -> Void) -> some View {
         if !rows.isEmpty {
-            Text(title).font(Skin.sans(10, .heavy)).textCase(.uppercase).foregroundColor(id == "unmerged" ? Skin.red : Skin.green)
+            groupLabel(title, color: id == "unmerged" ? Skin.red : Skin.green)
             ForEach(rows, id: \.self) { r in
                 let detail = [r.repo, r.ahead > 0 ? "\(r.ahead) ahead" : nil, r.dirty ? "uncommitted changes" : nil].compactMap { $0 }.joined(separator: " · ")
                 line(icon: r.worktree == nil ? "arrow.triangle.branch" : "folder", name: r.branch, detail: detail, age: r.age,
@@ -52,20 +52,20 @@ struct LooseEndsCard: View {
 
     private func line(icon: String, name: String, detail: String, age: String, does: String, action: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).frame(width: 18).opacity(0.6)
+            Image(systemName: icon).frame(width: 18).foregroundStyle(Skin.dim)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(name).font(Skin.mono(12, .heavy)).lineLimit(1)
-                    Text(detail).font(Skin.sans(10)).opacity(0.6).lineLimit(1)
-                    Text(age).font(Skin.sans(10)).opacity(0.4)
+                    Text(name).font(Skin.mono(12, .semibold)).foregroundStyle(Skin.ink).lineLimit(1)
+                    Text(detail).font(Skin.micro).foregroundStyle(Skin.dim).lineLimit(1)
+                    Text(age).font(Skin.micro).foregroundStyle(Skin.faint)
                 }
-                Text("\(Skin.wording.cleanUp): \(does)").font(Skin.sans(9)).opacity(0.45).lineLimit(1)
+                Text("\(Skin.wording.cleanUp): \(does)").font(Skin.micro).foregroundStyle(Skin.faint).lineLimit(1)
             }
             Spacer(minLength: 8)
             NavButton(label: Skin.wording.cleanUp, action: action)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.03)))
+        .padding(10)
+        .planCard()
     }
 
     private struct Clean: Encodable, Sendable { let repoPath: String; let branch: String; let force: Bool

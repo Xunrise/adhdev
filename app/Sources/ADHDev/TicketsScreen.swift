@@ -71,7 +71,7 @@ struct TicketsScreen: View {
     }
 
     private func content(_ m: TicketsModel) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             header(m)
             ListFilter(query: Bindable(m).query)
             if !m.selection.isEmpty { SelectionBar(model: m) }
@@ -80,7 +80,7 @@ struct TicketsScreen: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(20)
+        .planPage(width: mode == "list" ? 980 : 1240)
         .task(id: "\(store.board?.rev ?? "")|\(scope ?? "")") {
             m.showProject = scope == nil
             async let p = store.projects()
@@ -104,27 +104,18 @@ struct TicketsScreen: View {
     }
 
     private func header(_ m: TicketsModel) -> some View {
-        HStack(spacing: 10) {
-            Text(("Tickets").uppercased()).font(Skin.mono(22, .black))
-            Menu {
+        PlanHeader("Tickets") {
+            MenuButton(title: scope ?? "All projects") {
                 Button("All projects") { scope = nil }
                 Divider()
                 ForEach(projects, id: \.self) { p in Button(p) { scope = p } }
-            } label: {
-                Text(scope ?? "All projects").font(Skin.sans(12, .heavy))
             }
-            .menuStyle(.borderlessButton).fixedSize()
             if let scope {
-                NavButton(label: "Rename…", cased: false) { name = scope; naming = .rename }
-                NavButton(label: "Delete…", cased: false) { confirmDeleteProject = true }
+                NavButton(label: "Rename…") { name = scope; naming = .rename }
+                NavButton(label: "Delete…") { confirmDeleteProject = true }
             }
-            Spacer()
-            NavButton(label: "+ Project", cased: false) { name = ""; naming = .create }
-            Picker("", selection: $mode) {
-                Text("Board").tag("board")
-                Text("List").tag("list")
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 140)
+            NavButton(label: "+ Project") { name = ""; naming = .create }
+            PillToggle(options: [("board", "Board"), ("list", "List")], selection: $mode)
         }
         .alert(naming == .rename ? "Rename project" : "New project", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
             TextField("Name", text: $name)
@@ -161,13 +152,13 @@ struct SelectionBar: View {
     var body: some View {
         let keys = model.selection.sorted()
         SelectionBarShell {
-            Text("\(keys.count) selected").font(Skin.sans(12, .heavy))
-            Menu("Status") {
-                ForEach(TicketDetail.statuses, id: \.self) { s in Button((s.capitalized).uppercased()) { model.set(keys, status: s) } }
-            }.menuStyle(.borderlessButton).fixedSize()
-            Menu("Priority") {
+            Text("\(keys.count) selected").font(Skin.sans(12, .semibold)).foregroundStyle(Skin.ink)
+            MenuButton(title: "Status") {
+                ForEach(TicketDetail.statuses, id: \.self) { s in Button(s.capitalized) { model.set(keys, status: s) } }
+            }
+            MenuButton(title: "Priority") {
                 ForEach(1...4, id: \.self) { p in Button("P\(p)") { model.set(keys, priority: p) } }
-            }.menuStyle(.borderlessButton).fixedSize()
+            }
             NavButton(label: "Move to project", cased: false) { target = ""; picking = true }
                 .popover(isPresented: $picking) {
                     ProjectPicker(project: $target, allowNew: true).frame(width: 220).padding(10)

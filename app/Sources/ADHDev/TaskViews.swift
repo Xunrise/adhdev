@@ -15,9 +15,9 @@ struct TaskScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 10) {
-                    NavButton(label: "← \(entry.map { store.title(account: $0.account) } ?? "Home")") { nav.go(entry.map { .client($0.account) } ?? .home) }
+                    NavButton(label: "← \(entry.map { store.title(account: $0.account) } ?? "Projects")") { nav.go(entry.map { .client($0.account) } ?? .home) }
                     if let e = entry {
-                        Text("\(store.title(account: e.account)) · \(e.project)").font(Skin.sans(11, .semibold)).foregroundColor(color)
+                        Text("\(store.title(account: e.account)) · \(e.project)").font(Skin.caption).foregroundStyle(color)
                     }
                     Spacer()
                     if let e = entry, !e.item.isDone { StartFocusButton(ref: ref) }
@@ -27,10 +27,10 @@ struct TaskScreen: View {
                 } else if let e = entry {
                     ItemPanel(item: e.item, color: color)
                 } else {
-                    Text("Not on the board anymore.").opacity(0.5)
+                    planEmpty("Not on the board anymore.")
                 }
             }
-            .padding(20)
+            .planColumn(width: 860)
         }
     }
 }
@@ -77,12 +77,13 @@ struct TicketPanel: View {
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(t.key).font(Skin.mono(13, .heavy)).foregroundColor(color)
-                    .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color.opacity(0.15)))
+                Text(t.key).font(Skin.mono(12, .semibold)).foregroundStyle(color)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .overlay(RoundedRectangle(cornerRadius: Skin.radiusXs).stroke(color, lineWidth: 1))
                 TextField("Title", text: $titleDraft)
                     .focused($titleFocused)
                     .onSubmit { Task { await update(.init(key: key, title: titleDraft)); Sound.click() } }
-                    .textFieldStyle(.plain).font(Skin.sans(26, .black)).strikethrough(closed)
+                    .textFieldStyle(.plain).font(Skin.sans(26, .bold)).strikethrough(closed)
             }
             if let phase = t.phase {
                 HStack(spacing: 10) {
@@ -102,9 +103,9 @@ struct TicketPanel: View {
                     Chip(label: "P\(p)", on: t.priority == p, color: Skin.priority(p)) { Task { await update(.init(key: key, priority: p)) } }
                 }
                 Spacer()
-                if let b = t.blockedBy { Text("⛔ blocked by \(b)").font(Skin.sans(11)).foregroundColor(Skin.red) }
+                if let b = t.blockedBy { Text("Blocked by \(b)").font(Skin.caption).foregroundStyle(Skin.red) }
                 NavButton(label: "Workbench") { nav.go(.workbench(key)) }
-                Text(t.repo).font(Skin.sans(11)).opacity(0.5)
+                Text(t.repo).font(Skin.micro).foregroundStyle(Skin.dim)
             }
         }
 
@@ -127,13 +128,13 @@ struct TicketPanel: View {
                 ForEach(t.links, id: \.self) { l in
                     let url = l.path.flatMap { $0.isEmpty ? nil : URL(string: $0) }
                     HStack(spacing: 8) {
-                        Image(systemName: l.kind == "waypoint" ? "lifepreserver" : l.kind == "meeting" ? "person.2.wave.2" : "link").foregroundColor(color)
-                        Text(l.title ?? l.ref ?? "link").font(Skin.sans(12, .medium))
-                        if let w = l.why, !w.isEmpty { Text(w).font(Skin.sans(11)).opacity(0.5).lineLimit(1) }
+                        Image(systemName: l.kind == "waypoint" ? "lifepreserver" : l.kind == "meeting" ? "person.2.wave.2" : "link").font(Skin.caption).foregroundStyle(Skin.dim)
+                        Text(l.title ?? l.ref ?? "link").font(Skin.sans(12.5, .semibold)).foregroundStyle(Skin.ink)
+                        if let w = l.why, !w.isEmpty { Text(w).font(Skin.caption).foregroundStyle(Skin.dim).lineLimit(1) }
                         Spacer()
                     }
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.06)))
+                    .padding(10)
+                    .planCard()
                     .contentShape(Rectangle())
                     .onTapGesture { if let url { NSWorkspace.shared.open(url) } }
                 }
@@ -142,7 +143,7 @@ struct TicketPanel: View {
         Panel("Activity") {
             HStack {
                 TextField("Add a comment…", text: $comment).onSubmit(postComment).textFieldStyle(.plain)
-                    .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05)))
+                    .font(Skin.ui).padding(8).planCard()
                 NavButton(label: "Post", enabled: !comment.isEmpty, action: postComment)
             }
             ForEach(t.events.reversed()) { EventRow(event: $0, color: color) }
@@ -151,15 +152,15 @@ struct TicketPanel: View {
         Panel(closed ? t.status : "Finish") {
             if closed {
                 HStack {
-                    Image(systemName: "checkmark.seal.fill").foregroundColor(Skin.green).glow(Skin.green, 8)
-                    Text("Closed.").font(Skin.sans(13, .semibold))
+                    Image(systemName: "checkmark.circle").foregroundStyle(Skin.green)
+                    Text("Closed.").font(Skin.heading).foregroundStyle(Skin.ink)
                     Spacer()
                     NavButton(label: "↺ Reopen") { Task { await store.undo("adhd:\(key)"); await load() } }
                 }
             } else {
                 HStack(spacing: 14) {
                     TextField("Summary (optional): what got done?", text: $summary).textFieldStyle(.plain)
-                        .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05)))
+                        .font(Skin.ui).padding(10).planCard()
                     HoldRelease(color: color) {
                         let ok = await store.close(ticket: key, summary: summary)
                         await load()
@@ -173,9 +174,10 @@ struct TicketPanel: View {
     private func whereChip(_ w: Where) -> some View {
         let state = WhereState.of(w)
         let c = state.tone.color
-        return Text(Skin.wording.whereLabel(w.branch, state)).font(Skin.mono(11, .heavy)).foregroundColor(c).lineLimit(1)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Capsule().fill(c.opacity(0.1)).overlay(Capsule().stroke(c.opacity(0.5))))
+        return Text(Skin.wording.whereLabel(w.branch, state)).font(Skin.mono(11, .semibold)).foregroundColor(c).lineLimit(1)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(c.opacity(0.08), in: RoundedRectangle(cornerRadius: Skin.radiusXs))
+            .overlay(RoundedRectangle(cornerRadius: Skin.radiusXs).stroke(c, lineWidth: 1))
     }
 
     private func postComment() {
@@ -205,16 +207,15 @@ struct EventRow: View {
             Image(systemName: icon).foregroundColor(c).frame(width: 16)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(event.kind).font(Skin.sans(9, .heavy)).textCase(.uppercase).foregroundColor(c)
+                    Text(event.kind.uppercased()).font(Skin.micro).tracking(1).foregroundStyle(c)
                     Text(Formatting.timestamp(event.at)?.formatted(date: .abbreviated, time: .shortened) ?? event.at)
-                        .font(Skin.sans(9)).opacity(0.4)
+                        .font(Skin.micro).foregroundStyle(Skin.faint)
                 }
-                if !event.text.isEmpty { Text(event.text).font(Skin.sans(12)).textSelection(.enabled) }
+                if !event.text.isEmpty { Text(event.text).font(Skin.ui).foregroundStyle(Skin.soft).textSelection(.enabled) }
             }
             Spacer()
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.025)))
     }
 }
 
@@ -232,28 +233,27 @@ struct ItemPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(item.source).font(Skin.sans(11, .heavy)).textCase(.uppercase).foregroundColor(color)
-                    .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color.opacity(0.15)))
-                Text(item.title).font(Skin.sans(26, .black)).strikethrough(item.isDone)
+                SourceBadge(source: ShellUnit.Source(item: item.source))
+                Text(item.title).font(Skin.sans(26, .bold)).strikethrough(item.isDone)
             }
             HStack(spacing: 14) {
                 let waiting = item.status == .waiting
-                Tile(icon: "flag.fill", title: "Status", value: (item.status.raw).uppercased(), sub: waiting ? "blocker" : "", color: waiting ? Skin.amber : color)
+                Tile(icon: "flag.fill", title: "Status", value: item.status.raw.capitalized, sub: waiting ? "blocker" : "", color: waiting ? Skin.amber : color)
                 Tile(icon: "calendar", title: "Due", value: item.due ?? "-", sub: item.overdue ? "overdue" : "", color: item.overdue ? Skin.red : Skin.blue)
                 if let u = item.url.flatMap(URL.init(string:)) {
-                    Tile(icon: "arrow.up.right.square", title: "Source", value: ("Open").uppercased(), sub: "in \(item.source)", color: Skin.purple) { NSWorkspace.shared.open(u) }
+                    Tile(icon: "arrow.up.right.square", title: "Source", value: "Open", sub: "in \(item.source)", color: Skin.purple) { NSWorkspace.shared.open(u) }
                 }
             }
             if let k = item.ticket ?? mirrored {
                 HStack {
-                    Text(("Worked on as").uppercased() + " \(k)").font(Skin.sans(11, .heavy)).foregroundColor(Skin.amber)
-                    Text("closing the ticket finishes this item").font(Skin.sans(10)).opacity(0.5)
+                    Text("Worked on as \(k)").font(Skin.sans(12, .semibold)).foregroundStyle(Skin.amber)
+                    Text("closing the ticket finishes this item").font(Skin.micro).foregroundStyle(Skin.dim)
                     Spacer()
                 }
                 TicketPanel(key: k, color: color)
             } else if !item.isDone {
                 Panel("Work on this") {
-                    Text("Mirror it as a local ticket. Pick the project (repo) to work in:").font(Skin.sans(11)).opacity(0.6)
+                    Text("Mirror it as a local ticket. Pick the project (repo) to work in:").font(Skin.caption).foregroundStyle(Skin.dim)
                     ProjectPicker(project: $project)
                     HStack {
                         Spacer()
@@ -265,12 +265,12 @@ struct ItemPanel: View {
                 Panel(item.isDone ? "Done" : "Finish") {
                     HStack {
                         if item.isDone {
-                            Image(systemName: "checkmark.seal.fill").foregroundColor(Skin.green).glow(Skin.green, 8)
-                            Text("Closed.").font(Skin.sans(13, .semibold))
+                            Image(systemName: "checkmark.circle").foregroundStyle(Skin.green)
+                            Text("Closed.").font(Skin.heading).foregroundStyle(Skin.ink)
                             Spacer()
                             NavButton(label: "↺ Reopen") { Task { await store.undo(item.ref) } }
                         } else {
-                            Text("Hold, then release when it's done.").font(Skin.sans(12)).opacity(0.5)
+                            Text("Hold, then release when it's done.").font(Skin.caption).foregroundStyle(Skin.dim)
                             Spacer()
                             HoldRelease(color: color) { await store.complete(item.ref) }
                         }
