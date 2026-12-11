@@ -8,6 +8,7 @@ struct ADHDevApp: App {
     @State private var rounds: RoundStore
     @State private var nav: Navigator
     @State private var workspace = WorkspaceStore()
+    @State private var spots = SpotStore()
     @State private var clock = Clock()
 
     init() {
@@ -32,7 +33,7 @@ struct ADHDevApp: App {
     var body: some Scene {
         WindowGroup("ADHDev") {
             Shell()
-                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock).environment(workspace)
+                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock).environment(workspace).environment(spots)
                 .frame(minWidth: 1100, minHeight: 720)
                 .preferredColorScheme(Skin.colorScheme)
                 .task { await store.run() }
@@ -49,6 +50,7 @@ struct ADHDevApp: App {
                     }
                     Keys.install(nav: nav, store: store, fights: fights)
                     ShellKeys.install(workspace: workspace, store: store, nav: nav)
+                    SpotKeys.install(spots, workspace: workspace)
                 }
         }
         .commands {

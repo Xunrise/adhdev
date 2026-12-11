@@ -8,6 +8,7 @@ struct Shell: View {
     @Environment(Navigator.self) private var nav
     @Environment(BoardStore.self) private var store
     @Environment(WorkspaceStore.self) private var ws
+    @Environment(SpotStore.self) private var spots
 
     var body: some View {
         let unit = ShellUnit.of(ws.active, store: store)
@@ -36,6 +37,7 @@ struct Shell: View {
         .overlay(KeysOverlay())
         .overlay(QuickPicker())
         .overlay { if ws.switcher != nil { SwitcherHUD() } }
+        .overlay { if spots.cycle?.shown == true { SpotHUD() } }
         .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
         .ignoresSafeArea()
         .onAppear(perform: styleWindows)
@@ -52,6 +54,10 @@ struct Shell: View {
     /// The keys that do something here and now.
     private var hints: [(String, String)] {
         if ws.switcher != nil { return [("release ⌥", "switch"), ("Tab", "next"), ("⇧Tab", "back"), ("Esc", "stay")] }
+        if let c = spots.cycle {
+            return c.sticky ? [("j k", "pick"), ("↵", "jump"), ("p", "pin"), ("Esc", "stay")]
+                : [("release ⌃", "jump"), ("Tab", "next"), ("⇧Tab", "back"), ("p", "pin"), ("Esc", "stay")]
+        }
         guard ws.active != nil else {
             return [("⌥Tab", "open units"), ("o", "new task"), ("j k ⏎", "move, open"), ("⌘K", "anything"), ("?", "all keys")]
         }
