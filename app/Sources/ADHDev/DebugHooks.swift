@@ -15,7 +15,8 @@ import SwiftUI
 ///   `ADHDEV_WB_START=1` (run), `ADHDEV_WB_ROUTE=1`, `ADHDEV_WB_SHAPE=<first message>`, `ADHDEV_WB_SHAPE_FILE=1`; and
 ///   `ADHDEV_WB_REPLACE=<old>=><new>` edits the open buffer (read by `WorkbenchModel`);
 /// - `ADHDEV_PHASE=<proto|spec|plan|build|ship>` draws every boss in that workflow form;
-/// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, a space waits 1.5 s.
+/// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `^~t` ⌃Tab, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, `!` lets go of ⌃,
+///   a space waits 1.5 s.
 @MainActor
 enum DebugHooks {
     private static var timer: Timer?
@@ -90,10 +91,23 @@ extension DebugHooks {
             while let c = chars.popFirst() {
                 try? await Task.sleep(for: .seconds(c == " " ? 1.5 : 0.4))
                 guard c != " ", let w = window() else { continue }
+                if c == "!" {
+                    if let e = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                                                context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 59) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                    continue
+                }
                 var flags: NSEvent.ModifierFlags = [], code: UInt16 = 0, s = String(c)
+                // `^~t` is ⌃ with a special key.
+                let control = c == "^" && chars.first == "~"
+                if control { chars.removeFirst() }
                 if "^@~".contains(c), let k = chars.popFirst() {
                     s = String(k)
                     switch c {
+                    case "^" where control:
+                        flags = .control
+                        (code, s) = k == "t" ? (48, "\t") : (53, "\u{1b}")
                     case "^": flags = .control
                     case "@": flags = .command
                     default: (code, s) = k == "r" ? (36, "\r") : k == "t" ? (48, "\t") : (53, "\u{1b}")
