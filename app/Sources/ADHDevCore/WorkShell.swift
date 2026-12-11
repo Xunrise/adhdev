@@ -1,0 +1,93 @@
+import Foundation
+
+/// What the workbench shows for a ticket: Plan (the Shape conversation), Code, or Review (the same editor, its own
+/// place and state).
+public enum WorkMode: Int, CaseIterable, Sendable {
+    case plan, code, review
+
+    public var label: String { ["Plan", "Code", "Review"][rawValue] }
+    /// The key after the leader (␣p, ␣c, ␣r).
+    public var leaderKey: Character { ["p", "c", "r"][rawValue] }
+    /// What the role band and the ticket chip say about the work: planning, implementing or reviewing.
+    public var role: String { ["Planning", "Implementing", "Reviewing"][rawValue] }
+
+    public static func forLeader(_ key: Character) -> WorkMode? { allCases.first { $0.leaderKey == key } }
+    /// ⌘1 to ⌘3.
+    public static func forDigit(_ digit: Int) -> WorkMode? { allCases.first { $0.rawValue + 1 == digit } }
+}
+
+/// Where a ticket's editor was left in one mode.
+public struct WorkState: Equatable, Sendable {
+    public var file: String
+    /// The scroll view's vertical offset.
+    public var scroll: Double
+    /// UTF-16 offset of the caret.
+    public var cursor: Int
+    /// 0-based caret line, for the switcher's "last focus".
+    public var line: Int
+
+    public init(file: String, scroll: Double = 0, cursor: Int = 0, line: Int = 0) {
+        self.file = file; self.scroll = scroll; self.cursor = cursor; self.line = line
+    }
+}
+
+/// The tickets worked on this session: each one's mode and per-mode editor state, and the most-recent-first order.
+public struct Workspace: Equatable, Sendable {
+    public private(set) var mru: [String] = []
+    private var modes: [String: WorkMode] = [:]
+    private var states: [String: [WorkMode: WorkState]] = [:]
+    private var visited: [String: Set<WorkMode>] = [:]
+    private var seen: [String: Date] = [:]
+
+    public init() {}
+
+    /// A ticket with no history opens in Code.
+    public func mode(of ticket: String) -> WorkMode { modes[ticket] ?? .code }
+    public func visitedModes(_ ticket: String) -> Set<WorkMode> { visited[ticket] ?? [] }
+    public func lastSeen(_ ticket: String) -> Date? { seen[ticket] }
+
+    /// Works on a ticket now: it goes to the front, and its mode counts as visited.
+    public mutating func enter(_ ticket: String, at date: Date = Date()) {
+        mru.removeAll { $0 == ticket }
+        mru.insert(ticket, at: 0)
+        seen[ticket] = date
+        visited[ticket, default: []].insert(mode(of: ticket))
+    }
+
+    public mutating func setMode(_ mode: WorkMode, for ticket: String) {
+        modes[ticket] = mode
+        visited[ticket, default: []].insert(mode)
+    }
+
+    public mutating func save(_ state: WorkState, ticket: String, mode: WorkMode) { states[ticket, default: [:]][mode] = state }
+
+    /// The saved state of a ticket's mode, or nil when there is none or its file is gone from the repo.
+    public func restore(ticket: String, mode: WorkMode, files: [String]) -> WorkState? {
+        guard let s = states[ticket]?[mode], files.contains(s.file) else { return nil }
+        return s
+    }
+
+    /// The state as saved, for the switcher's preview (the file may have been deleted since).
+    public func state(ticket: String, mode: WorkMode) -> WorkState? { states[ticket]?[mode] }
+}
+
+/// ⌥Tab: which tickets the HUD offers, and which tile is selected.
+public struct Switcher: Equatable, Sendable {
+    public let items: [String]
+    public private(set) var index: Int
+
+    /// The tickets worked on first (most recent first, the current one in front), then the board's recent ones.
+    /// Nil when there is nothing to switch to.
+    public static func open(current: String?, mru: [String], recent: [String], limit: Int = Tuning.Shell.switcherLimit) -> Switcher? {
+        var items: [String] = []
+        for k in [current].compactMap({ $0 }) + mru + recent where !items.contains(k) { items.append(k) }
+        items = Array(items.prefix(limit))
+        // From a ticket the first stop is the one before it; from elsewhere it is the most recent.
+        return items.count > (current == nil ? 0 : 1) ? Switcher(items: items, index: current == nil ? 0 : 1) : nil
+    }
+
+    private init(items: [String], index: Int) { self.items = items; self.index = index }
+
+    public var selected: String { items[index] }
+    public mutating func advance(by step: Int) { index = ((index + step) % items.count + items.count) % items.count }
+}
