@@ -29,6 +29,10 @@ struct TuningTests {
         #expect(T.barFillSteps == 8)
     }
 
+    @Test func vim() {
+        #expect(Tuning.Vim.pageOverlap == 2)
+    }
+
     @Test func focus() {
         typealias T = Tuning.Focus
         #expect(T.presets == [15, 25, 50] && T.initial == 25)
@@ -86,6 +90,8 @@ struct TuningTests {
         typealias T = Tuning.Marks
         #expect(T.linesDelay == 0.4)
         #expect([T.changeBarX, T.changeBarW, T.caretTextW, T.tickW, T.deletedTickW] == [57, 3, 380, 4, 6])
+        #expect([T.whoX, T.whoW, T.youOpacity, T.claudeTint] == [18, 2, 0.7, 0.07])
+        #expect(T.whoX + T.whoW <= T.changeBarX, "the stripe sits left of the change bar")
         #expect(T.changeBarX + T.changeBarW < Tuning.Look.gutterW, "the bar sits inside the gutter, left of the code")
     }
 

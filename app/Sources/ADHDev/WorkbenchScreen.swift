@@ -132,7 +132,7 @@ struct WorkbenchScreen: View {
                     Color.clear.frame(maxWidth: .infinity)
                     VStack(spacing: 0) {
                         editorHeader
-                        CodeEditor(model: model)
+                        CodeEditor(model: model, keys: ws.keys)
                     }
                     .frame(width: Skin.editorW)
                     ZStack(alignment: .topLeading) {
@@ -153,6 +153,14 @@ struct WorkbenchScreen: View {
             Text(model.openPath).font(Skin.mono(11)).foregroundStyle(Skin.dim).lineLimit(1)
             if model.dirty { Text("● unsaved · ⌘S").font(Skin.caption).foregroundStyle(Skin.faint) }
             Spacer()
+            if model.showWho {
+                HStack(spacing: 8) {
+                    HStack(spacing: 3) { Rectangle().fill(Skin.blue).frame(width: 2, height: 10); Text("Claude") }
+                    HStack(spacing: 3) { Rectangle().fill(Skin.green.opacity(Tuning.Marks.youOpacity)).frame(width: 2, height: 10); Text("you") }
+                    if let source = model.provenance?.source { Text("· \(source)").foregroundStyle(Skin.faint) }
+                }
+                .font(Skin.caption).foregroundStyle(Skin.soft).lineLimit(1)
+            }
             if let r = model.running {
                 ProgressView().controlSize(.mini)
                 Text("\(r.label)…").font(Skin.caption).foregroundStyle(Skin.blue)

@@ -35,6 +35,8 @@ protocol MarkSource {
     func edge(lines: ClosedRange<Int>) -> Color?
     /// Text after the caret line, right-aligned over it: the blame.
     func caretText(line: Int) -> String?
+    /// A tint over the whole row, gutter included (behind the caret line's own tint); the first source with an answer wins.
+    func tint(line: Int) -> Color?
 }
 
 extension MarkSource {
@@ -42,6 +44,21 @@ extension MarkSource {
     func ticks() -> [MinimapTick] { [] }
     func edge(lines: ClosedRange<Int>) -> Color? { nil }
     func caretText(line: Int) -> String? { nil }
+    func tint(line: Int) -> Color? { nil }
+}
+
+/// ␣h: a 2 pt stripe between the eye and the line number, blue where Claude wrote the line and green where you did, and a
+/// faint blue tint across the rows Claude wrote. A wishlang project's own marks will take the gutter instead (story 9).
+struct WhoMarks: MarkSource {
+    let provenance: Provenance?
+    typealias T = Tuning.Marks
+
+    func gutter(line: Int) -> [GutterMark] {
+        guard let who = provenance?.who(line: line + 1) else { return [] }
+        return [GutterMark(line: line, shape: .bar(x: T.whoX, width: T.whoW), color: who == .claude ? Skin.blue : Skin.green.opacity(T.youOpacity))]
+    }
+
+    func tint(line: Int) -> Color? { provenance?.who(line: line + 1) == .claude ? Skin.blue.opacity(T.claudeTint) : nil }
 }
 
 /// Added and modified lines against HEAD as bars, removed text as a wedge, and who last wrote the caret line.
