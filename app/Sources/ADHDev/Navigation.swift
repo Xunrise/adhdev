@@ -98,6 +98,13 @@ final class Navigator {
         }
     }
 
+    /// Back one screen when there is one; false when the history is empty.
+    func swipeBack() -> Bool {
+        guard !back.isEmpty else { return false }
+        swipe(1)
+        return true
+    }
+
     private func move(to s: Screen) {
         withAnimation(.spring(response: Tuning.Juice.screenResponse, dampingFraction: Tuning.Juice.screenDamping)) { screen = s }
     }

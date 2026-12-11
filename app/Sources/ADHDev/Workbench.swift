@@ -199,6 +199,18 @@ final class WorkbenchModel {
         markdown.components(separatedBy: "\n").filter { !$0.hasPrefix("```") }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The editor's vim layer: its mode, pending keys and notices, shown in the bar under the editor.
+    var vim = Vim(leader: [.init("w", "write")])
+    /// `:q` and `:wq` ask the screen to close the workbench.
+    @ObservationIgnored var onQuit: (() -> Void)?
+
+    /// `:e!`: drops unsaved edits and reads the file again.
+    func revert() {
+        guard !openPath.isEmpty else { return }
+        text = saved
+        open(openPath)
+    }
+
     func save() {
         guard dirty, let root else { return }
         do {
@@ -399,6 +411,7 @@ final class WorkbenchModel {
     #if DEBUG
     /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret.
     private func applyDebug(_ env: [String: String]) {
+        if let z = env["ADHDEV_WB_ZOOM"].flatMap(Int.init).flatMap({ Zoom(rawValue: $0 - 1) }) { zoom = z }
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
             if let line = p.first { goingTo(line: line - 1, character: (p.count > 1 ? p[1] : 1) - 1) }

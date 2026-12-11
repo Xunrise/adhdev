@@ -180,6 +180,10 @@ final class CodeTextView: NSTextView {
     var bracketColor = NSColor.clear
     /// UTF-16 offset of each line's start; the gutter reads it on every scroll.
     private(set) var lineStarts = [0]
+    /// Vim layer state between keys (see `VimEditor.swift`): the column j/k keep, and the visual-line anchor and cursor.
+    var vimGoal: Int?
+    var vimAnchor = 0
+    var vimCursor = 0
 
     func refreshLineStarts() { lineStarts = TextLines.starts(string) }
 
@@ -211,6 +215,22 @@ final class CodeTextView: NSTextView {
     }
 
     // MARK: Keys
+
+    /// Vim's keys first; in insert mode every other key goes on to the text system untouched.
+    override func keyDown(with event: NSEvent) {
+        if let model, isEditable, vimHandles(event, model: model) { return }
+        super.keyDown(with: event)
+    }
+
+    /// Normal and visual mode draw the caret as a block over the character.
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        guard blockCaret else { return super.drawInsertionPoint(in: rect, color: color, turnedOn: flag) }
+        super.drawInsertionPoint(in: blockRect(rect), color: color.withAlphaComponent(Tuning.Vim.caretOpacity), turnedOn: flag)
+    }
+
+    override func setNeedsDisplay(_ rect: NSRect, avoidAdditionalLayout flag: Bool) {
+        super.setNeedsDisplay(blockCaret ? blockRect(rect) : rect, avoidAdditionalLayout: flag)
+    }
 
     override func insertNewline(_ sender: Any?) {
         let ns = string as NSString
