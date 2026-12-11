@@ -9,6 +9,8 @@ import SwiftUI
 @MainActor @Observable
 final class WorkspaceStore {
     private(set) var workspace = Workspace()
+    /// The editor's vim layer and the keys features bind in it.
+    let keys = EditorKeys()
     /// The ticket whose workbench is on screen; nil is No task.
     private(set) var active: String?
     private(set) var switcher: Switcher?
@@ -18,6 +20,17 @@ final class WorkspaceStore {
     private(set) var roots: [String: URL] = [:]
     private var shapes: [String: ShapeModel] = [:]
     private var trees: [String: TreeModel] = [:]
+
+    init() {
+        // ␣p ␣c ␣r: the leader's own keys, listed as one entry in which-key.
+        for m in WorkMode.allCases {
+            let key = String(m.leaderKey)
+            keys.bind("␣" + key, m.label.lowercased(), whichKey: m == .plan ? .merged(key: "p c r", label: "plan code review") : .hidden) { [weak self] _ in
+                guard let self, let t = self.active else { return }
+                self.setMode(m, for: t)
+            }
+        }
+    }
 
     func mode(_ ticket: String) -> WorkMode { workspace.mode(of: ticket) }
 
