@@ -47,6 +47,8 @@ public struct Vim: Equatable, Sendable {
         case ex(Ex)
         /// A finished leader sequence, without the leading space: `["w", "a"]` for ␣wa.
         case leader([Character])
+        /// A pair other stories registered in `pairs` (`za`, `zf`, `gr`).
+        case pair(Character, Character)
     }
 
     public struct Output: Equatable, Sendable {
@@ -90,8 +92,13 @@ public struct Vim: Equatable, Sendable {
     /// A one-line notice for the status line (an error, "3 lines yanked"); cleared by the next key.
     public var message: String?
     public var leader: [LeaderEntry]
+    /// Pairs beyond the built-in ones, as `"za"`: `g z [ ]` followed by a key. Matching ones come out as `.pair`.
+    public var pairs: Set<String> = []
 
     public init(leader: [LeaderEntry] = []) { self.leader = leader }
+
+    /// A binding that acted on the selection (zf, m) ends visual mode.
+    public mutating func finishVisual() { if mode == .visualLine { mode = .normal } }
 
     // MARK: Keys
 
@@ -217,6 +224,7 @@ public struct Vim: Equatable, Sendable {
         case ("[", "["): return out(.move(.itemPrev, count: count ?? 1))
         case ("]", "]"): return out(.move(.itemNext, count: count ?? 1))
         case ("y", "y"): return out(.yankLines(count ?? 1))
+        case _ where pairs.contains(String([p, c])): return out(.pair(p, c))
         default: return out()
         }
     }
