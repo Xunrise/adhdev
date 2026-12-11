@@ -86,4 +86,9 @@ struct TuningTests {
         typealias T = Tuning.Shell
         #expect(T.switcherLimit == 6)
     }
+
+    @Test func spots() {
+        typealias T = Tuning.Spots
+        #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
+    }
 }
