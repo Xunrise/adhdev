@@ -5,12 +5,13 @@ import SwiftUI
 /// Summaries over code: what the editor blurs, what the reader did about it, and the pieces they blurred themselves.
 /// The pure rules are in `Veils`, `VeilState` and `Pieces` (ADHDevCore); this wires them to the open buffer and the daemon.
 extension WorkbenchModel {
-    /// Pieces first, then Claude's blocks that do not touch one. Nothing of Claude's until its summary is in (and none
+    /// Pieces first, then the runs a wishlang view hides, then Claude's blocks that touch neither. Nothing of Claude's until its summary is in (and none
     /// while the buffer has edits it has not seen); pieces find their lines again by their first line's text.
     func refreshVeils() {
         guard projection == nil, !openPath.isEmpty else { veils = []; return }
         let lines = self.lines
-        veils = Veils.compute(tree: pseudo, lines: lines, firm: Pieces.veils(pieces, lines: lines))
+        let hidden = wishFile?.veils(wish.view) ?? []
+        veils = Veils.compute(tree: pseudo, lines: lines, firm: Veils.firm(pieces: Pieces.veils(pieces, lines: lines), wish: hidden))
     }
 
     var veilState: VeilState { veilStates[openPath] ?? VeilState() }

@@ -9,11 +9,26 @@ struct VeilCard: View {
     let summary: String
     let hint: String?
 
-    private var tint: Color { kind == .piece ? Skin.purple : Skin.blue }
+    /// Your pieces purple, Claude's own blocks blue, and what a wishlang view hides: generated blue, prototype amber.
+    private var tint: Color {
+        switch kind {
+        case .piece: Skin.purple
+        case .claude, .generated: Skin.blue
+        case .prototype: Skin.amber
+        }
+    }
+
+    private var glyph: String {
+        switch kind {
+        case .piece: "◆"
+        case .claude: "≈"
+        case .generated, .prototype: "⚙"
+        }
+    }
 
     var body: some View {
         HStack(spacing: 7) {
-            Text(kind == .piece ? "◆" : "≈").font(Skin.sans(kind == .piece ? 9 : 13, .semibold)).foregroundStyle(tint)
+            Text(glyph).font(Skin.sans(kind == .piece ? 9 : 13, .semibold)).foregroundStyle(tint)
             Text(summary).font(Skin.sans(Tuning.Veil.cardFontSize).italic()).foregroundStyle(tint.opacity(0.9)).lineLimit(1)
             if let hint {
                 Text(hint).font(Skin.micro).foregroundStyle(Skin.amber)

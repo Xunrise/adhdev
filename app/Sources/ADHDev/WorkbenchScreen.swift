@@ -45,6 +45,7 @@ struct WorkbenchScreen: View {
             shownMode = ws.mode(ticket)
             ws.keys.bindBlur(allSharp: false)
             await model.load(ticket: ticket)
+            ws.keys.bindWish(model.wish.active ? model.wish : nil)
             if let root = model.root { ws.remember(root: root, of: ticket) }
             tree.attach(model, ticket: ticket)
             tree.modeChanged(to: shownMode)
@@ -110,6 +111,10 @@ struct WorkbenchScreen: View {
         if let m = env["ADHDEV_WB_VIEW"], let mode = WorkMode.allCases.first(where: { $0.label.lowercased() == m }) { ws.setMode(mode, for: ticket) }
         if env["ADHDEV_WB_LADDER"] == "1" { ws.ladderShown = true }
         if env["ADHDEV_WB_TREE"] == "1" { ws.tree(for: ticket).isOpen = true }
+        if let pins = env["ADHDEV_WB_WISH_PIN"] {
+            let lines = pins.split(separator: ",").compactMap { Int($0) }
+            Task { try? await Task.sleep(for: .seconds(4)); for l in lines { model.wishPin(line: l - 1) } }
+        }
         ladder.applyDebug(env, wb: model, shape: ws.shape(for: ticket), fights: fights, workspace: ws)
     }
     #endif
@@ -146,7 +151,12 @@ struct WorkbenchScreen: View {
         } else {
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 0) {
-                    Color.clear.frame(maxWidth: .infinity)
+                    // The empty margin left of the editor holds wishlang's notes.
+                    ZStack(alignment: .topTrailing) {
+                        Color.clear
+                        WishNotesView(model: model, top: Self.headerH)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     VStack(spacing: 0) {
                         editorHeader
                         CodeEditor(model: model, keys: ws.keys)
@@ -176,8 +186,20 @@ struct WorkbenchScreen: View {
             }
             if model.dirty { Text("● unsaved · ⌘S").font(Skin.caption).foregroundStyle(Skin.faint) }
             Spacer()
+            if let w = model.wishStatus {
+                // wishlang: the running cycle, or the last one, and the view ␣w picked.
+                HStack(spacing: 8) {
+                    if let p = w.progress {
+                        ProgressView().controlSize(.mini)
+                        Text("cycle · \(p)").foregroundStyle(Skin.blue)
+                    } else if let c = w.last {
+                        Text("⚙ last cycle: \(c)").foregroundStyle(Skin.soft)
+                    }
+                    Text("· \(w.view)").foregroundStyle(Skin.faint)
+                }
+                .font(Skin.caption).lineLimit(1).frame(maxWidth: Tuning.Wish.statusW, alignment: .trailing)
             // Where the summaries came from: Claude, its cache, or the indentation standing in.
-            if !model.veilState.all, !model.pseudoSource.isEmpty { Text(model.pseudoSource).font(Skin.caption).foregroundStyle(Skin.faint).lineLimit(1) }
+            } else if !model.veilState.all, !model.pseudoSource.isEmpty { Text(model.pseudoSource).font(Skin.caption).foregroundStyle(Skin.faint).lineLimit(1) }
             if let r = model.running {
                 ProgressView().controlSize(.mini)
                 Text("\(r.label)…").font(Skin.caption).foregroundStyle(Skin.blue)
