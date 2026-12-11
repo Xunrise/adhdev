@@ -73,11 +73,11 @@ struct Reader: View {
             tabButton(.thread, Skin.wording.readerThread + (key.map { " · " + ($0.split(separator: "-").last.map(String.init) ?? $0) } ?? ""))
             tabButton(.ticket, Skin.wording.readerTicket)
             tabButton(.all, Skin.wording.readerAll)
-            if ui.reading { Text("reading mode · ⎵ or esc to return").font(Skin.sans(9, .heavy)).textCase(.uppercase).opacity(0.45).padding(.leading, 10).lineLimit(1) }
+            if ui.reading { Text("reading mode · ⎵ or esc to return").font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim).padding(.leading, 10).lineLimit(1) }
             Spacer(minLength: 4)
             if tab == .thread, !atBottom, !ui.reading {
                 Button { latest += 1 } label: {
-                    Text("↓ latest").font(Skin.sans(10, .heavy)).foregroundColor(Skin.blue)
+                    Text("↓ latest").font(Skin.sans(10, .semibold)).foregroundColor(Skin.blue)
                         .padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(Skin.blue.opacity(0.12)).overlay(Capsule().stroke(Skin.blue.opacity(0.5))))
                 }.buttonStyle(.plain)
             }
@@ -90,7 +90,7 @@ struct Reader: View {
 
     private func tabButton(_ t: ReaderTab, _ label: String) -> some View {
         Button { tab = t } label: {
-            Text(label).font(Skin.sans(11, .heavy)).textCase(.uppercase).lineLimit(1)
+            Text(label).font(Skin.sans(11, .semibold)).textCase(.uppercase).lineLimit(1)
                 .foregroundColor(tab == t ? Skin.blue : Skin.ink.opacity(0.55))
                 .padding(.horizontal, 8).padding(.vertical, 7)
                 .overlay(alignment: .bottom) { if tab == t { Rectangle().fill(Skin.blue).frame(height: 2) } }
@@ -197,7 +197,7 @@ struct ThreadList: View {
                     }
                     if items.isEmpty {
                         Text(!thread.loaded ? "…" : ui.query.isEmpty ? "No conversation yet. Say something to Claude." : "Nothing matches “\(ui.query)”.")
-                            .font(Skin.sans(12)).opacity(0.5).frame(maxWidth: .infinity).padding(.top, 20)
+                            .font(Skin.caption).foregroundStyle(Skin.dim).frame(maxWidth: .infinity).padding(.top, 20)
                     }
                     ForEach(items) { item in
                         MessageView(item: item, key: key, pinned: pinned(in: item), highlighted: flash == item.id, answer: answer, quote: quote, branch: branch).id(item.id)
@@ -249,17 +249,17 @@ private struct TicketTab: View {
                 let d = t.detail
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
-                        Text(d.key).font(Skin.mono(10, .heavy)).foregroundColor(Skin.amber)
-                        Text("P\(d.priority)").font(Skin.sans(9, .heavy)).foregroundColor(Skin.priority(d.priority))
-                        Text(d.status).font(Skin.sans(9, .heavy)).textCase(.uppercase).opacity(0.5)
+                        Text(d.key).font(Skin.mono(10, .semibold)).foregroundColor(Skin.amber)
+                        Text("P\(d.priority)").font(Skin.sans(9, .semibold)).foregroundColor(Skin.priority(d.priority))
+                        Text(d.status).font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim)
                         Spacer()
-                        if let p = d.project { Text("◆ \(p)").font(Skin.sans(9)).opacity(0.5).lineLimit(1) }
+                        if let p = d.project { Text("◆ \(p)").font(Skin.micro).foregroundStyle(Skin.dim).lineLimit(1) }
                     }
-                    Text(d.title).font(Skin.sans(18, .black)).fixedSize(horizontal: false, vertical: true)
-                    if t.blocks.isEmpty { Text("No description.").font(Skin.sans(12)).opacity(0.45) }
+                    Text(d.title).font(Skin.sans(18, .bold)).fixedSize(horizontal: false, vertical: true)
+                    if t.blocks.isEmpty { Text("No description.").font(Skin.caption).foregroundStyle(Skin.dim) }
                     MarkdownView(blocks: t.blocks.map(RBlock.init), size: 13)
                     if !d.links.isEmpty {
-                        Text("Context").font(Skin.sans(9, .heavy)).textCase(.uppercase).opacity(0.5).padding(.top, 4)
+                        Text("Context").font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim).padding(.top, 4)
                         ForEach(d.links, id: \.self) { l in
                             Text("▸ " + (l.title ?? l.ref ?? "link")).font(Skin.sans(12)).foregroundColor(Skin.blue).lineLimit(1)
                         }
@@ -268,10 +268,10 @@ private struct TicketTab: View {
                     if !comments.isEmpty {
                         DisclosureGroup("Comments · \(comments.count)") {
                             VStack(alignment: .leading, spacing: 8) {
-                                ForEach(comments) { c in Text(c.text).font(Skin.sans(12)).opacity(0.8).frame(maxWidth: .infinity, alignment: .leading) }
+                                ForEach(comments) { c in Text(c.text).font(Skin.caption).foregroundStyle(Skin.dim).frame(maxWidth: .infinity, alignment: .leading) }
                             }.padding(.top, 6)
                         }
-                        .font(Skin.sans(10, .heavy))
+                        .font(Skin.sans(10, .semibold))
                     }
                 }
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
