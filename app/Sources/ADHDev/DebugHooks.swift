@@ -10,17 +10,31 @@ import SwiftUI
 /// - `ADHDEV_SIZE=<w>x<h>` sizes the window's content and pins its origin;
 /// - `ADHDEV_SNAP=<png>` writes the key window's contents to that file every 2 s;
 /// - `ADHDEV_WB_FILE=<path>` opens that file in the workbench, `ADHDEV_WB_CARET=<line>[:<col>]` puts the caret there and
-///   `ADHDEV_WB_RUN=<unit|check|test|lint>` runs it once, `ADHDEV_WB_DEFINE=1` goes to the definition at the caret (read by `WorkbenchModel`);
+///   `ADHDEV_WB_RUN=<unit|check|test|lint>` runs it once, `ADHDEV_WB_ZOOM=<1-4>` picks the zoom (4 is the plain code editor), `ADHDEV_WB_DEFINE=1` goes to the definition at the caret (read by `WorkbenchModel`);
 /// - the ladder (read by `LadderModel`): `ADHDEV_WB_MODE=<auto|manual>`, `ADHDEV_WB_AUTOPLAY=<0|1>`, `ADHDEV_WB_SELECT=<unit idx>`,
 ///   `ADHDEV_WB_START=1` (run), `ADHDEV_WB_ROUTE=1`, `ADHDEV_WB_SHAPE=<first message>`, `ADHDEV_WB_SHAPE_FILE=1`; and
 ///   `ADHDEV_WB_REPLACE=<old>=><new>` edits the open buffer (read by `WorkbenchModel`);
 /// - `ADHDEV_PHASE=<proto|spec|plan|build|ship>` draws every boss in that workflow form;
-/// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, a space waits 1.5 s.
+/// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, `~b` ⌫, `_` a space, a space waits 1.5 s.
+///   They go to the key window's first responder; with a workbench open and no text field focused, the editor is focused first;
+/// - `ADHDEV_HEADLESS=1` keeps the app out of the way: no Dock icon, no activation, and its windows invisible and deaf to the
+///   mouse, so only `ADHDEV_KEYS` drives it and `ADHDEV_SNAP` shows it.
 @MainActor
 enum DebugHooks {
     private static var timer: Timer?
     /// Read by the boss art on any thread.
     nonisolated static let phase = ProcessInfo.processInfo.environment["ADHDEV_PHASE"].flatMap(Phase.init(rawValue:))
+
+    /// Called as the app starts, before any window shows.
+    static func early() {
+        guard ProcessInfo.processInfo.environment["ADHDEV_HEADLESS"] == "1" else { return }
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in
+            guard let w = n.object as? NSWindow, w.alphaValue != 0 else { return }
+            w.alphaValue = 0
+            w.ignoresMouseEvents = true
+        }
+    }
 
     static func install(nav: Navigator) {
         let env = ProcessInfo.processInfo.environment
@@ -84,19 +98,26 @@ private extension Array where Element == String {
     var pair: (String, String?) { (first ?? "", count > 1 ? self[1] : nil) }
 }
 extension DebugHooks {
+    private static func focusEditor(in w: NSWindow) {
+        guard !(w.firstResponder is NSTextView), let content = w.contentView else { return }
+        func find(_ v: NSView) -> NSView? { v is CodeTextView ? v : v.subviews.lazy.compactMap(find).first }
+        if let editor = find(content) { w.makeFirstResponder(editor) }
+    }
+
     static func feed(_ keys: String) {
         Task { @MainActor in
             var chars = Array(keys)[...]
             while let c = chars.popFirst() {
                 try? await Task.sleep(for: .seconds(c == " " ? 1.5 : 0.4))
                 guard c != " ", let w = window() else { continue }
-                var flags: NSEvent.ModifierFlags = [], code: UInt16 = 0, s = String(c)
+                focusEditor(in: w)
+                var flags: NSEvent.ModifierFlags = [], code: UInt16 = 0, s = c == "_" ? " " : String(c)
                 if "^@~".contains(c), let k = chars.popFirst() {
                     s = String(k)
                     switch c {
                     case "^": flags = .control
                     case "@": flags = .command
-                    default: (code, s) = k == "r" ? (36, "\r") : k == "t" ? (48, "\t") : (53, "\u{1b}")
+                    default: (code, s) = k == "r" ? (36, "\r") : k == "t" ? (48, "\t") : k == "b" ? (51, "\u{7f}") : (53, "\u{1b}")
                     }
                 }
                 if s.first?.isUppercase == true { flags.insert(.shift) }

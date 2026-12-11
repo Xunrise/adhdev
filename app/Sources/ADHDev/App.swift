@@ -11,6 +11,9 @@ struct ADHDevApp: App {
     @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
 
     init() {
+        #if DEBUG
+        DebugHooks.early()
+        #endif
         let d = UserDefaults.standard
         if !d.bool(forKey: "migratedFromCockpit") {
             Prefs.migrate(from: d.persistentDomain(forName: "io.cockpit.dash"), into: d)
