@@ -158,3 +158,14 @@ struct SpotNamingTests {
         #expect(Spots.function(at: 2, in: "private let x = foo(1)\nlet y = 2") == nil)
     }
 }
+
+struct SpotAgeTests {
+    @Test func ageOfADate() {
+        let now = Date(timeIntervalSince1970: 100_000)
+        #expect(Formatting.age(now.addingTimeInterval(-20), now: now) == "now")
+        #expect(Formatting.age(now.addingTimeInterval(-4 * 60), now: now) == "4m")
+        #expect(Formatting.age(now.addingTimeInterval(-3 * 3600), now: now) == "3h")
+        #expect(Formatting.age(now.addingTimeInterval(-2 * 86400), now: now) == "2d")
+        #expect(Formatting.age(now.addingTimeInterval(60), now: now) == "now")
+    }
+}
