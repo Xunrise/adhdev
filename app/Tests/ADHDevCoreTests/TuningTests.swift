@@ -86,4 +86,10 @@ struct TuningTests {
         typealias T = Tuning.Shell
         #expect(T.switcherLimit == 6)
     }
+
+    @Test func tree() {
+        typealias T = Tuning.Tree
+        #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [196, 22, 12, 12])
+        #expect(T.pathSteps == 14)
+    }
 }
