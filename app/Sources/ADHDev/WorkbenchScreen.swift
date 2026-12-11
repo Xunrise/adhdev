@@ -49,6 +49,7 @@ struct WorkbenchScreen: View {
             // Spots start here, so the file `load` opened before the saved place came back is not remembered.
             spots.bind(ticket: ticket, here: { [model] in model.here }, go: { [model] in model.jump(to: $0.file, line: $0.line - 1, character: 0) })
             model.onLeave = { [spots] in spots.visit($0) }
+            bindSpotKeys()
             ladder.onTick = { [model] in model.reloadFromDisk() }
             await ladder.load(ticket: ticket)
             #if DEBUG
@@ -71,6 +72,18 @@ struct WorkbenchScreen: View {
             ws.leave(ticket)
             model.stop(); ladder.stop(); spots.unbind(ticket)
         }
+    }
+
+    /// ␣s the panel (held open), ␣a pin or unpin the open file, ␣1–4 the pinned files, ⌃o the previous spot. The editor's
+    /// leader tables list them in which-key (1–4 as one entry); ⌃Tab and ⌃1–4 are read by `SpotKeys`.
+    private func bindSpotKeys() {
+        let keys = ws.keys
+        keys.bind("␣s", "spots") { [spots] _ in spots.openSticky() }
+        keys.bind("␣a", "pin file") { [spots] _ in spots.togglePinHere() }
+        for n in 1...Tuning.Spots.pins {
+            keys.bind("␣\(n)", "pinned", whichKey: n == 1 ? .merged(key: "1–4", label: "pinned") : .hidden) { [spots] _ in spots.jump(slot: n - 1) }
+        }
+        keys.bind("⌃o", "back", hint: .init("⌃o", "back", order: 90)) { [spots] _ in spots.back() }
     }
 
     /// Saves where the editor is for the ticket's mode; Plan has no editor.

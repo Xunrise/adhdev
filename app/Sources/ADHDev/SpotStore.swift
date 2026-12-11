@@ -62,6 +62,14 @@ final class SpotStore {
         }
     }
 
+    /// ⌃o: the previous spot, as a flick of ⌃Tab.
+    func back() {
+        refresh()
+        guard spots.cycle.count > 1 else { return }
+        cycle = Cycle(index: 1)
+        commit()
+    }
+
     /// ␣s: the panel at once, held open for j k ↵ and Esc.
     func openSticky() {
         refresh()
@@ -110,19 +118,5 @@ final class SpotStore {
     func togglePinHere() {
         refresh()
         if let file = selected?.file ?? spots.current?.file { togglePin(file) }
-    }
-
-    // MARK: Leader
-
-    /// The keys after ␣ that belong here: `s` opens the panel, `a` pins or unpins the open file, `1`–`4` jump to a pin.
-    /// True when `key` was one of them. The editor's leader table calls this for those keys (Code and Review only).
-    func leader(_ key: Character) -> Bool {
-        switch key {
-        case "s": openSticky()
-        case "a": togglePinHere()
-        case "1", "2", "3", "4": jump(slot: Int(String(key))! - 1)
-        default: return false
-        }
-        return true
     }
 }

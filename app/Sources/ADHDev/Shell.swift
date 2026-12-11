@@ -25,7 +25,7 @@ struct Shell: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipped()
                         .background(Skin.bg)
-                    if ws.active != nil, ws.mode != .plan, ws.switcher == nil {
+                    if ws.active != nil, ws.mode != .plan, ws.switcher == nil, spots.cycle == nil {
                         // The editor's vim layer: mode, command line, notices, which-key.
                         HintBar(hints: ws.keys.hints, status: ws.keys.status, pending: ws.keys.pending, prompt: ws.keys.prompt, message: ws.keys.message)
                     } else {
