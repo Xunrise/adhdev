@@ -202,6 +202,17 @@ struct TreePreviewTests {
         #expect(b.shown == .init("src/main.rs"))
     }
 
+    @Test func editingAPreviewKeepsIt() {
+        var (b, l) = setup()
+        b.didOpen("src/main.rs")
+        b.cursor = "tests/api.rs"
+        b.move(by: 0, in: l)
+        b.adoptPreview()
+        #expect(b.kept == "tests/api.rs" && b.preview == nil)
+        b.adoptPreview()                           // nothing to adopt: no change
+        #expect(b.kept == "tests/api.rs")
+    }
+
     @Test func enterOnAFolderFoldsItAndKeepsThePreview() {
         var (b, l) = setup()
         b.cursor = "src/lib.rs"

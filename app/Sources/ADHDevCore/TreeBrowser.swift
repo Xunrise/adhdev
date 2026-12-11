@@ -167,6 +167,13 @@ public struct TreeBrowser: Equatable, Sendable {
     /// Esc: the editor goes back to the kept file.
     public mutating func drop() { preview = nil }
 
+    /// The previewed file was edited: it is the one you work in now.
+    public mutating func adoptPreview() {
+        guard let p = preview else { return }
+        kept = p.path
+        preview = nil
+    }
+
     /// A file opened from outside the tree (a jump, a problem): kept, and its folders unfolded.
     public mutating func didOpen(_ path: String) {
         kept = path
