@@ -57,14 +57,18 @@ final class WorkbenchModel {
 
     // MARK: Pseudocode view
 
-    /// Sections by default: pseudocode is how any text is read. Only Code is editable.
-    var zoom: Zoom = .sections { didSet { if zoom != oldValue { toggled = []; reproject() } } }
+    /// Code by default: the editor stays as it is and Claude's summaries blur code instead (see `veils`).
+    var zoom: Zoom = .code { didSet { if zoom != oldValue { toggled = []; reproject() } } }
     /// Rows the reader opened or closed against the zoom, until the zoom changes.
     private(set) var toggled: Set<String> = []
     private(set) var pseudo: PseudoTree?
     /// Where the pseudocode came from, for the zoom bar.
     private(set) var pseudoSource = ""
     private(set) var projection: Projection?
+    /// Blocks of the open file to blur under a summary card, and what the reader did to them. Empty while the buffer
+    /// has unsaved edits (Claude's ranges rest on the saved lines) or in a pseudo zoom (display lines are not source lines).
+    private(set) var veils: [Veil] = []
+    private(set) var veilState = VeilState()
     @ObservationIgnored private var pseudoTask: Task<Void, Never>?
 
     @ObservationIgnored private let api = API(timeout: 900)
@@ -324,11 +328,31 @@ final class WorkbenchModel {
 
     // MARK: Seams for the pseudo view
 
-    private func fileOpened() { toggled = []; requestPseudo() }
+    private func fileOpened() { toggled = []; veilState.reset(); requestPseudo() }
     private func fileSaved() { requestPseudo() }
     private func textEdited() {
         // An edit moves the line numbers Claude's ranges rest on, so they go; saving asks again.
         if pseudo != nil { pseudo = nil; pseudoSource = "indentation · edited, save to re-summarise" }
+        veils = []
+        veilState.reset()
+    }
+
+    /// Recomputes the veils from the pseudocode on hand and the open lines.
+    private func refreshVeils() { veils = Veils.compute(tree: pseudo, lines: lines) }
+
+    /// za, zR, zM (the vim layer calls this) and the gutter eye. The line is the caret's.
+    func perform(_ command: VeilCommand) {
+        let line = caretLine - 1
+        switch command {
+        case .toggleAtCaret: if let v = veils.at(line: line) { veilState.toggle(v, caretLine: line) }
+        case .showAll: veilState.showAll()
+        case .hideAll: veilState.reset()
+        }
+    }
+
+    /// The eye in the gutter: toggles the veil whose signature is on that 0-based line.
+    func toggleVeil(sigLine: Int) {
+        if let v = veils.first(where: { $0.sig == sigLine }) { veilState.toggle(v, caretLine: caretLine - 1) }
     }
 
     var lines: [String] { text.components(separatedBy: "\n") }
@@ -349,6 +373,7 @@ final class WorkbenchModel {
     private func requestPseudo() {
         pseudoTask?.cancel()
         pseudo = nil
+        veils = []
         pseudoSource = "indentation · waiting for Claude"
         reproject()
         let path = openPath
@@ -361,6 +386,7 @@ final class WorkbenchModel {
                 let nodes = PseudoRanges.validate(snapped ?? r.nodes, within: 1, lines.count)
                 guard !nodes.isEmpty else { pseudoSource = "indentation · Claude's ranges didn't fit"; reproject(); return }
                 pseudo = PseudoTree(summary: r.summary, nodes: nodes)
+                refreshVeils()
                 pseudoSource = "summarised by Claude · " + (r.cached == true ? "cached" : String(format: "%.1fs", r.secs ?? 0))
                     + (snapped != nil ? " · snapped to syntax" : "")
             } catch {
@@ -397,7 +423,7 @@ final class WorkbenchModel {
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret.
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_VEIL=<za|zR|zM>` runs that veil command once the summary is in.
     private func applyDebug(_ env: [String: String]) {
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
@@ -416,6 +442,13 @@ final class WorkbenchModel {
                 for _ in 0..<120 where pseudoSource.hasPrefix("indentation · waiting") { try? await Task.sleep(for: .milliseconds(500)) }
                 for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
+            }
+        }
+        // `za`, `zR` or `zM` once the summary is in.
+        if let c = env["ADHDEV_WB_VEIL"].flatMap({ ["za": VeilCommand.toggleAtCaret, "zR": .showAll, "zM": .hideAll][$0] }) {
+            Task {
+                for _ in 0..<120 where veils.isEmpty { try? await Task.sleep(for: .milliseconds(500)) }
+                perform(c)
             }
         }
         if let r = env["ADHDEV_WB_REPLACE"], let at = r.range(of: "=>") {

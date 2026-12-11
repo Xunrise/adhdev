@@ -288,7 +288,7 @@ public enum Tuning {
         public static let cardFontSize = 12.5
         public static let cardInset = 6.0
         /// The gutter eye: its size and left edge.
-        public static let eyeSize = 11.0
-        public static let eyeLeft = 5.0
+        public static let eyeSize = 10.0
+        public static let eyeLeft = 2.0
     }
 }

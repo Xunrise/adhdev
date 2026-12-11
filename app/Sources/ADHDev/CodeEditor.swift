@@ -69,6 +69,8 @@ struct CodeEditor: NSViewRepresentable {
         }
         tv.refreshLineStarts()
         if let projection { paint(projection, storage) } else { paint(storage) }
+        tv.veilOverlay.onToggle = { v in MainActor.assumeIsolated { model.toggleVeil(sigLine: v.sig) } }
+        tv.veilOverlay.update(veils: projection == nil ? model.veils : [], state: model.veilState, skin: skin)
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
             model.pendingSelection = nil
             tv.window?.makeFirstResponder(tv)
@@ -167,6 +169,7 @@ struct CodeEditor: NSViewRepresentable {
             guard let tv = n.object as? CodeTextView else { return }
             MainActor.assumeIsolated { model.caretMoved(to: tv.selectedRange().location) }
             tv.markBrackets()
+            tv.veilOverlay.layout()
             tv.needsDisplay = true
             ruler?.needsDisplay = true
         }
@@ -180,6 +183,13 @@ final class CodeTextView: NSTextView {
     var bracketColor = NSColor.clear
     /// UTF-16 offset of each line's start; the gutter reads it on every scroll.
     private(set) var lineStarts = [0]
+    /// Claude's summaries over blurred code.
+    private(set) lazy var veilOverlay = VeilOverlay(textView: self)
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        veilOverlay.layout()
+    }
 
     func refreshLineStarts() { lineStarts = TextLines.starts(string) }
 
@@ -274,6 +284,24 @@ final class CodeTextView: NSTextView {
         super.mouseDown(with: event)
     }
 
+    /// Right-click on a summarised block offers to blur it or show its code, above the standard items.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        let line = TextLines.line(containing: characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)), starts: lineStarts)
+        guard let v = veilOverlay.veils.at(line: line) else { return menu }
+        let item = NSMenuItem(title: veilOverlay.isBlurred(v) ? "Show the code" : "Blur as a summary", action: #selector(toggleVeilFromMenu(_:)), keyEquivalent: "")
+        item.representedObject = v.sig
+        item.target = self
+        menu?.insertItem(item, at: 0)
+        menu?.insertItem(.separator(), at: 1)
+        return menu
+    }
+
+    @objc private func toggleVeilFromMenu(_ item: NSMenuItem) {
+        guard let sig = item.representedObject as? Int else { return }
+        veilOverlay.onToggle?(Veil(sig: sig, from: sig, to: sig, summary: nil))
+    }
+
     /// Marks the bracket next to the caret and its partner.
     func markBrackets() {
         guard let lm = layoutManager else { return }
@@ -338,6 +366,16 @@ final class LineRuler: NSRulerView {
             let label = NSAttributedString(string: "\(g.number)", attributes: [.font: font, .foregroundColor: ink])
             let size = label.size()
             label.draw(at: NSPoint(x: width - 18 - size.width, y: l.y + (l.height - size.height) / 2))
+            if let v = veil(onLine: l.line) {
+                let name = tv.veilOverlay.state.isBlurred(v, caretLine: caretLine) ? "eye.slash" : "eye"
+                let size = Tuning.Veil.eyeSize
+                let tint = NSColor(skin.ink.primary).withAlphaComponent(name == "eye" ? 0.4 : 0.9)
+                if let img = NSImage(systemSymbolName: name, accessibilityDescription: "Summary")?
+                    .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size, weight: .regular).applying(.init(paletteColors: [tint]))) {
+                    let w = img.size.width, h = img.size.height
+                    img.draw(in: NSRect(x: Tuning.Veil.eyeLeft, y: l.y + (l.height - h) / 2, width: w, height: h))
+                }
+            }
             if g.test != nil {
                 NSAttributedString(string: "▶", attributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor(skin.ink.good)])
                     .draw(at: NSPoint(x: width - 13, y: l.y + (l.height - 11) / 2))
@@ -348,9 +386,21 @@ final class LineRuler: NSRulerView {
         }
     }
 
-    /// Clicking a ▶ runs that unit test.
+    /// The veil whose signature is on this 0-based line, with the editor showing source lines.
+    private func veil(onLine line: Int) -> Veil? {
+        guard model.projection == nil else { return nil }
+        return textView?.veilOverlay.veils.first { $0.sig == line }
+    }
+
+    /// Clicking a ▶ runs that unit test; clicking the eye blurs the block or shows its code.
     override func mouseDown(with event: NSEvent) {
-        let y = convert(event.locationInWindow, from: nil).y
+        let p = convert(event.locationInWindow, from: nil)
+        let y = p.y
+        if p.x < 22, let tv = textView, let hit = visibleLines().first(where: { y >= $0.y && y < $0.y + $0.height }),
+           let v = veil(onLine: hit.line) {
+            tv.veilOverlay.onToggle?(v)
+            return
+        }
         guard let hit = visibleLines().first(where: { y >= $0.y && y < $0.y + $0.height }),
               let name = model.gutter(displayLine: hit.line + 1)?.test else { return }
         Task { @MainActor in await model.run(.unit, test: name) }
