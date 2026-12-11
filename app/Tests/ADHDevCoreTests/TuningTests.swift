@@ -87,4 +87,10 @@ struct TuningTests {
         #expect([T.glowRise, T.glowFade, T.glowRadius, T.width] == [0.2, 0.7, 16, 1040])
         #expect([Tuning.Cozy.manageResponse, Tuning.Cozy.manageDamping, Tuning.Cozy.manageStagger] == [0.75, 1, 0.1])
     }
+
+    @Test func tree() {
+        typealias T = Tuning.Tree
+        #expect([T.width, T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [220, 196, 22, 12, 12])
+        #expect(T.pathSteps == 14)
+    }
 }
