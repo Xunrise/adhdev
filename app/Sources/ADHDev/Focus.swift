@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Ring
 
-/// The glowing ring: a trimmed arc with a spark on its head. `t` drives the glow pulse and the last-ten-seconds beat.
+/// The ring: a trimmed arc on a hairline track. `t` drives the last-ten-seconds beat.
 private struct RingArt<Center: View>: View {
     let frac: Double
     let color: Color
@@ -15,18 +15,12 @@ private struct RingArt<Center: View>: View {
     @ViewBuilder let center: Center
 
     var body: some View {
-        let pulse = beat ? 1 + 0.05 * abs(sin(t * .pi)) : 1
+        let pulse = beat ? 1 + 0.03 * abs(sin(t * .pi)) : 1
         ZStack {
-            Circle().stroke(color.opacity(0.12), lineWidth: size * 0.06)
+            Circle().stroke(Skin.line, lineWidth: size * 0.04)
             Circle().trim(from: 0, to: frac)
-                .stroke(AngularGradient(colors: [color.opacity(0.4), color, Skin.ink], center: .center, startAngle: .degrees(0), endAngle: .degrees(360 * max(0.01, frac))),
-                        style: StrokeStyle(lineWidth: size * 0.06, lineCap: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: size * 0.04, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            if spark {
-                let a = Angle.degrees(360 * frac - 90).radians
-                Circle().fill(Skin.ink).frame(width: size * 0.05, height: size * 0.05)
-                    .offset(x: cos(a) * size / 2, y: sin(a) * size / 2)
-            }
             center
         }
         .scaleEffect(pulse)
@@ -51,11 +45,11 @@ private struct RunningRing: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || phase != .active)) { tl in
             RingArt(frac: frac, color: color, size: size, t: tl.date.timeIntervalSinceReferenceDate, beat: FocusTimer.tickSecond(rem) != nil) {
                 VStack(spacing: 2) {
-                    Text(block.isBreak ? Skin.wording.breakWord : "Focus").font(Skin.sans(size * 0.06, .semibold)).textCase(.uppercase).foregroundColor(color)
-                    Text(Formatting.mmss(rem)).font(Skin.mono(size * 0.2, .bold))
+                    Text((block.isBreak ? Skin.wording.breakWord : "Focus").uppercased()).font(Skin.sans(max(10, size * 0.05), .semibold)).tracking(1).foregroundColor(color)
+                    Text(Formatting.mmss(rem)).font(Skin.mono(size * 0.18, .semibold)).foregroundStyle(Skin.ink)
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: Int(rem))
-                    if let title { Text(title).font(Skin.sans(size * 0.045)).lineLimit(1).opacity(0.6).frame(maxWidth: size * 0.7) }
+                    if let title { Text(title).font(Skin.caption).foregroundStyle(Skin.dim).lineLimit(1).frame(maxWidth: size * 0.7) }
                 }
             }
         }
@@ -77,8 +71,8 @@ private struct IdleRing: View {
         let color: Color = offer != nil ? Skin.blue : Skin.green
         RingArt(frac: 1, color: color.opacity(0.5), size: size, t: 0, spark: false) {
             VStack(spacing: 2) {
-                Text(offer != nil ? "Well done" : "Ready").font(Skin.sans(size * 0.06, .semibold)).textCase(.uppercase).foregroundColor(color)
-                Text(Formatting.mmss(Double((offer ?? minutes) * 60))).font(Skin.mono(size * 0.2, .bold))
+                Text((offer != nil ? "Well done" : "Ready").uppercased()).font(Skin.sans(max(10, size * 0.05), .semibold)).tracking(1).foregroundColor(color)
+                Text(Formatting.mmss(Double((offer ?? minutes) * 60))).font(Skin.mono(size * 0.18, .semibold)).foregroundStyle(Skin.ink)
             }
         }
     }
@@ -110,7 +104,7 @@ struct FocusWidget: View {
             HStack(spacing: 6) {
                 Chip(label: "−5", on: false, color: Skin.green) { Task { await store.adjustFocus(by: -Tuning.Focus.step) } }
                 Chip(label: "+5", on: false, color: Skin.green) { Task { await store.adjustFocus(by: Tuning.Focus.step) } }
-                Chip(label: "✓ Done", on: false, color: Skin.blue) { Task { await store.stopFocus(completed: true) } }
+                Chip(label: "Done", on: false, color: Skin.blue) { Task { await store.stopFocus(completed: true) } }
                 Chip(label: "Abandon", on: false, color: Skin.red) { Task { await store.stopFocus(completed: false) } }
             }
         } else if let b = store.breakOffer {
@@ -126,7 +120,7 @@ struct FocusWidget: View {
                 Chip(label: "−", on: false, color: Skin.green) { store.focusLength = FocusTimer.clamp(store.focusLength - Tuning.Focus.step) }
                 Chip(label: "+", on: false, color: Skin.green) { store.focusLength = FocusTimer.clamp(store.focusLength + Tuning.Focus.step) }
             }
-            NavButton(label: "▶ Start focus") { Task { await store.startFocus() } }
+            SmallButton("Start focus", primary: true) { Task { await store.startFocus() } }
         }
     }
 }
@@ -139,10 +133,10 @@ struct StartFocusButton: View {
     var body: some View {
         let active = store.focus?.active
         if let a = active, !a.isBreak {
-            Text(a.ref == ref ? "◉ Focusing" : "◉ Focus running").font(Skin.sans(11, .semibold)).textCase(.uppercase)
-                .foregroundColor(Skin.green).opacity(a.ref == ref ? 1 : 0.4)
+            Text(a.ref == ref ? "Focusing" : "Focus running").font(Skin.caption)
+                .foregroundStyle(Skin.green).opacity(a.ref == ref ? 1 : 0.5)
         } else {
-            NavButton(label: "▶ Start focus · \(store.focusLength)m") { Task { await store.startFocus(ref: ref) } }
+            NavButton(label: "Start focus · \(store.focusLength)m") { Task { await store.startFocus(ref: ref) } }
         }
     }
 }
@@ -208,38 +202,39 @@ struct FocusPage: View {
     var body: some View {
         let s = store.focusStats
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 16) {
-                    Panel("Pomodoro") { FocusWidget(size: 240).frame(maxWidth: .infinity) }.frame(width: 340)
-                    VStack(spacing: 14) {
-                        HStack(spacing: 14) {
-                            Tile(icon: "timer", title: "Today", value: "\(s?.minutesToday ?? 0)m", sub: "\(s?.finishedToday ?? 0) blocks done", color: Skin.green)
-                            Tile(icon: "calendar", title: "7 days", value: "\(s?.minutes7 ?? 0)m",
+            VStack(alignment: .leading, spacing: 14) {
+                PlanHeader("Focus")
+                HStack(alignment: .top, spacing: 12) {
+                    Panel("Pomodoro") { FocusWidget(size: 220).frame(maxWidth: .infinity) }.frame(width: 320)
+                    VStack(spacing: 12) {
+                        HStack(spacing: 12) {
+                            Tile(title: "Today", value: "\(s?.minutesToday ?? 0)m", sub: "\(s?.finishedToday ?? 0) blocks done", color: Skin.green)
+                            Tile(title: "7 days", value: "\(s?.minutes7 ?? 0)m",
                                  sub: s?.vsPrevWeek.map { String(format: "%+d%% vs week before", $0) } ?? "no week before", color: Skin.blue)
-                            Tile(icon: "flame.fill", title: "Focus streak", value: Formatting.days(s?.streak ?? 0), sub: "days with a finished block", color: Skin.amber)
+                            Tile(title: "Focus streak", value: Formatting.days(s?.streak ?? 0), sub: "days with a finished block", color: Skin.amber)
                         }
-                        HStack(spacing: 14) {
-                            Tile(icon: "checkmark.seal.fill", title: "Completion", value: s?.completionRate.map { "\($0)%" } ?? "-",
+                        HStack(spacing: 12) {
+                            Tile(title: "Completion", value: s?.completionRate.map { "\($0)%" } ?? "-",
                                  sub: "\(s?.finished ?? 0) of \(s?.rated ?? 0) blocks finished", color: Skin.purple)
-                            Tile(icon: "ruler", title: "Avg block", value: "\(s?.avgFinished ?? 0)m", sub: "of finished blocks", color: Skin.red)
-                            Tile(icon: "cup.and.saucer.fill", title: Skin.wording.breaks, value: "\(s?.breaks ?? 0)", sub: "taken", color: Skin.blue)
+                            Tile(title: "Avg block", value: "\(s?.avgFinished ?? 0)m", sub: "of finished blocks", color: Skin.red)
+                            Tile(title: Skin.wording.breaks, value: "\(s?.breaks ?? 0)", sub: "taken", color: Skin.blue)
                         }
                     }
                 }
                 if let s {
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 12) {
                         Panel("Focus minutes · 30 days") { DayMinutesChart(days: s.dayMinutes) }
                         Panel("When you focus · weekday × hour") { Heatmap(grid: s.heatmap) }
                     }
-                    HStack(alignment: .top, spacing: 14) {
+                    HStack(alignment: .top, spacing: 12) {
                         Panel("By client · 30 days") { ClientMinutesChart(clients: s.clients) }
                         Panel("Sessions") { SessionList(sessions: s.sessions) }
                     }
                 } else {
-                    Text("No blocks yet.").font(Skin.sans(12)).opacity(0.5)
+                    planEmpty("No blocks yet.")
                 }
             }
-            .padding(20)
+            .planColumn(width: 1100)
         }
     }
 }
@@ -258,7 +253,7 @@ private struct DayMinutesChart: View {
         .chartForegroundStyleScale(["finished": Skin.green, "abandoned": Skin.red.opacity(0.6)])
         .chartXScale(domain: from...to)
         .chartLegend(position: .top, alignment: .leading)
-        .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { AxisValueLabel(format: .dateTime.day().month(.abbreviated)).font(Skin.sans(9)) } }
+        .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { AxisValueLabel(format: .dateTime.day().month(.abbreviated)).font(Skin.micro).foregroundStyle(Skin.dim) } }
         .frame(height: 180)
     }
 }
@@ -274,10 +269,10 @@ private struct Heatmap: View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(0..<7, id: \.self) { r in
                 HStack(spacing: 3) {
-                    Text(Self.names[r]).font(Skin.sans(9)).opacity(0.5).frame(width: 28, alignment: .leading)
+                    Text(Self.names[r]).font(Skin.micro).foregroundStyle(Skin.dim).frame(width: 28, alignment: .leading)
                     ForEach(Array(hours), id: \.self) { h in
                         let m = grid[r][h], k = Double(m) / top
-                        RoundedRectangle(cornerRadius: 2).fill(m == 0 ? Skin.ink.opacity(0.05) : Skin.green.opacity(0.25 + 0.75 * k))
+                        RoundedRectangle(cornerRadius: 2).fill(m == 0 ? Skin.line : Skin.green.opacity(0.25 + 0.75 * k))
                             .frame(width: 16, height: 16)
                             .help("\(Self.names[r]) \(h):00 · \(m) min")
                     }
@@ -285,7 +280,7 @@ private struct Heatmap: View {
             }
             HStack(spacing: 3) {
                 Spacer().frame(width: 28)
-                ForEach(Array(hours), id: \.self) { h in Text(h % 3 == 0 ? "\(h)" : "").font(Skin.sans(8)).opacity(0.4).frame(width: 16) }
+                ForEach(Array(hours), id: \.self) { h in Text(h % 3 == 0 ? "\(h)" : "").font(Skin.sans(8)).foregroundStyle(Skin.faint).frame(width: 16) }
             }
         }
     }
@@ -299,9 +294,9 @@ private struct ClientMinutesChart: View {
         Chart(clients) { c in
             BarMark(x: .value("Minutes", c.minutes), y: .value("Client", store.title(account: c.name)), height: 14)
                 .foregroundStyle(Skin.account(store.hex(account: c.name))).cornerRadius(3)
-                .annotation(position: .trailing) { Text("\(c.minutes)m").font(Skin.sans(9)).opacity(0.6) }
+                .annotation(position: .trailing) { Text("\(c.minutes)m").font(Skin.micro).foregroundStyle(Skin.dim) }
         }
-        .chartYAxis { AxisMarks(preset: .extended, position: .leading) { AxisValueLabel(horizontalSpacing: 8).font(Skin.sans(10, .semibold)) } }
+        .chartYAxis { AxisMarks(preset: .extended, position: .leading) { AxisValueLabel(horizontalSpacing: 8).font(Skin.micro).foregroundStyle(Skin.soft) } }
         .frame(height: max(120, CGFloat(clients.count) * 26))
     }
 }
@@ -314,17 +309,17 @@ private struct SessionList: View {
         ScrollView {
             LazyVStack(spacing: 4) {
                 ForEach(sessions.prefix(80)) { s in
-                    let (icon, color): (String, Color) = s.isBreak ? ("cup.and.saucer.fill", Skin.blue)
-                        : s.outcome == "completed" ? ("checkmark.circle.fill", Skin.green) : ("xmark.circle", Skin.red)
+                    let (icon, color): (String, Color) = s.isBreak ? ("cup.and.saucer", Skin.blue)
+                        : s.outcome == "completed" ? ("checkmark.circle", Skin.green) : ("xmark.circle", Skin.red)
                     HStack(spacing: 10) {
-                        Text(s.started.formatted(.dateTime.month(.abbreviated).day().hour().minute())).font(Skin.sans(10)).opacity(0.5).frame(width: 110, alignment: .leading)
+                        Text(s.started.formatted(.dateTime.month(.abbreviated).day().hour().minute())).font(Skin.micro).foregroundStyle(Skin.dim).frame(width: 110, alignment: .leading)
                         Image(systemName: icon).foregroundColor(color)
-                        Text(title(s)).font(Skin.sans(11)).lineLimit(1)
+                        Text(title(s)).font(Skin.caption).foregroundStyle(Skin.ink).lineLimit(1)
                         Spacer()
-                        Text("\(s.actual)/\(s.planned)m").font(Skin.sans(10, .bold)).opacity(0.7)
+                        Text("\(s.actual)/\(s.planned)m").font(Skin.sans(10.5, .semibold)).foregroundStyle(Skin.soft)
                     }
                     .padding(.vertical, 5).padding(.horizontal, 8)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Skin.ink.opacity(0.03)))
+                    .background(Skin.win, in: RoundedRectangle(cornerRadius: 6))
                 }
             }
         }
