@@ -19,6 +19,7 @@ struct WorkbenchScreen: View {
         }
         .task(id: ticket) {
             guard let ticket else { return }
+            model.onQuit = { if !nav.swipeBack() { nav.go(.home) } }
             await model.load(ticket: ticket)
             ladder.onTick = { [model] in model.reloadFromDisk() }
             await ladder.load(ticket: ticket)
@@ -60,6 +61,7 @@ struct WorkbenchScreen: View {
                     case .shape: ShapeView(shape: shape, project: model.project ?? model.repoName, repo: model.repoName) { ladder.center = .editor }
                     case .editor:
                         CodeEditor(model: model, skin: skin)
+                        if model.projection == nil { VimBar(vim: model.vim) }
                         hoverStrip
                         if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
                     }
@@ -224,5 +226,32 @@ struct WorkbenchScreen: View {
                 }.buttonStyle(.plain)
             }
         }
+    }
+}
+
+/// Under the editor: the mode, the command line or the last notice on the left, and the keys that fit now on the right.
+struct VimBar: View {
+    let vim: Vim
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(vim.status.isEmpty ? " " : vim.status).font(skin.font(.code, 11, .bold))
+                .foregroundColor(vim.message == nil ? skin.ink.primary : skin.ink.warn).lineLimit(1)
+            if !vim.pending.isEmpty { Text(vim.pending).font(skin.font(.code, 11, .bold)).foregroundColor(skin.ink.ink) }
+            Spacer(minLength: 12)
+            // A notice needs the room; the hints come back with the next key.
+            HStack(spacing: 10) {
+                ForEach(Array((vim.message == nil ? vim.hints : []).enumerated()), id: \.offset) { _, h in
+                    HStack(spacing: 4) {
+                        Text(h.key).font(skin.font(.code, 11, .bold)).foregroundColor(skin.ink.ink)
+                        Text(h.label).font(skin.font(.label, 11)).foregroundColor(skin.ink.muted)
+                    }
+                    .fixedSize()
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 5)
+        .background(skin.ink.shade.opacity(0.25))
     }
 }

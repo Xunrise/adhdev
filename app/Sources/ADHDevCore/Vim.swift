@@ -328,7 +328,7 @@ public struct Vim: Equatable, Sendable {
         case .insert: return [("Esc ⌃[", "normal mode")]
         case .visualLine: return [("j k { } G", "extend"), ("y", "copy"), ("Esc", "cancel")]
         case .normal:
-            return [("hjkl w b", "move"), ("gg G", "top, end"), ("{ }", "items"), ("i a o", "insert"), ("V", "select"), ("/", "search"), (":", "command")]
+            return [("hjkl", "move"), ("gg G", "ends"), ("{ }", "items"), ("i", "insert"), ("V", "select"), ("/", "search"), (":", "command")]
                 + (leader.isEmpty ? [] : [("␣", "more")])
         }
     }
