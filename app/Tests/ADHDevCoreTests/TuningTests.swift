@@ -89,7 +89,8 @@ struct TuningTests {
 
     @Test func tree() {
         typealias T = Tuning.Tree
-        #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [196, 22, 12, 12])
+        #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [216, 22, 12, 12])
         #expect(T.pathSteps == 14)
+        #expect(T.filterLimit == 200)
     }
 }

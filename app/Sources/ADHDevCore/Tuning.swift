@@ -259,11 +259,13 @@ public enum Tuning {
     /// The file tree over the editor's left margin, and the visit path beside its rows in Review.
     public enum Tree {
         /// The tree pinned in Review is this wide, so the tree and the path fit the margin beside the centred editor.
-        public static let reviewWidth = 196.0
+        public static let reviewWidth = 216.0
         public static let rowHeight = 22.0
         public static let indent = 12.0
         public static let stepWidth = 12.0
         /// A path keeps this many steps, the latest.
         public static let pathSteps = 14
+        /// A filter lists at most this many files.
+        public static let filterLimit = 200
     }
 }
