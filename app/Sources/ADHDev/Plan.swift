@@ -32,8 +32,8 @@ func sectionLabel(_ title: String) -> some View {
 
 // MARK: No task: the units board
 
-/// Plan with no task: the tickets you have open, the ones up next, what syncs in from Jira and GitHub, and (until the
-/// old screens move into units) a list of those screens.
+/// Plan with no task, the board section: the tickets you have open, the ones up next, what syncs in from Jira and
+/// GitHub, and which of those are the same work.
 struct UnitsBoard: View {
     @Environment(Navigator.self) private var nav
     @Environment(BoardStore.self) private var store
@@ -65,7 +65,7 @@ struct UnitsBoard: View {
         store.entries.values
             .filter { $0.item.source != "adhd" && $0.item.ticket == nil && !$0.item.isDone }
             .sorted { ($0.item.priority ?? 9, $0.item.ref) < ($1.item.priority ?? 9, $1.item.ref) }
-            .prefix(4).map { $0 }
+            .prefix(6).map { $0 }
     }
 
     var body: some View {
@@ -104,9 +104,16 @@ struct UnitsBoard: View {
                     ForEach(synced) { e in
                         Button { nav.go(.task(e.item.ref)) } label: { syncedRow(e) }.buttonStyle(.plain)
                     }
-                    Text("Synced, not required.").font(Skin.micro).foregroundStyle(Skin.dim)
-                    sectionLabel("Screens").padding(.top, 10)
-                    screens
+                    Text("Synced, not required. Click one to open it.").font(Skin.micro).foregroundStyle(Skin.dim)
+                    sectionLabel("Linked").padding(.top, 10)
+                    let links = SyncedItems.linked(Array(store.entries.values))
+                    if links.isEmpty { Text("Nothing is linked yet.").font(Skin.caption).foregroundStyle(Skin.dim) }
+                    ForEach(links) { l in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(l.label).font(Skin.mono(11)).foregroundStyle(Skin.soft)
+                            Text(l.note).font(Skin.caption).foregroundStyle(Skin.dim).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 .frame(width: 300, alignment: .leading)
             }
@@ -141,24 +148,12 @@ struct UnitsBoard: View {
         return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 SourceBadge(source: source)
-                Text(e.item.ref.split(separator: ":").last.map(String.init) ?? e.item.ref).font(Skin.sans(11.5, .semibold)).foregroundStyle(Skin.soft)
+                Text(SyncedItems.shortKey(e.item.ref)).font(Skin.sans(11.5, .semibold)).foregroundStyle(Skin.soft)
             }
             Text(e.item.title).font(Skin.sans(12.5)).foregroundStyle(Skin.ink).multilineTextAlignment(.leading)
-            Text("\(e.item.source == "jira" ? "Jira" : "GitHub") · \(e.project)").font(Skin.micro).foregroundStyle(Skin.dim)
+            Text(SyncedItems.subtitle(e)).font(Skin.micro).foregroundStyle(Skin.dim)
         }
-    }
-
-    /// The screens from before the shell, until story 10 moves them into units.
-    private var screens: some View {
-        let list: [(String, Screen)] = [
-            ("Home", .home), ("Tickets", .tickets), ("Now", .now), ("Today", .day(store.board?.today ?? "")),
-            ("Focus", .focus), ("Prep", .prep), ("History", .history), ("Chat", .chat(nil)), ("Settings", .settings),
-        ]
-        return VStack(alignment: .leading, spacing: 6) {
-            ForEach(list, id: \.0) { name, screen in
-                Button { nav.go(screen) } label: { Text(name).font(Skin.ui).foregroundStyle(Skin.soft) }.buttonStyle(.plain)
-            }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
 }
 
