@@ -682,6 +682,12 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| crate::workbench::files(&c.db()?, &str_arg(&a, "ticket")?),
     },
     Tool {
+        name: "code.lines",
+        desc: "Per-line git facts for a buffer as sent (unsaved edits included): which lines are added or modified against HEAD, which have removed text just above them, and the blame of the rest. `path` is relative to the ticket's repo. Returns {lines, added, modified, deleted (0-based lines), blame (one commit id or null per line; null = not in HEAD), commits: {id: {author, time, summary}}}",
+        params: &[("ticket", "ticket key"), ("path", "file path relative to the repo root"), ("text", "the buffer's text")],
+        run: |c, a| crate::code_lines::lines(&c.db()?, &a),
+    },
+    Tool {
         name: "pseudo.summarise",
         desc: "Claude's nested line ranges with one-line summaries for a file, cached by content. `path` is absolute, or relative to the repo of `ticket` when that is given. Returns {summary, nodes: [{start, end, summary, children}], secs, cached}; errors on a timeout (90 s) or a reply that is not the expected JSON. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
         params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to")],
@@ -1149,6 +1155,7 @@ mod tests {
             "unit.delete",
             "workbench.run",
             "workbench.files",
+            "code.lines",
             "pseudo.summarise",
             "auto.start",
             "auto.stop",

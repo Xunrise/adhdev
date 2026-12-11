@@ -2,6 +2,7 @@ pub mod acp;
 pub mod auto;
 pub mod board;
 pub mod cli;
+pub mod code_lines;
 pub mod connections;
 pub mod ctx;
 pub mod daemon;
