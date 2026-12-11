@@ -9,12 +9,15 @@ public struct CodeItem: Equatable, Sendable {
     public let end: Int
     /// The first paragraph of the doc comment, on one line; empty when there is none.
     public let doc: String
+    /// 0 for a top-level item, 1 for a method inside an impl, trait, module or class.
+    public let depth: Int
 
-    public init(name: String, start: Int, end: Int, doc: String = "") {
+    public init(name: String, start: Int, end: Int, doc: String = "", depth: Int = 0) {
         self.name = name
         self.start = start
         self.end = end
         self.doc = doc
+        self.depth = depth
     }
 
     public var length: Int { end - start + 1 }
@@ -24,11 +27,12 @@ extension Syntax {
     private static let itemTypes: Set<String> = [
         "function_item", "struct_item", "enum_item", "union_item", "impl_item", "trait_item", "mod_item", "const_item", "static_item",
         "type_item", "macro_definition", "class_declaration", "interface_declaration", "enum_declaration", "record_declaration",
-        "annotation_type_declaration",
+        "annotation_type_declaration", "method_declaration", "constructor_declaration",
     ]
 
     /// The top-level items of a Rust or Java file, from the syntax tree. Empty for other languages or unparsable text.
-    public static func items(_ text: String, path: String) -> [CodeItem] {
+    /// With `nested`, the functions inside impls, traits, modules and classes follow their container, one level down.
+    public static func items(_ text: String, path: String, nested: Bool = false) -> [CodeItem] {
         guard let config = config(for: path), let root = parse(text, config)?.rootNode else { return [] }
         let ns = text as NSString
         func endRow(_ n: Node) -> Int {
@@ -41,20 +45,30 @@ extension Syntax {
             if n.nodeType == "impl_item", let t = n.child(byFieldName: "type") { return "impl " + slice(t) }
             return n.child(byFieldName: "name").map(slice) ?? n.nodeType.map { $0.replacingOccurrences(of: "_item", with: "") } ?? "item"
         }
-        let kids = (0..<root.childCount).compactMap { root.child(at: $0) }.filter(\.isNamed)
+        let containers: Set<String> = ["impl_item", "trait_item", "mod_item", "class_declaration", "interface_declaration", "enum_declaration", "record_declaration"]
         var out: [CodeItem] = []
-        for (i, k) in kids.enumerated() where k.nodeType.map(itemTypes.contains) == true {
-            var start = startRow(k)
-            var docs: [String] = []
-            var j = i - 1
-            // Comments and attributes touching the item belong to it.
-            while j >= 0, let t = kids[j].nodeType, ["line_comment", "block_comment", "attribute_item", "marker_annotation", "annotation"].contains(t), endRow(kids[j]) + 1 >= start {
-                if t.hasSuffix("comment") { docs.insert(slice(kids[j]), at: 0) }
-                start = startRow(kids[j])
-                j -= 1
+        func collect(_ parent: Node, depth: Int) {
+            let kids = (0..<parent.childCount).compactMap { parent.child(at: $0) }.filter(\.isNamed)
+            for (i, k) in kids.enumerated() where k.nodeType.map(itemTypes.contains) == true {
+                var start = startRow(k)
+                var docs: [String] = []
+                var j = i - 1
+                // Comments and attributes touching the item belong to it.
+                while j >= 0, let t = kids[j].nodeType, ["line_comment", "block_comment", "attribute_item", "marker_annotation", "annotation"].contains(t), endRow(kids[j]) + 1 >= start {
+                    if t.hasSuffix("comment") { docs.insert(slice(kids[j]), at: 0) }
+                    start = startRow(kids[j])
+                    j -= 1
+                }
+                out.append(CodeItem(name: name(k), start: start, end: endRow(k), doc: docLine(docs), depth: depth))
+                if nested, depth == 0, let t = k.nodeType, containers.contains(t) {
+                    // the body is `declaration_list` (Rust) or `class_body` (Java): one more level of children
+                    for b in (0..<k.childCount).compactMap({ k.child(at: $0) }) where b.nodeType == "declaration_list" || b.nodeType?.hasSuffix("_body") == true {
+                        collect(b, depth: 1)
+                    }
+                }
             }
-            out.append(CodeItem(name: name(k), start: start, end: endRow(k), doc: docLine(docs)))
         }
+        collect(root, depth: 0)
         return out
     }
 

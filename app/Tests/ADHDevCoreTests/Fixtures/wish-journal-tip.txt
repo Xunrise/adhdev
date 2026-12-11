@@ -1,0 +1,17 @@
+cycle ok: I added the `WindowSize::HalfWidth` variant you wrote. It gets a doc com…
+
+I added the `WindowSize::HalfWidth` variant you wrote. It gets a doc comment and a 960×800 px size: half of the 1920 px screen width the code already assumes, at the same fixed height. `cargo check` passes. The one warning is that `HalfWidth` is never used, because `main.rs` still passes `FullWidth`.
+
+Why:
+- WindowSize::HalfWidth: You added the `HalfWidth` variant. Its new doc comment says it is half the screen width, and that the width is based on the same assumed 1920 px screen as `FullWidth`.
+- WindowSize::pixels: Adding `HalfWidth` stopped the match from compiling because it no longer covered every variant. It now returns 960×800 for `HalfWidth`.
+
+Triggered-by:
+src/browser.rs: +    HalfWidth,
+src/browser.rs: -        Self { url: url.to_owned() }
+src/browser.rs: +        Self {
+src/browser.rs: +            url: url.to_owned(),
+src/browser.rs: +        }
+
+Mode: prototype
+

@@ -14,3 +14,19 @@ extension Tuning {
         public static let linesDelay = 0.4
     }
 }
+
+extension Tuning {
+    /// wishlang-style writing: the gutter marks, the notes in the margin and their hover.
+    public enum Wish {
+        /// Generated lines show at this strength; the last cycle's lines at full strength.
+        public static let generatedAlpha = 0.35
+        /// A note's width, the gap a taller note leaves before the next, and how long a left note stays after the pointer.
+        public static let noteWidth = 250.0
+        public static let noteGap = 8.0
+        public static let linger = 0.3
+        /// The trigger dot's diameter in the gutter.
+        public static let dot = 5.0
+        /// The pause after the last edit before `wish/fileState` is asked again.
+        public static let stateDelay = 0.3
+    }
+}
