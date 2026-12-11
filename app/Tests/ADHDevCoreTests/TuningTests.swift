@@ -91,4 +91,10 @@ struct TuningTests {
         typealias T = Tuning.Spots
         #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
     }
+
+    @Test func tree() {
+        typealias T = Tuning.Tree
+        #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [196, 22, 12, 12])
+        #expect(T.pathSteps == 14)
+    }
 }
