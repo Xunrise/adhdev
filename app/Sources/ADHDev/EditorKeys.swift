@@ -74,6 +74,17 @@ final class EditorKeys {
         tv.redraw()
     }
 
+    /// A mouse drag across text selects whole lines, as V does (the pill and zf then work on it). The drag began on the
+    /// line at `start` (a character offset); the caret goes to the line it ended on. Inside insert mode a drag stays text.
+    func selectDragged(from start: Int, in tv: CodeTextView) {
+        guard vim.mode == .normal else { return }
+        let sel = tv.selectedRange()
+        let (anchor, caret) = TextLines.dragged(selection: sel.location..<NSMaxRange(sel), from: start, starts: tv.lineStarts)
+        _ = vim.handle(.char("V"))
+        tv.visualAnchor = anchor
+        tv.go(toLine: caret)
+    }
+
     // MARK: The hint bar
 
     var status: String? { vim.mode == .insert ? "-- INSERT --" : vim.mode == .visualLine ? "-- VISUAL LINE --" : nil }

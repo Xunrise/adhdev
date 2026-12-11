@@ -8,6 +8,8 @@ struct GutterMark {
         case bar(x: CGFloat, width: CGFloat)
         /// The small ▶ above a line: lines were removed there.
         case wedge(x: CGFloat)
+        /// The eye in the first column: slashed while the block under its card is blurred. Clicking it toggles the blur.
+        case eye(blurred: Bool)
     }
 
     let line: Int
@@ -28,7 +30,7 @@ struct MinimapTick {
 /// knows. `WorkbenchModel.markSources` runs them in order: marks and ticks of all of them are drawn, while for a card's
 /// edge and for the caret's trailing text the first source with an answer wins (so a later story puts its own source first
 /// where it replaces another's, as wishlang replaces blame with the why).
-protocol MarkSource {
+@MainActor protocol MarkSource {
     func gutter(line: Int) -> [GutterMark]
     func ticks() -> [MinimapTick]
     /// The colour of the minimap card covering `lines`; nil leaves it to the next source (the neutral edge at the end).

@@ -67,6 +67,7 @@ extension CodeTextView {
     func redraw() {
         needsDisplay = true
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
+        veilOverlay.showPill(lines: model?.projection == nil ? visualLines : nil) { [weak self] in self?.blurSelection() }
     }
 
     /// Normal mode never rests the caret past a line's last character, which a click can do.
