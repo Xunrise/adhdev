@@ -201,25 +201,33 @@ public struct WishFile: Sendable {
         }
     }
 
-    /// The note for the block a line is in: a title, the reason, and the cause and effect of the last cycle.
-    public func note(_ line: Int) -> WishNote {
+    /// The note for the block a line is in, as inline markdown: wishlang's own account of a generated block (its hover, with the
+    /// edit that caused it), or the cause and effect of the last cycle on your line that triggered it, or just "yours".
+    /// SwiftUI's markdown is inline only, so fenced diff lines become code spans of their own.
+    public func detail(_ line: Int, unsaved: Bool = false) -> String {
         let file = (path as NSString).lastPathComponent
+        var out: [String] = []
         if triggerLines.contains(line), let c = cycle {
+            out.append("✎ **Yours**, and it triggered the last cycle")
+            out.append(c.summary)
             let changed = c.files.filter { !$0.hasPrefix(".wish") }.sorted()
-            return WishNote(title: "✎ Yours, and it triggered the last cycle", body: [c.summary]
-                + (changed.isEmpty ? [] : ["Claude changed " + changed.joined(separator: ", ")]))
+            if !changed.isEmpty { out.append("Claude changed " + changed.map { "`\($0)`" }.joined(separator: ", ")) }
+        } else if let b = state.block(at: line), state.generated.contains(line) || state.prototype.contains(line) {
+            let hover = b.hover.components(separatedBy: "\n").filter { !$0.hasPrefix("```") }.map { l -> String in
+                // "src/browser.rs: +        Self {" becomes "+ Self {", the file kept only when it is another one.
+                guard let r = l.range(of: ": +") ?? l.range(of: ": -") else { return l }
+                let f = String(l[..<r.lowerBound]), sign = l[l.index(r.lowerBound, offsetBy: 2)]
+                let code = l[r.upperBound...].trimmingCharacters(in: .whitespaces)
+                return (f == path ? "" : "\((f as NSString).lastPathComponent) ") + "`\(sign) \(code)`"
+            }.joined(separator: "\n")
+            out.append(hover.isEmpty ? "⚙ **Generated**" : hover)
+            if state.prototype.contains(line) { out.append("**Prototype:** still mocked; `wishlang implement` makes it real.") }
+            out.append("\(file) · lines \(b.start + 1)–\(b.end + 1)")
+        } else {
+            out.append("✎ **Yours**" + (unsaved ? ", not saved yet" : ""))
+            if let p = state.pending[line] { out.append("✦ The next cycle will generate " + p.map { "`\($0)`" }.joined(separator: ", ")) }
         }
-        if let b = state.block(at: line), state.generated.contains(line) || state.prototype.contains(line) {
-            let hover = WishHover(b.hover)
-            var body = hover.reason.isEmpty ? [] : [hover.reason]
-            body += hover.triggeredBy.map { ($0.file == path ? "" : (($0.file as NSString).lastPathComponent) + " ") + ($0.added ? "+ " : "− ") + $0.text.trimmingCharacters(in: .whitespaces) }
-            if state.prototype.contains(line) { body.append("Prototype: still mocked; `wishlang implement` makes it real.") }
-            body.append("\(file) · lines \(b.start + 1)–\(b.end + 1)")
-            return WishNote(title: hover.head.isEmpty ? "⚙ Generated" : hover.head, body: body)
-        }
-        var body: [String] = []
-        if let p = state.pending[line] { body.append("✦ The next cycle will generate " + p.joined(separator: ", ")) }
-        return WishNote(title: "✎ Yours", body: body)
+        return out.joined(separator: "\n\n")
     }
 
     /// The minimap edge of an item: amber if any of it is still a prototype, blue if Claude wrote most of it, none if yours.
@@ -233,8 +241,3 @@ public struct WishFile: Sendable {
 }
 
 public enum WishEdge: Equatable, Sendable { case yours, generated, prototype }
-
-public struct WishNote: Equatable, Sendable {
-    public let title: String
-    public let body: [String]
-}

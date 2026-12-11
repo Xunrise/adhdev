@@ -112,15 +112,17 @@ struct WishMarksTests {
 
     @Test func theNoteTellsTheReasonTheCauseAndWhereTheBlockIs() throws {
         let f = try file(try state("wish-filestate-browser"), cycle: try tip())
-        let n = f.note(40)
-        #expect(n.title.hasPrefix("⚙ generated"))
-        #expect(n.body.first?.hasPrefix("MinimalBrowser::show:") == true, "the reason comes first")
-        #expect(n.body.last == "browser.rs · lines 34–51")
-        let proto = f.note(11)
-        #expect(proto.body.contains { $0.hasPrefix("Prototype: still mocked") })
-        let yours = f.note(16)
-        #expect(yours.title == "✎ Yours, and it triggered the last cycle" && yours.body.last == "Claude changed src/browser.rs")
-        #expect(f.note(1) == WishNote(title: "✎ Yours", body: []))
+        let generated = f.detail(40).components(separatedBy: "\n\n")
+        #expect(generated.first?.hasPrefix("⚙ **generated**") == true, "wishlang's hover leads")
+        #expect(generated.last == "browser.rs · lines 34–51")
+        #expect(!f.detail(40).contains("```"), "inline markdown only: fences are gone")
+        #expect(f.detail(40).contains("`+ MinimalBrowser::Open"), "a diff line becomes a code span, the file dropped when it is this one")
+        #expect(f.detail(11).contains("**Prototype:** still mocked"))
+        let yours = f.detail(16).components(separatedBy: "\n\n")
+        #expect(yours.first == "✎ **Yours**, and it triggered the last cycle" && yours.last == "Claude changed `src/browser.rs`")
+        #expect(f.detail(1) == "✎ **Yours**" && f.detail(1, unsaved: true) == "✎ **Yours**, not saved yet")
+        let p = WishFile(state: try state("wish-filestate-pending"), cycle: nil, path: "src/browser.rs", lines: try browserLines() + ["", "x", "    MinimalBrowser::reload_all();"])
+        #expect(p.detail(66) == "✎ **Yours**\n\n✦ The next cycle will generate `MinimalBrowser::reload_all`")
     }
 
     @Test func aMinimapEdgeSaysWhoWroteMostOfAnItem() throws {
@@ -152,13 +154,28 @@ struct WishViewTests {
         #expect(f.runs(.hideGenerated)[0].label.hasPrefix("generated · 11 lines · I added src/browser.rs"))
     }
 
+    @Test func hiddenRunsBecomeVeilsOnTheirFirstLine() throws {
+        let f = try file(try state("wish-filestate-browser"))
+        let v = f.veils(.hidePrototype)
+        #expect(v.map(\.kind) == [.prototype, .prototype] && v.map { [$0.sig, $0.from, $0.to] } == [[11, 11, 11], [38, 38, 49]])
+        #expect(v[1].summary?.hasPrefix("prototype · 12 lines · ") == true && v[1].hint == nil)
+        #expect(f.veils(.hideGenerated).allSatisfy { $0.kind == .generated } && f.veils(.all).isEmpty)
+    }
+
+    @Test func piecesKeepTheirLinesAndHiddenRunsThatTouchOneGiveWay() {
+        let piece = Veil(kind: .piece, sig: 5, from: 5, to: 9, summary: "mine")
+        let touching = Veil(kind: .generated, sig: 8, from: 8, to: 12, summary: "g")
+        let apart = Veil(kind: .prototype, sig: 20, from: 20, to: 22, summary: "p")
+        #expect(Veils.firm(pieces: [piece], wish: [touching, apart]) == [piece, apart])
+    }
+
     @Test func bracesStopAtWhatTheViewLeavesVisibleAndAfterEachCard() throws {
         let f = try file(try state("wish-filestate-browser"))
         let items = [CodeItem(name: "WindowSize", start: 4, end: 16), CodeItem(name: "MinimalBrowser", start: 19, end: 50),
                      CodeItem(name: "open", start: 26, end: 31, depth: 1), CodeItem(name: "pixels", start: 56, end: 63, depth: 1)]
         #expect(f.stops(items: items, view: .all) == [4, 19], "no view: the top-level items")
         // generated hidden: the items start inside generated runs, so only the lines after each card stop
-        #expect(f.stops(items: items, view: .hideGenerated) == [11, 16, 28, 38, 64].filter { $0 < 65 })
+        #expect(f.stops(items: items, view: .hideGenerated) == [11, 16, 28, 38], "a blank line after the last card is no stop")
         #expect(f.stops(items: items, view: .hidePrototype) == [4, 12, 19, 26, 50, 56])
     }
 
@@ -208,6 +225,9 @@ struct WishNotesTests {
 struct WishTuningTests {
     @Test func wish() {
         typealias T = Tuning.Wish
-        #expect([T.generatedAlpha, T.noteWidth, T.noteGap, T.linger, T.dot, T.stateDelay] == [0.35, 250, 8, 0.3, 5, 0.3])
+        #expect([T.stripeX, T.stripeW, T.generatedAlpha, T.freshAlpha, T.prototypeAlpha, T.dot, T.dotX] == [18, 2, 0.3, 0.9, 0.5, 5, 16.5])
+        #expect([T.hitFrom, T.hitTo, T.pendingAlpha, T.pendingTrail] == [15, 24, 0.8, 12])
+        #expect([T.noteWidth, T.noteInsetH, T.noteInsetV, T.noteGap, T.noteEdge, T.notePinnedEdge, T.notePinnedAlpha] == [340, 16, 10, 8, 1, 2, 0.6])
+        #expect([T.noteFontSize, T.noteLineSpacing, T.linger, T.statusW, T.stateDelay] == [12, 2, 0.3, 420, 0.3])
     }
 }
