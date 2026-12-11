@@ -194,8 +194,7 @@ struct CodeEditor: NSViewRepresentable {
             guard let tv = n.object as? CodeTextView else { return }
             MainActor.assumeIsolated { model.caretMoved(to: tv.selectedRange().location) }
             tv.markBrackets()
-            tv.needsDisplay = true
-            ruler?.needsDisplay = true
+            tv.redraw()
         }
     }
 }
@@ -269,7 +268,8 @@ final class CodeTextView: NSTextView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         drawCaret()
-        guard selectedRange().length == 0, let text = model?.caretText, let r = caretLineRect() else { return }
+        // As the design: no blame while a selection is made (the pill sits there) or while typing.
+        guard selectedRange().length == 0, visualAnchor == nil, keys?.vim.mode != .insert, let text = model?.caretText, let r = caretLineRect() else { return }
         let pad: CGFloat = 24, trail: CGFloat = 8
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail

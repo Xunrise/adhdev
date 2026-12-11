@@ -45,9 +45,7 @@ final class BlurBand: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layerUsesCoreImageFilters = true
-        // Clamped first, so the edge rows blur against their own edge pixels and not against nothing.
-        backgroundFilters = [CIFilter(name: "CIAffineClamp", parameters: [kCIInputTransformKey: NSAffineTransform()])!,
-                             CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: Tuning.Veil.blurRadius])!]
+        backgroundFilters = [CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: Tuning.Veil.blurRadius])!]
     }
 
     required init?(coder: NSCoder) { fatalError("unused") }
@@ -77,6 +75,7 @@ final class VeilOverlay {
     private var onPill: (() -> Void)?
     private var views: [NSView] = []
     private var pillView: NSView?
+    private var caretView: NSView?
     private var width: CGFloat = 0
 
     init(textView: CodeTextView) { self.textView = textView }
@@ -106,6 +105,19 @@ final class VeilOverlay {
             views.append(host)
         }
         placePill()
+        textView.redraw()
+    }
+
+    /// The caret in a block that is blurred by hand stays sharp, over the blur and the card, as the design draws it.
+    func showCaret(_ rect: NSRect?, line: Int, color: NSColor) {
+        caretView?.removeFromSuperview()
+        caretView = nil
+        guard let rect, shown.contains(where: { $0.from <= line && line <= $0.to }) else { return }
+        let v = NSView(frame: rect)
+        v.wantsLayer = true
+        v.layer?.backgroundColor = color.cgColor
+        textView.addSubview(v)
+        caretView = v
     }
 
     /// The pill at the end of a selection's last row.

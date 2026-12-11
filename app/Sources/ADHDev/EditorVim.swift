@@ -68,6 +68,7 @@ extension CodeTextView {
         needsDisplay = true
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
         veilOverlay.showPill(lines: model?.projection == nil ? visualLines : nil) { [weak self] in self?.blurSelection() }
+        veilOverlay.showCaret(keys == nil ? nil : caretRect(), line: caretLine, color: keys?.vim.mode == .insert ? caretBar : caretBlock)
     }
 
     /// Normal mode never rests the caret past a line's last character, which a click can do.
@@ -80,7 +81,7 @@ extension CodeTextView {
     }
 
     /// The caret's rect in view coordinates: a block on the character in normal mode, a bar between characters in insert.
-    private func caretRect() -> NSRect? {
+    func caretRect() -> NSRect? {
         guard let lm = layoutManager else { return nil }
         let ns = string as NSString
         let at = caretOffset
