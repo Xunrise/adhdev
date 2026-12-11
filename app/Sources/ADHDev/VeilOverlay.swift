@@ -13,7 +13,7 @@ final class VeilOverlay {
     private var built: [String] = []
     private(set) var veils: [Veil] = []
     private(set) var state = VeilState()
-    private var skin: Skin?
+    private(set) var skin: Skin?
     var onToggle: ((Veil) -> Void)?
 
     init(textView: CodeTextView) { self.textView = textView }
@@ -66,7 +66,7 @@ final class VeilOverlay {
             guard f.veil.summary != nil || f.veil.hint != nil else { continue }
             let veil = f.veil
             let indent = Self.indentWidth(of: tv.string, line: veil.from, starts: starts)
-            let card = VeilCard(summary: veil.summary, hint: veil.hint, skin: skin) { [weak self] in self?.onToggle?(veil) }
+            let card = VeilCard(kind: veil.kind, summary: veil.summary, hint: veil.hint, skin: skin) { [weak self] in self?.onToggle?(veil) }
             let x = tv.textContainerOrigin.x + (tc.lineFragmentPadding) + indent
             card.frame = NSRect(x: x, y: f.first.minY + 1, width: min(card.fitting, max(60, tv.bounds.width - x - 12)), height: f.first.height - 2)
             tv.addSubview(card)
@@ -111,18 +111,20 @@ final class BlurView: NSView {
 final class VeilCard: NSView {
     private let text: NSAttributedString
     private let skin: Skin
+    private let accent: NSColor
     private let action: () -> Void
     private let barWidth = Tuning.Veil.cardBarWidth
     private let pad: CGFloat = 8
     override var isFlipped: Bool { true }
 
-    init(summary: String?, hint: String?, skin: Skin, action: @escaping () -> Void) {
+    init(kind: Veil.Kind, summary: String?, hint: String?, skin: Skin, action: @escaping () -> Void) {
         self.skin = skin
         self.action = action
         let font = NSFont.systemFont(ofSize: Tuning.Veil.cardFontSize, weight: .regular)
+        self.accent = NSColor(kind == .piece ? skin.ink.xp : skin.ink.primary)
         let out = NSMutableAttributedString()
         if let summary {
-            out.append(NSAttributedString(string: "≈ ", attributes: [.font: font, .foregroundColor: NSColor(skin.ink.primary)]))
+            out.append(NSAttributedString(string: kind == .piece ? "◆ " : "≈ ", attributes: [.font: font, .foregroundColor: accent]))
             out.append(NSAttributedString(string: summary, attributes: [.font: NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask), .foregroundColor: NSColor(skin.ink.ink)]))
         }
         if let hint {
@@ -142,11 +144,42 @@ final class VeilCard: NSView {
         NSColor(skin.ink.bg).withAlphaComponent(0.94).setFill()
         let shape = NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4)
         shape.fill()
-        NSColor(skin.ink.primary).setFill()
+        accent.setFill()
         NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: barWidth, height: bounds.height), xRadius: 1.5, yRadius: 1.5).fill()
         let size = text.size()
         text.draw(with: NSRect(x: barWidth + pad, y: (bounds.height - size.height) / 2, width: bounds.width - barWidth - pad * 1.5, height: size.height),
                   options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
+    }
+
+    override func mouseDown(with event: NSEvent) { action() }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
+
+/// "Blur as one", offered after dragging a selection over lines: a click makes the selection a piece.
+final class PiecePill: NSView {
+    private let text: NSAttributedString
+    private let skin: Skin
+    private let action: () -> Void
+    override var isFlipped: Bool { true }
+
+    init(skin: Skin, action: @escaping () -> Void) {
+        self.skin = skin
+        self.action = action
+        text = NSAttributedString(string: "◆ Blur as one", attributes: [
+            .font: NSFont.systemFont(ofSize: Tuning.Veil.cardFontSize - 1, weight: .semibold), .foregroundColor: NSColor(skin.ink.xp)])
+        super.init(frame: .zero)
+        frame.size = NSSize(width: ceil(text.size().width) + 20, height: 22)
+    }
+
+    required init?(coder: NSCoder) { fatalError("unused") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor(skin.ink.bg).setFill()
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 11, yRadius: 11)
+        shape.fill()
+        NSColor(skin.ink.xp).withAlphaComponent(0.7).setStroke()
+        shape.stroke()
+        text.draw(at: NSPoint(x: 10, y: (bounds.height - text.size().height) / 2))
     }
 
     override func mouseDown(with event: NSEvent) { action() }
