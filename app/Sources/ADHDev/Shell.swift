@@ -24,7 +24,7 @@ struct Shell: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipped()
                         .background(Skin.bg)
-                    HintBar(hints: hints)
+                    HintBar(hints: hints, status: tree?.focused == true ? "-- FILES --" : nil, prompt: tree?.prompt.map { "/" + $0 })
                 }
             }
         }
@@ -49,12 +49,16 @@ struct Shell: View {
         }
     }
 
+    /// The file tree of the unit on screen, when it can have the keys.
+    private var tree: TreeModel? { ws.mode == .plan ? nil : ws.activeTree }
+
     /// The keys that do something here and now.
     private var hints: [(String, String)] {
         if ws.switcher != nil { return [("release ⌥", "switch"), ("Tab", "next"), ("⇧Tab", "back"), ("Esc", "stay")] }
         guard ws.active != nil else {
             return [("⌥Tab", "open units"), ("o", "new task"), ("j k ⏎", "move, open"), ("⌘K", "anything"), ("?", "all keys")]
         }
+        if tree?.focused == true { return TreeKeys.hints }
         if ws.mode == .plan { return [("⌘↵", "start now"), ("⌥Tab", "switch unit"), ("⌘2", "Code")] }
         return [("⌘1–3", "modes"), ("⌥Tab", "units"), ("⌘\\", "files"), ("⌘L", "ladder"), ("⌘S", "save"),
                 ("⌘R", "run unit"), ("⌘B", "check"), ("⌘K", "anything")]
@@ -192,9 +196,21 @@ struct Kbd: View {
 
 struct HintBar: View {
     let hints: [(String, String)]
+    /// The mode the keys are in ("-- FILES --"), and a command line being typed (the tree's filter).
+    var status: String?
+    var prompt: String?
     var body: some View {
         HStack(spacing: 18) {
-            ForEach(hints, id: \.0) { k, verb in HStack(spacing: 6) { Kbd(k); Text(verb) } }
+            if let status, prompt == nil { Text(status).font(Skin.mono(11, .semibold)).foregroundStyle(Skin.blue) }
+            if let prompt {
+                HStack(spacing: 0) {
+                    Text(prompt).font(Skin.mono(12)).foregroundStyle(Skin.ink)
+                    Rectangle().fill(Skin.blue).frame(width: 7, height: 14)
+                }
+                Text("↵ keep the filter · Esc cancel").foregroundStyle(Skin.faint)
+            } else {
+                ForEach(hints, id: \.0) { k, verb in HStack(spacing: 6) { Kbd(k); Text(verb) } }
+            }
             Spacer()
         }
         .font(Skin.sans(11)).foregroundStyle(Skin.dim)
