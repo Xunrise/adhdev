@@ -70,11 +70,33 @@ fn summarise_with(conn: &Connection, bin: &str, file: &Path, timeout: Duration) 
     Ok(v)
 }
 
-/// Runs `claude -p` with the file on stdin and returns its stdout; kills it after `timeout`.
+/// The pseudocode call: the file on stdin, the schema and the prompt as arguments.
 fn claude(bin: &str, stdin: &str, cwd: Option<&Path>, timeout: Duration) -> Result<String> {
+    let args = [
+        "--setting-sources",
+        "project",
+        "--strict-mcp-config",
+        "--output-format",
+        "json",
+        "--json-schema",
+        SCHEMA,
+        PROMPT,
+    ];
+    run_claude(bin, &args, stdin, cwd, timeout)
+}
+
+/// Runs `claude -p` (haiku, no tools, no session) with `args` after those and `stdin` as input; returns its stdout and
+/// kills it after `timeout`. `args` ends with the prompt.
+pub(crate) fn run_claude(
+    bin: &str,
+    args: &[&str],
+    stdin: &str,
+    cwd: Option<&Path>,
+    timeout: Duration,
+) -> Result<String> {
     let mut cmd = Command::new(bin);
-    cmd.args(["-p", "--model", "haiku", "--setting-sources", "project", "--tools", "", "--strict-mcp-config"])
-        .args(["--no-session-persistence", "--output-format", "json", "--json-schema", SCHEMA, PROMPT])
+    cmd.args(["-p", "--model", "haiku", "--tools", "", "--no-session-persistence"])
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
