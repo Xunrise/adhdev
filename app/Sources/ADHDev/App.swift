@@ -16,6 +16,9 @@ struct ADHDevApp: App {
             d.set(true, forKey: "migratedFromCockpit")
         }
         Prefs.register()
+        #if DEBUG
+        DebugHooks.hideWindowsIfHeadless()
+        #endif
         let board = BoardStore(), nav = Navigator()
         let fights = FightStore(board: board)
         nav.onOpen = { [weak board] in board?.opened($0) }
