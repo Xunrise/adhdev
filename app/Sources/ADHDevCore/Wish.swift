@@ -153,18 +153,21 @@ public struct WishFile: Sendable {
     public let path: String
     public let lines: [String]
 
+    /// Your lines in this file that triggered the last cycle: the first line whose trimmed text is the trigger's.
+    public let triggerLines: Set<Int>
+
     public init(state: WishState, cycle: WishCycle?, path: String, lines: [String]) {
         self.state = state
         self.cycle = cycle
         self.path = path
         self.lines = lines
-    }
-
-    /// Your lines in this file that triggered the last cycle: the first line whose trimmed text is the trigger's.
-    public var triggerLines: Set<Int> {
-        guard let cycle else { return [] }
-        let trimmed = lines.map { $0.trimmingCharacters(in: .whitespaces) }
-        return Set(cycle.triggers.filter { $0.file == path }.compactMap { t in trimmed.firstIndex(of: t.text) })
+        let mine = cycle?.triggers.filter { $0.file == path } ?? []
+        if mine.isEmpty {
+            triggerLines = []
+        } else {
+            let trimmed = lines.map { $0.trimmingCharacters(in: .whitespaces) }
+            triggerLines = Set(mine.compactMap { t in trimmed.firstIndex(of: t.text) })
+        }
     }
 
     public func mark(_ line: Int) -> WishMark {
