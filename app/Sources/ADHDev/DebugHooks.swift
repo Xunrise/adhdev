@@ -18,7 +18,7 @@ import SwiftUI
 /// - `ADHDEV_HEADLESS=1` makes every window invisible and click-through and never activates the app, so nothing is taken from the
 ///   user's screen; drive it with `ADHDEV_KEYS` and read it with `ADHDEV_SNAP`;
 /// - `ADHDEV_QUIT_AFTER=<seconds>` quits the app that long after launch (for runs started in the background);
-/// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `%x` is ⌥x, `~r` ⏎, `~e` esc, `~t` tab, `_` space,
+/// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x (`^T` is ⌃Tab, `^B` ⌃⇧Tab), `@x` is ⌘x, `%x` is ⌥x, `~r` ⏎, `~e` esc, `~t` tab, `_` space,
 ///   `&` lets go of the modifiers (⌥ up), `#` writes the next numbered snapshot (`<ADHDEV_SNAP>` with `-1`, `-2`… before `.png`),
 ///   and a space waits 1.5 s.
 @MainActor
@@ -128,7 +128,9 @@ extension DebugHooks {
                 } else if "^@%~".contains(c), let k = chars.popFirst() {
                     s = String(k)
                     switch c {
-                    case "^": flags = .control
+                    case "^":
+                        flags = .control
+                        if k == "T" || k == "B" { (code, s) = (48, "\t"); if k == "B" { flags.insert(.shift) } }
                     case "@": flags = .command
                     case "%": flags = .option; if k == "t" { (code, s) = (48, "\t") }
                     default: (code, s) = k == "r" ? (36, "\r") : k == "t" ? (48, "\t") : (53, "\u{1b}")

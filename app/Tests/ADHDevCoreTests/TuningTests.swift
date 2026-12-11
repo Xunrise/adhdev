@@ -29,6 +29,10 @@ struct TuningTests {
         #expect(T.barFillSteps == 8)
     }
 
+    @Test func vim() {
+        #expect(Tuning.Vim.pageOverlap == 2)
+    }
+
     @Test func focus() {
         typealias T = Tuning.Focus
         #expect(T.presets == [15, 25, 50] && T.initial == 25)
@@ -85,5 +89,16 @@ struct TuningTests {
     @Test func shell() {
         typealias T = Tuning.Shell
         #expect(T.switcherLimit == 6)
+    }
+
+    @Test func spots() {
+        typealias T = Tuning.Spots
+        #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
+    }
+
+    @Test func tree() {
+        typealias T = Tuning.Tree
+        #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [196, 22, 12, 12])
+        #expect(T.pathSteps == 14)
     }
 }

@@ -118,6 +118,25 @@ public enum Tuning {
         public static let switcherLimit = 6
     }
 
+    /// ⌃Tab, the pins and the editor header's tiles and dots.
+    public enum Spots {
+        public static let pins = 4
+        /// Spots remembered per ticket.
+        public static let recent = 12
+        /// Dots shown in the editor header.
+        public static let dots = 4
+        /// A ⌃Tab flick jumps back without the panel; holding ⌃ past this long shows it.
+        public static let hudDelay: TimeInterval = 0.18
+        /// Lines of code in the panel's preview.
+        public static let previewLines = 12
+    }
+
+    /// The editor's vim layer.
+    public enum Vim {
+        /// Lines ⌃f and ⌃b keep from the page they leave.
+        public static let pageOverlap = 2
+    }
+
     /// The pomodoro widget.
     public enum Focus {
         public static let presets = [15, 25, 50]
@@ -254,5 +273,16 @@ public enum Tuning {
         public static let editorW = 760.0
         public static let fileTreeW = 250.0
         public static let minimapW = 176.0
+    }
+
+    /// The file tree over the editor's left margin, and the visit path beside its rows in Review.
+    public enum Tree {
+        /// The tree pinned in Review is this wide, so the tree and the path fit the margin beside the centred editor.
+        public static let reviewWidth = 196.0
+        public static let rowHeight = 22.0
+        public static let indent = 12.0
+        public static let stepWidth = 12.0
+        /// A path keeps this many steps, the latest.
+        public static let pathSteps = 14
     }
 }

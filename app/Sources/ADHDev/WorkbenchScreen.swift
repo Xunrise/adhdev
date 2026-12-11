@@ -9,6 +9,7 @@ struct WorkbenchScreen: View {
     @Environment(Navigator.self) private var nav
     @Environment(FightStore.self) private var fights
     @Environment(WorkspaceStore.self) private var ws
+    @Environment(SpotStore.self) private var spots
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
     @State private var expanded: Set<String> = []
@@ -45,6 +46,10 @@ struct WorkbenchScreen: View {
             await model.load(ticket: ticket)
             if let root = model.root { ws.remember(root: root, of: ticket) }
             restore(shownMode)
+            // Spots start here, so the file `load` opened before the saved place came back is not remembered.
+            spots.bind(ticket: ticket, here: { [model] in model.here }, go: { [model] in model.jump(to: $0.file, line: $0.line - 1, character: 0) })
+            model.onLeave = { [spots] in spots.visit($0) }
+            bindSpotKeys()
             ladder.onTick = { [model] in model.reloadFromDisk() }
             await ladder.load(ticket: ticket)
             #if DEBUG
@@ -61,11 +66,24 @@ struct WorkbenchScreen: View {
             // The HUD previews where each ticket was left, this one included.
             if open { capture(shownMode) }
         }
+        .onChange(of: model.openPath) { _, _ in if let h = model.here { spots.visit(h) } }
         .onDisappear {
             capture(shownMode)
             ws.leave(ticket)
-            model.stop(); ladder.stop()
+            model.stop(); ladder.stop(); spots.unbind(ticket)
         }
+    }
+
+    /// ␣s the panel (held open), ␣a pin or unpin the open file, ␣1–4 the pinned files, ⌃o the previous spot. The editor's
+    /// leader tables list them in which-key (1–4 as one entry); ⌃Tab and ⌃1–4 are read by `SpotKeys`.
+    private func bindSpotKeys() {
+        let keys = ws.keys
+        keys.bind("␣s", "spots") { [spots] _ in spots.openSticky() }
+        keys.bind("␣a", "pin file") { [spots] _ in spots.togglePinHere() }
+        for n in 1...Tuning.Spots.pins {
+            keys.bind("␣\(n)", "pinned", whichKey: n == 1 ? .merged(key: "1–4", label: "pinned") : .hidden) { [spots] _ in spots.jump(slot: n - 1) }
+        }
+        keys.bind("⌃o", "back", hint: .init("⌃o", "back", order: 90)) { [spots] _ in spots.back() }
     }
 
     /// Saves where the editor is for the ticket's mode; Plan has no editor.
@@ -87,12 +105,13 @@ struct WorkbenchScreen: View {
     }
 
     #if DEBUG
-    /// `ADHDEV_WB_VIEW=<plan|code|review>`, `ADHDEV_WB_LADDER=1`, `ADHDEV_WB_TREE=1`, and the ladder's own hooks.
+    /// `ADHDEV_WB_VIEW=<plan|code|review>`, `ADHDEV_WB_LADDER=1`, `ADHDEV_WB_TREE=1`, `ADHDEV_WB_PIN=<files>`, and the ladder's own hooks.
     private func applyDebug() {
         let env = ProcessInfo.processInfo.environment
         if let m = env["ADHDEV_WB_VIEW"], let mode = WorkMode.allCases.first(where: { $0.label.lowercased() == m }) { ws.setMode(mode, for: ticket) }
         if env["ADHDEV_WB_LADDER"] == "1" { ws.ladderShown = true }
         if env["ADHDEV_WB_TREE"] == "1" { ws.treeShown = true }
+        for f in env["ADHDEV_WB_PIN"]?.split(separator: ",") ?? [] { spots.togglePin(String(f)) }
         ladder.applyDebug(env, wb: model, shape: ws.shape(for: ticket), fights: fights, workspace: ws)
     }
     #endif
@@ -132,7 +151,7 @@ struct WorkbenchScreen: View {
                     Color.clear.frame(maxWidth: .infinity)
                     VStack(spacing: 0) {
                         editorHeader
-                        CodeEditor(model: model)
+                        CodeEditor(model: model, keys: ws.keys)
                     }
                     .frame(width: Skin.editorW)
                     ZStack(alignment: .topLeading) {
@@ -170,6 +189,7 @@ struct WorkbenchScreen: View {
                     Text("\(model.problems.count) problems").font(Skin.caption).foregroundStyle(Skin.amber)
                 }.buttonStyle(.plain)
             }
+            SpotStrip()
         }
         .padding(.horizontal, 16).frame(height: Self.headerH)
     }

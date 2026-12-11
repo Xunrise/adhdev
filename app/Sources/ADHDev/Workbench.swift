@@ -150,6 +150,14 @@ final class WorkbenchModel {
         pendingScrollY = state.scroll
     }
 
+    /// Where the editor is, as a spot: the open file, the item around the caret and its (1-based) line.
+    var here: Spot? {
+        openPath.isEmpty ? nil : Spot(file: openPath, function: Spots.symbol(at: caretLine, in: text, path: openPath), line: caretLine, at: Date())
+    }
+
+    /// Called with the place just left when another file opens.
+    @ObservationIgnored var onLeave: ((Spot) -> Void)?
+
     /// Where the editor is now, to be saved against a ticket and mode.
     var place: WorkState? {
         openPath.isEmpty ? nil : WorkState(file: openPath, scroll: scrollY, cursor: caret, line: caretLine - 1)
@@ -160,6 +168,7 @@ final class WorkbenchModel {
     func open(_ path: String, selecting selection: NSRange? = nil) {
         guard let root else { return }
         if dirty { save() }
+        if path != openPath, let left = here { onLeave?(left) }
         guard let content = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else {
             error = "\(path) is not a text file"
             return
@@ -178,6 +187,14 @@ final class WorkbenchModel {
         if lspReady { didOpen(path) }
         refreshTokens()
         fileOpened()
+    }
+
+    /// `:e!`: the buffer goes back to what is on disk, edits and all.
+    func revert() {
+        guard let root, !openPath.isEmpty, let content = try? String(contentsOf: root.appendingPathComponent(openPath), encoding: .utf8) else { return }
+        edited(content)
+        saved = content
+        fileSaved()
     }
 
     /// An automatic run changes files behind the editor's back: take the new text when the buffer has no unsaved edits.
@@ -422,7 +439,7 @@ final class WorkbenchModel {
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret.
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<file[:line]>,…` opens those one second apart (what the spots remember).
     private func applyDebug(_ env: [String: String]) {
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
@@ -441,6 +458,15 @@ final class WorkbenchModel {
                 for _ in 0..<120 where pseudoSource.hasPrefix("indentation · waiting") { try? await Task.sleep(for: .milliseconds(500)) }
                 for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
+            }
+        }
+        if let list = env["ADHDEV_WB_OPEN"]?.split(separator: ",") {
+            Task {
+                for f in list {
+                    try? await Task.sleep(for: .seconds(1))
+                    let p = f.split(separator: ":")
+                    jump(to: String(p[0]), line: (p.count > 1 ? Int(p[1]) ?? 1 : 1) - 1, character: 0)
+                }
             }
         }
         if let r = env["ADHDEV_WB_REPLACE"], let at = r.range(of: "=>") {
