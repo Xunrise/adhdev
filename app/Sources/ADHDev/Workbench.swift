@@ -37,7 +37,9 @@ final class WorkbenchModel {
     private(set) var root: URL?
     private(set) var files: [String] = []
     private(set) var openPath = ""
-    private(set) var text = "" { didSet { testLines = TestFunctions.find(in: text) } }
+    private(set) var text = "" { didSet { testLines = TestFunctions.find(in: text); lineCount = TextLines.starts(text).count } }
+    /// Lines in the buffer (an empty last line after a final newline counts), for the minimap.
+    private(set) var lineCount = 1
     private(set) var saved = ""
     var dirty: Bool { text != saved }
     /// Shown in the header and the error strip: what went wrong loading or saving.
@@ -61,6 +63,51 @@ final class WorkbenchModel {
     @ObservationIgnored var scrollY = 0.0
     /// The unit test of the last run, for ⌘R when the caret isn't in one.
     private(set) var lastTest: String?
+
+    // MARK: Changes and the minimap
+
+    /// The buffer against HEAD, from the daemon; nil until the first answer and for a file outside git.
+    private(set) var changes: LineChanges?
+    /// Top-level items of the open file, for the minimap.
+    private(set) var items: [CodeItem] = []
+    /// The editor's scroll position and size, reported by the editor for the minimap.
+    private(set) var viewport = EditorViewport()
+    /// Where the minimap asks the editor to scroll to (points); the editor clears it.
+    var scrollTarget: Double?
+    /// What the ticket says about the file's items (★, descriptions); nothing sets it yet but a debug hook.
+    var taskItems = TaskItems()
+    /// Sources of marks that run before git's: later stories add theirs here.
+    var extraMarks: [any MarkSource] = []
+    @ObservationIgnored private var linesTask: Task<Void, Never>?
+
+    struct EditorViewport: Equatable {
+        var offset = 0.0
+        var height = 0.0
+    }
+
+    func scrolled(_ v: EditorViewport) { if v != viewport { viewport = v } }
+
+    var markSources: [any MarkSource] { extraMarks + [ChangeMarks(changes: changes)] }
+    /// The caret line's trailing text: the blame, unless another source has something to say there.
+    var caretText: String? { projection == nil ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil }
+    /// The minimap's card for what comes before the first item: Rust calls it `use …`, other languages say what it is.
+    var leadName: String { openPath.hasSuffix(".rs") ? "use …" : "imports" }
+
+    /// Asks the daemon again once the edits pause; an answer for a buffer that has moved on is dropped.
+    private func refreshLines(delay: Double = Tuning.Marks.linesDelay) {
+        linesTask?.cancel()
+        guard !openPath.isEmpty else { return }
+        let path = openPath, buffer = text, ticket = ticket
+        items = Syntax.items(buffer, path: path)
+        struct Args: Encodable { let ticket: String; let path: String; let text: String }
+        linesTask = Task {
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            let got = try? await api.tool("code.lines", Args(ticket: ticket, path: path, text: buffer), as: LineChanges.self)
+            guard !Task.isCancelled, path == openPath, buffer == text else { return }
+            changes = got
+        }
+    }
 
     // MARK: Pseudocode view
 
@@ -138,6 +185,7 @@ final class WorkbenchModel {
         lspStatus = "no language server"
         hoverTask?.cancel()
         tokenTask?.cancel()
+        linesTask?.cancel()
     }
 
     /// Back to where a ticket's mode was left: its file, caret and scroll.
@@ -174,6 +222,8 @@ final class WorkbenchModel {
         semanticTokens = []
         syntaxTokens = Syntax.highlights(text, path: path)
         mergeTokens()
+        changes = nil
+        refreshLines(delay: 0)
         ensureLSP(for: path)
         if lspReady { didOpen(path) }
         refreshTokens()
@@ -199,6 +249,7 @@ final class WorkbenchModel {
         mergeTokens()
         if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didChange(uri(openPath), text: text) }
         refreshTokens()
+        refreshLines()
         textEdited()
     }
 
@@ -443,6 +494,7 @@ final class WorkbenchModel {
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
             }
         }
+        if let f = env["ADHDEV_WB_ITEMS"], let d = try? Data(contentsOf: URL(fileURLWithPath: f)), let t = try? JSONDecoder().decode(TaskItems.self, from: d) { taskItems = t }
         if let r = env["ADHDEV_WB_REPLACE"], let at = r.range(of: "=>") {
             edited(text.replacingOccurrences(of: String(r[..<at.lowerBound]), with: String(r[at.upperBound...])))
         }
