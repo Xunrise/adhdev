@@ -92,4 +92,10 @@ struct TuningTests {
         typealias T = Tuning.Spots
         #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
     }
+
+    @Test func shell() {
+        typealias T = Tuning.Shell
+        #expect([T.editorWidth, T.ladderWidth, T.treeWidth, T.roleBand] == [860, 340, 210, 3])
+        #expect(T.switcherLimit == 6)
+    }
 }

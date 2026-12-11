@@ -1,18 +1,22 @@
 import ADHDevCore
 import SwiftUI
 
-/// The workbench: header, run toolbar, file tree, editor, hover strip, and the Output / Problems panel.
+/// The workbench of one ticket as Plan · Code · Review: a top bar (ticket chip, mode pill, tools), a role band, and below
+/// them Shape (Plan) or the one centred editor (Code, Review). The files and the ladder are tools that float over the
+/// margins and never push the editor.
 struct WorkbenchScreen: View {
     let ticket: String?
     @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
     @Environment(FightStore.self) private var fights
+    @Environment(WorkspaceStore.self) private var ws
     @Environment(SpotStore.self) private var spots
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
-    @State private var shape = ShapeModel()
     @State private var expanded: Set<String> = []
     @State private var key = ""
+    /// The mode whose editor state is live, so a switch saves the right one.
+    @State private var shownMode: WorkMode = .code
 
     var body: some View {
         Group {
@@ -20,22 +24,61 @@ struct WorkbenchScreen: View {
         }
         .task(id: ticket) {
             guard let ticket else { return }
+            ws.enter(ticket)
+            shownMode = ws.mode(ticket)
             spots.bind(ticket: ticket, here: { [model] in model.here }, go: { [model] in model.jump(to: $0.file, line: $0.line - 1, character: 0) })
             model.onLeave = { [spots] in spots.visit($0) }
             await model.load(ticket: ticket)
+            if let t = model.title { ws.remember(title: t, of: ticket) }
+            restore(ticket, shownMode)
             ladder.onTick = { [model] in model.reloadFromDisk() }
             await ladder.load(ticket: ticket)
             #if DEBUG
-            ladder.applyDebug(ProcessInfo.processInfo.environment, wb: model, shape: shape, fights: fights)
+            applyDebug(ticket)
             #endif
         }
+        .onChange(of: ticket.map { ws.mode($0) }) { _, new in
+            guard let ticket, let new, new != shownMode else { return }
+            capture(ticket, shownMode)
+            shownMode = new
+            restore(ticket, new)
+        }
+        .onChange(of: ws.switcher != nil) { _, open in
+            // The HUD previews where each ticket was left, this one included.
+            if open, let ticket { capture(ticket, shownMode) }
+        }
         .onAppear { SpotKeys.install(spots) }
-        .onDisappear { model.stop(); ladder.stop(); spots.unbind(); SpotKeys.remove() }
+        .onDisappear {
+            if let ticket { capture(ticket, shownMode); ws.leave(ticket) }
+            model.stop(); ladder.stop(); spots.unbind(); SpotKeys.remove()
+        }
         .onChange(of: model.openPath) { _, _ in if let h = model.here { spots.visit(h) } }
         .overlay {
             if let t = ticket, let c = spots.cycle, c.shown { SpotHUD(spots: spots.spots, selected: c.index, ticket: t, root: model.root) }
         }
     }
+
+    /// Saves where the editor is for a ticket's mode; Plan has no editor.
+    private func capture(_ ticket: String, _ mode: WorkMode) {
+        guard mode != .plan, model.ticket == ticket, let place = model.place else { return }
+        ws.save(place, ticket: ticket, mode: mode)
+    }
+
+    /// Puts the editor back where the ticket's mode was left. A mode with no place yet keeps the file that is open.
+    private func restore(_ ticket: String, _ mode: WorkMode) {
+        guard mode != .plan, let s = ws.workspace.restore(ticket: ticket, mode: mode, files: model.files) else { return }
+        model.restore(s)
+    }
+
+    #if DEBUG
+    private func applyDebug(_ ticket: String) {
+        let env = ProcessInfo.processInfo.environment
+        if let m = env["ADHDEV_WB_VIEW"], let mode = WorkMode.allCases.first(where: { $0.label.lowercased() == m }) { ws.setMode(mode, for: ticket) }
+        if env["ADHDEV_WB_LADDER"] == "1" { ws.ladderShown = true }
+        if env["ADHDEV_WB_TREE"] == "1" { ws.treeShown = true }
+        ladder.applyDebug(env, wb: model, shape: ws.shape(for: ticket), fights: fights, workspace: ws)
+    }
+    #endif
 
     /// No ticket yet: name one.
     private var picker: some View {
@@ -53,74 +96,126 @@ struct WorkbenchScreen: View {
     private func open() { nav.go(.workbench(key.trimmingCharacters(in: .whitespaces).uppercased())) }
 
     private func workbench(_ ticket: String) -> some View {
-        VStack(spacing: 0) {
-            header(ticket)
-            Divider().overlay(skin.ink.ink.opacity(0.1))
+        let mode = ws.mode(ticket)
+        return VStack(spacing: 0) {
+            topBar(ticket, mode)
+            Rectangle().fill(WorkChrome.roleColor(mode, skin)).frame(height: Tuning.Shell.roleBand)
             if let e = model.error { Text(e).font(skin.font(.label, 11)).foregroundColor(skin.ink.danger).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
-            HStack(spacing: 0) {
-                fileTree.frame(width: 210)
-                Divider().overlay(skin.ink.ink.opacity(0.1))
-                VStack(spacing: 0) {
-                    zoomBar
-                    Divider().overlay(skin.ink.ink.opacity(0.1))
-                    switch ladder.center {
-                    case .route: UnitRouteView(ladder: ladder)
-                    case .shape: ShapeView(shape: shape, project: model.project ?? model.repoName, repo: model.repoName) { ladder.center = .editor }
-                    case .editor:
-                        CodeEditor(model: model, skin: skin)
-                        hoverStrip
-                        if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
-                    }
+            ZStack {
+                switch mode {
+                case .plan:
+                    ShapeView(shape: ws.shape(for: ticket), project: model.project ?? model.repoName, repo: model.repoName) { ws.setMode(.code, for: ticket) }
+                case .code, .review:
+                    editorColumn
                 }
-                Divider().overlay(skin.ink.ink.opacity(0.1))
-                LadderColumn(ladder: ladder, wb: model, shape: shape).frame(width: 340)
+            }
+            .overlay(alignment: .leading) { if ws.treeShown { tool(fileTree.frame(width: Tuning.Shell.treeWidth), edge: .trailing) } }
+            .overlay(alignment: .trailing) {
+                if ws.ladderShown {
+                    tool(LadderColumn(ladder: ladder, wb: model, shape: ws.shape(for: ticket),
+                                      toPlan: { ws.setMode(.plan, for: ticket) }, toCode: { if mode == .plan { ws.setMode(.code, for: ticket) } })
+                        .frame(width: Tuning.Shell.ladderWidth), edge: .leading)
+                }
             }
         }
         .background { shortcuts }
     }
 
-    /// Hidden buttons carry the shortcuts (keyboardShortcut only fires on a real Button, and works while the editor has focus).
+    /// A tool panel: opaque, with a hairline on the side facing the editor, floating over the margin.
+    private func tool<V: View>(_ content: V, edge: Edge.Set) -> some View {
+        content
+            .background(skin.ink.bg)
+            .overlay(alignment: edge == .leading ? .leading : .trailing) { Rectangle().fill(skin.ink.ink.opacity(0.12)).frame(width: 1) }
+            .shadow(color: skin.ink.ink.opacity(0.12), radius: 12, x: edge == .leading ? -4 : 4)
+            .transition(.move(edge: edge == .leading ? .trailing : .leading).combined(with: .opacity))
+    }
+
+    /// The editor header, the editor in its centred column (or the route canvas), the hover strip and the bottom panel.
+    private var editorColumn: some View {
+        VStack(spacing: 0) {
+            editorHeader
+            Divider().overlay(skin.ink.ink.opacity(0.1))
+            if ladder.center == .route {
+                // The route canvas is not the editor: it makes room for the ladder instead of sitting under it.
+                UnitRouteView(ladder: ladder).padding(.trailing, ws.ladderShown ? Tuning.Shell.ladderWidth : 0)
+            } else {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    CodeEditor(model: model, skin: skin).frame(maxWidth: Tuning.Shell.editorWidth)
+                    Spacer(minLength: 0)
+                }
+                hoverStrip
+                if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
+            }
+        }
+    }
+
+    /// Hidden buttons carry ⌘S, ⌘R and ⌘B (keyboardShortcut only fires on a real Button, and works while the editor has focus);
+    /// ⌘1–3, ⌘L and ⌘\\ are read by `ShellKeys`.
     private var shortcuts: some View {
         Group {
             Button("") { model.save() }.keyboardShortcut("s", modifiers: .command)
             Button("") { Task { if !ladder.automatic, ladder.current?.runnable == true { await ladder.runCurrent(in: model) } else { await model.run(.unit) } } }
                 .keyboardShortcut("r", modifiers: .command)
             Button("") { Task { await model.run(.check) } }.keyboardShortcut("b", modifiers: .command)
-            ForEach(Zoom.allCases, id: \.self) { z in
-                Button("") { model.zoom = z }.keyboardShortcut(KeyEquivalent(Character("\(z.rawValue + 1)")), modifiers: .command)
-            }
         }
         .opacity(0).allowsHitTesting(false)
     }
 
-    // MARK: Zoom bar
+    // MARK: Top bar
 
-    /// ⌘1 to ⌘4, and where the pseudocode on screen came from.
-    private var zoomBar: some View {
-        HStack(spacing: 8) {
-            ForEach(Zoom.allCases, id: \.self) { z in
-                Chip(label: "\(z.label) ⌘\(z.rawValue + 1)", on: ladder.center == .editor && model.zoom == z, color: skin.ink.primary) { ladder.center = .editor; model.zoom = z }
+    private func topBar(_ ticket: String, _ mode: WorkMode) -> some View {
+        let color = WorkChrome.roleColor(mode, skin)
+        return ZStack {
+            HStack(spacing: 10) {
+                HStack(spacing: 7) {
+                    Text(mode.role).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).foregroundColor(color)
+                    Text(ticket).font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.primary)
+                    if let t = model.title { Text(t).font(skin.font(.body, 12)).lineLimit(1) }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Capsule().fill(skin.ink.ink.opacity(0.05)).overlay(Capsule().stroke(color.opacity(0.7))))
+                Text(model.repoName).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
+                Spacer()
+                Chip(label: "Files ⌘\\", on: ws.treeShown, color: skin.ink.primary) { withAnimation(.easeOut(duration: 0.15)) { ws.treeShown.toggle() } }
+                ladderChip
             }
-            Chip(label: "Route", on: ladder.center == .route, color: skin.ink.primary) { ladder.center = ladder.center == .route ? .editor : .route }
-            Spacer()
-            if ladder.center == .editor, model.zoom != .code { Text(model.pseudoSource).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1) }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-    }
-
-    // MARK: Header and toolbar
-
-    private func header(_ ticket: String) -> some View {
-        HStack(spacing: 14) {
-            Text(ticket).font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.primary)
-            Text(model.repoName).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
-            Text(model.openPath + (model.dirty ? " ●" : "")).font(skin.font(.code, 12, .semibold)).lineLimit(1)
-            SpotStrip(spots: spots.spots, jump: { spots.jump(slot: $0) }, open: { s in model.jump(to: s.file, line: s.line - 1, character: 0) }, pin: { spots.togglePinHere() })
-            Spacer()
-            toolbar
-            Text(model.languageState).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1)
+            PillToggle(options: WorkMode.allCases.map { ($0, "\($0.label) ⌘\($0.rawValue + 1)") },
+                       selection: Binding(get: { mode }, set: { ws.setMode($0, for: ticket) }))
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
+    }
+
+    /// The ladder tool's button, which also says how the ladder stands while it is closed.
+    private var ladderChip: some View {
+        let label: String = {
+            if ladder.liveRun { return "Ladder ⟳ \(ladder.auto?.phase ?? "")" }
+            guard let u = ladder.current else { return "Ladder ⌘L" }
+            let word = u.status == .passing ? "green" : u.status == .failing || u.status == .stopped ? "red" : "todo"
+            return "Ladder \(u.idx)/\(ladder.units.count) \(word) ⌘L"
+        }()
+        let color = ladder.current.map { $0.status == .passing ? skin.ink.good : $0.status == .failing || $0.status == .stopped ? skin.ink.danger : skin.ink.primary } ?? skin.ink.primary
+        return Chip(label: label, on: ws.ladderShown, color: color) { withAnimation(.easeOut(duration: 0.15)) { ws.ladderShown.toggle() } }
+    }
+
+    // MARK: Editor header and toolbar
+
+    private var editorHeader: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 10) {
+                    Text(model.openPath + (model.dirty ? " ●" : "")).font(skin.font(.code, 12, .semibold)).lineLimit(1)
+                    SpotStrip(spots: spots.spots, jump: { spots.jump(slot: $0) }, open: { s in model.jump(to: s.file, line: s.line - 1, character: 0) },
+                              pin: { spots.togglePinHere() })
+                }
+                Text(model.languageState).font(skin.font(.label, 10)).opacity(skin.dim(0.6)).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            toolbar
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .frame(maxWidth: Tuning.Shell.editorWidth)
+        .frame(maxWidth: .infinity)
     }
 
     private var toolbar: some View {

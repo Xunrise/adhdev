@@ -112,6 +112,18 @@ public enum Tuning {
         public static let pickerRows = 60
     }
 
+    /// The workbench shell: Plan · Code · Review.
+    public enum Shell {
+        /// The centred editor's widest column.
+        public static let editorWidth: Double = 860
+        /// The tools that float over the editor's margins.
+        public static let ladderWidth: Double = 340
+        public static let treeWidth: Double = 210
+        public static let roleBand: Double = 3
+        /// Tickets the ⌥Tab HUD shows at most.
+        public static let switcherLimit = 6
+    }
+
     /// The pomodoro widget.
     /// ⌃Tab, the pins and the editor header's tiles and dots.
     public enum Spots {

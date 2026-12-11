@@ -8,6 +8,7 @@ struct ADHDevApp: App {
     @State private var rounds: RoundStore
     @State private var nav: Navigator
     @State private var clock = Clock()
+    @State private var workspace = WorkspaceStore()
     @State private var spots = SpotStore()
     @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
 
@@ -18,6 +19,9 @@ struct ADHDevApp: App {
             d.set(true, forKey: "migratedFromCockpit")
         }
         Prefs.register()
+        #if DEBUG
+        DebugHooks.hideWindowsIfHeadless()
+        #endif
         let board = BoardStore(), nav = Navigator()
         let fights = FightStore(board: board)
         nav.onOpen = { [weak board] in board?.opened($0) }
@@ -32,7 +36,7 @@ struct ADHDevApp: App {
     var body: some Scene {
         WindowGroup("ADHDev") {
             Dash()
-                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock).environment(spots)
+                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock).environment(workspace).environment(spots)
                 .frame(minWidth: 1100, minHeight: 720)
                 .environment(\.skin, skin)
                 .preferredColorScheme(skin.colorScheme)
@@ -49,6 +53,7 @@ struct ADHDevApp: App {
                         if case .battle = nav.screen { fights.cycleTarget(by: -dir) } else { nav.swipe(dir) }
                     }
                     Keys.install(nav: nav, store: store, fights: fights)
+                    ShellKeys.install(workspace: workspace, store: store, nav: nav)
                 }
         }
         .commands {
