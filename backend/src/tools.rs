@@ -682,6 +682,12 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| crate::workbench::files(&c.db()?, &str_arg(&a, "ticket")?),
     },
     Tool {
+        name: "code.provenance",
+        desc: "Who wrote each line of the buffer `text` of file `path` (relative to the ticket's repo, or absolute inside it): Claude or you. Blames the buffer on the repo's wishlang journal (refs/wish/<prefix>journal/<branch>, Claude = claude@wishlang) when it has one for the current branch, else on HEAD where commits co-authored by Claude count as Claude; uncommitted lines and files with no history are yours. Returns {lines: [{who: claude | you, sha: commit or null}]}, one per editor line (a trailing newline starts an empty last line)",
+        params: &[("ticket", "ticket key"), ("path", "file path"), ("text", "the buffer's current text")],
+        run: |c, a| crate::provenance::provenance(&c.db()?, &a),
+    },
+    Tool {
         name: "pseudo.summarise",
         desc: "Claude's nested line ranges with one-line summaries for a file, cached by content. `path` is absolute, or relative to the repo of `ticket` when that is given. Returns {summary, nodes: [{start, end, summary, children}], secs, cached}; errors on a timeout (90 s) or a reply that is not the expected JSON. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
         params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to")],
@@ -1149,6 +1155,7 @@ mod tests {
             "unit.delete",
             "workbench.run",
             "workbench.files",
+            "code.provenance",
             "pseudo.summarise",
             "auto.start",
             "auto.stop",
