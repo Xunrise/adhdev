@@ -15,6 +15,7 @@ pub mod onboard;
 pub mod palaver;
 pub mod panes;
 pub mod paths;
+pub mod pieces;
 pub mod projects;
 pub mod prompt;
 pub mod pseudo;
