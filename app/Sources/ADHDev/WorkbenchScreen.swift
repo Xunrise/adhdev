@@ -61,8 +61,15 @@ struct WorkbenchScreen: View {
                     case .editor:
                         HStack(spacing: 0) {
                             CodeEditor(model: model, skin: skin)
+                                // the notes hang into the margin on the left; the editor does not move
+                                .overlay(alignment: .topLeading) {
+                                    if model.wish.active, model.projection == nil {
+                                        WishNotesView(model: model).offset(x: -Tuning.Wish.noteWidth - 8)
+                                    }
+                                }
                             if model.projection == nil { MinimapBar(model: model) }
                         }
+                        .zIndex(1)
                         hoverStrip
                         if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
                     }
@@ -110,6 +117,10 @@ struct WorkbenchScreen: View {
             Text(ticket).font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.primary)
             Text(model.repoName).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
             Text(model.openPath).font(skin.font(.code, 12, .semibold)).lineLimit(1)
+            if let p = model.wish.progress {
+                ProgressView().controlSize(.small)
+                Text("wish: \(p)").font(skin.font(.label, 11)).opacity(skin.dim(0.7)).lineLimit(1)
+            }
             if model.dirty { Text("● unsaved · ⌘S").font(skin.font(.label, 11)).opacity(skin.dim(0.6)) }
             Spacer()
             toolbar

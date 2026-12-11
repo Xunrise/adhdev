@@ -49,6 +49,7 @@ struct CodeEditor: NSViewRepresentable {
                 model.scrolled(.init(offset: scroll.contentView.bounds.minY, height: scroll.contentView.bounds.height, content: tv.frame.height))
             }
         }
+        model.lineY = { [weak tv] line in tv?.top(ofLine: line) }
         context.coordinator.scrollObservers = [
             NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main, using: report),
             NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: tv, queue: .main, using: report),
@@ -70,7 +71,8 @@ struct CodeEditor: NSViewRepresentable {
         tv.selectedTextAttributes = [.backgroundColor: NSColor(skin.ink.primary).withAlphaComponent(0.3)]
         context.coordinator.ruler?.skin = skin
         tv.ghostColor = NSColor(skin.ink.muted)
-        _ = model.changes  // the gutter and the ghost blame redraw when the daemon's answer arrives
+        tv.pendingColor = NSColor(skin.ink.primary)
+        _ = (model.changes, model.wish.state, model.wish.cycle)  // the gutter and the ghost blame redraw when the daemon's answer arrives
 
         let projection = model.projection
         tv.isEditable = projection == nil
@@ -199,6 +201,7 @@ final class CodeTextView: NSTextView {
     var currentLineColor = NSColor.clear
     var bracketColor = NSColor.clear
     var ghostColor = NSColor.clear
+    var pendingColor = NSColor.clear
     /// UTF-16 offset of each line's start; the gutter reads it on every scroll.
     private(set) var lineStarts = [0]
 
@@ -226,29 +229,49 @@ final class CodeTextView: NSTextView {
         }
     }
 
-    /// The blame of the caret's line, drawn after its text.
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard selectedRange().length == 0, let text = model?.blameLine, let lm = layoutManager else { return }
+    /// The document y of a line's first fragment.
+    func top(ofLine line: Int) -> Double? {
+        guard let lm = layoutManager, line >= 0, line < lineStarts.count else { return nil }
+        let at = lineStarts[line]
+        if at >= (string as NSString).length { return lm.extraLineFragmentRect.height > 0 ? lm.extraLineFragmentRect.minY + textContainerOrigin.y : nil }
+        let g = lm.glyphIndexForCharacter(at: at)
+        return lm.lineFragmentRect(forGlyphAt: g, effectiveRange: nil).minY + textContainerOrigin.y
+    }
+
+    /// Small text after a line's own, `gap` away from it.
+    private func drawGhost(_ text: String, line: Int, color: NSColor) {
+        guard let lm = layoutManager, line >= 0, line < lineStarts.count else { return }
         let ns = string as NSString
-        let line = ns.lineRange(for: NSRange(location: min(selectedRange().location, ns.length), length: 0))
-        let used = NSRange(location: line.location, length: max(0, line.length - (ns.substring(with: line).hasSuffix("\n") ? 1 : 0)))
+        let start = lineStarts[line]
+        let end = line + 1 < lineStarts.count ? lineStarts[line + 1] - 1 : ns.length
         let origin = textContainerOrigin
         let rect: NSRect
-        if used.length > 0 {
-            rect = lm.lineFragmentUsedRect(forGlyphAt: lm.glyphIndexForCharacter(at: NSMaxRange(used) - 1), effectiveRange: nil)
+        if end > start {
+            rect = lm.lineFragmentUsedRect(forGlyphAt: lm.glyphIndexForCharacter(at: end - 1), effectiveRange: nil)
+        } else if start >= ns.length {
+            rect = lm.extraLineFragmentRect
         } else {
-            rect = lm.extraLineFragmentRect.height > 0 && line.location >= ns.length
-                ? lm.extraLineFragmentRect
-                : lm.lineFragmentUsedRect(forGlyphAt: min(lm.glyphIndexForCharacter(at: line.location), max(0, lm.numberOfGlyphs - 1)), effectiveRange: nil)
+            rect = lm.lineFragmentUsedRect(forGlyphAt: lm.glyphIndexForCharacter(at: start), effectiveRange: nil)
         }
         let x = rect.maxX + origin.x + 24
-        guard x < bounds.width - 40 else { return }
+        guard x < bounds.width - 40, rect.height > 0 else { return }
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: ghostColor, .paragraphStyle: style]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: color, .paragraphStyle: style]
         let h = NSAttributedString(string: text, attributes: attrs).size().height
-        NSAttributedString(string: text, attributes: attrs).draw(in: NSRect(x: x, y: rect.minY + origin.y + (rect.height - h) / 2, width: bounds.width - x - 12, height: h))
+        (text as NSString).draw(in: NSRect(x: x, y: rect.minY + origin.y + (rect.height - h) / 2, width: bounds.width - x - 12, height: h), withAttributes: attrs)
+    }
+
+    /// The blame of the caret's line (in a wishlang project, its why) after its text, and `✦ Name` after a line whose names
+    /// the next cycle will generate.
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard let model, model.projection == nil else { return }
+        let caret = selectedRange().length == 0 ? TextLines.line(containing: selectedRange().location, starts: lineStarts) : nil
+        if let caret, let text = model.blameLine { drawGhost(text, line: caret, color: ghostColor) }
+        if let file = model.wish.file {
+            for line in file.state.pending.keys.sorted() { if let t = file.pendingText(line) { drawGhost(t, line: line, color: pendingColor) } }
+        }
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
@@ -384,6 +407,24 @@ final class LineRuler: NSRulerView {
             let label = NSAttributedString(string: "\(g.number)", attributes: [.font: font, .foregroundColor: ink])
             let size = label.size()
             label.draw(at: NSPoint(x: width - 18 - size.width, y: l.y + (l.height - size.height) / 2))
+            if let mark = g.wish {
+                let primary = NSColor(skin.ink.primary), amber = NSColor(skin.ink.warn)
+                switch mark {
+                case .generated: primary.withAlphaComponent(Tuning.Wish.generatedAlpha).setFill()
+                case .fresh: primary.setFill()
+                case .prototype: amber.setFill()
+                case .trigger: amber.setFill()
+                case .yours: break
+                }
+                switch mark {
+                case .generated, .fresh, .prototype:
+                    NSRect(x: width - Tuning.Editor.changeBarWidth, y: l.y, width: Tuning.Editor.changeBarWidth, height: l.height).fill()
+                case .trigger:
+                    let d = Tuning.Wish.dot
+                    NSBezierPath(ovalIn: NSRect(x: width - 8 - d / 2, y: l.y + (l.height - d) / 2, width: d, height: d)).fill()
+                case .yours: break
+                }
+            }
             if let change = g.change {
                 NSColor(change == .added ? skin.ink.good : skin.ink.warn).setFill()
                 NSRect(x: width - Tuning.Editor.changeBarWidth, y: l.y, width: Tuning.Editor.changeBarWidth, height: l.height).fill()
@@ -402,13 +443,27 @@ final class LineRuler: NSRulerView {
         }
     }
 
-    /// Clicking a ▶ runs that unit test.
-    override func mouseDown(with event: NSEvent) {
+    private func line(at event: NSEvent) -> Int? {
         let y = convert(event.locationInWindow, from: nil).y
-        guard let hit = visibleLines().first(where: { y >= $0.y && y < $0.y + $0.height }),
-              let name = model.gutter(displayLine: hit.line + 1)?.test else { return }
+        return visibleLines().first(where: { y >= $0.y && y < $0.y + $0.height })?.line
+    }
+
+    /// Clicking a ▶ runs that unit test; clicking a wishlang mark pins the block's note.
+    override func mouseDown(with event: NSEvent) {
+        guard let line = line(at: event) else { return }
+        if model.wish.active { model.wish.pin(line: line) }
+        guard let name = model.gutter(displayLine: line + 1)?.test else { return }
         Task { @MainActor in await model.run(.unit, test: name) }
     }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) { model.wish.hover(line: line(at: event)) }
+    override func mouseExited(with event: NSEvent) { model.wish.hover(line: nil) }
 
     override func draw(_ dirtyRect: NSRect) { drawHashMarksAndLabels(in: dirtyRect) }
 }

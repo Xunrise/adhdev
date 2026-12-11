@@ -19,7 +19,7 @@ struct MinimapBar: View {
                     let f = Minimap.frame(start: card.item.start, length: card.item.length, lineCount: count, lineHeight: lineHeight, height: h)
                     cardView(card, height: max(f.height - 1, 2)).offset(y: f.y)
                 }
-                if let c = model.changes { ticks(c, count: count, lineHeight: lineHeight, size: g.size) }
+                if let c = model.changes, !model.wish.active { ticks(c, count: count, lineHeight: lineHeight, size: g.size) }
                 RoundedRectangle(cornerRadius: 3).fill(skin.ink.primary.opacity(0.12))
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(skin.ink.primary.opacity(0.55), lineWidth: 1))
                     .frame(height: max(v.height * h / max(v.content, h), 8))
@@ -38,10 +38,18 @@ struct MinimapBar: View {
     }
 
     private func cardView(_ card: Minimap.Card, height: Double) -> some View {
-        let edge: Color = switch card.edge {
+        var edge: Color = switch card.edge {
         case .added: skin.ink.good
         case .modified: skin.ink.warn
         case .unchanged: skin.ink.ink.opacity(0.18)
+        }
+        // In a wishlang project the edge says who wrote the item instead of its git state.
+        if let wish = model.wish.file {
+            edge = switch wish.edge(from: card.item.start, to: card.item.end) {
+            case .prototype: skin.ink.warn.opacity(0.5)
+            case .generated: skin.ink.primary.opacity(0.3)
+            case .yours: skin.ink.ink.opacity(0.18)
+            }
         }
         return VStack(alignment: .leading, spacing: 0) {
             if height >= T.minimapNameHeight { Text(card.item.name).font(skin.font(.code, 9.5)).foregroundStyle(skin.ink.ink).lineLimit(1) }

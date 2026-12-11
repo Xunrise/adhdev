@@ -63,6 +63,8 @@ final class WorkbenchModel {
     private(set) var items: [CodeItem] = []
     /// The editor's scroll position, reported by the editor for the minimap.
     private(set) var viewport = EditorViewport()
+    /// The editor's y for the top of a line, in document coordinates, for what sits level with code (the wishlang notes).
+    @ObservationIgnored var lineY: (Int) -> Double? = { _ in nil }
     /// Where the minimap asks the editor to scroll to (points); the editor clears it.
     var scrollTarget: Double?
     @ObservationIgnored private var linesTask: Task<Void, Never>?
@@ -76,7 +78,12 @@ final class WorkbenchModel {
     func scrolled(_ v: EditorViewport) { if v != viewport { viewport = v } }
 
     /// The blame line for the caret's line, shown as a ghost after it. Not in the pseudo view, whose lines are rows.
-    var blameLine: String? { projection == nil ? changes?.blameText(line: caretLine - 1) : nil }
+    /// In a wishlang project it is the why of the line, as wishlang tells it.
+    var blameLine: String? {
+        guard projection == nil else { return nil }
+        if let file = wish.file { return file.why(caretLine - 1) }
+        return changes?.blameText(line: caretLine - 1)
+    }
 
     /// Asks the daemon again once the edits pause; what comes back for a buffer that has moved on is dropped.
     private func refreshLines(delay: Double = Tuning.Editor.linesDelay) {
@@ -105,6 +112,9 @@ final class WorkbenchModel {
     private(set) var pseudoSource = ""
     private(set) var projection: Projection?
     @ObservationIgnored private var pseudoTask: Task<Void, Never>?
+
+    /// wishlang writing; inactive unless the repo has a `wish.toml`.
+    let wish = WishSession()
 
     @ObservationIgnored private let api = API(timeout: 900)
     @ObservationIgnored private var lsp: LSPClient?
@@ -143,6 +153,7 @@ final class WorkbenchModel {
                 throw APIError.server(status: 404, message: "repo \(detail.repo) has no path")
             }
             root = URL(fileURLWithPath: path)
+            wish.start(root: URL(fileURLWithPath: path), ticket: ticket, reload: { [weak self] in self?.reloadFromDisk() })
             struct Files: Decodable { let files: [String] }
             files = try await api.tool("workbench.files", ["ticket": ticket], as: Files.self).files.sorted()
         } catch {
@@ -162,6 +173,7 @@ final class WorkbenchModel {
     }
 
     func stop() {
+        wish.stop()
         lsp?.stop()
         lsp = nil
         lspReady = false
@@ -192,6 +204,7 @@ final class WorkbenchModel {
         mergeTokens()
         changes = nil
         refreshLines(delay: 0)
+        wish.opened(path: path, text: content)
         ensureLSP(for: path)
         if lspReady { didOpen(path) }
         refreshTokens()
@@ -218,6 +231,7 @@ final class WorkbenchModel {
         if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didChange(uri(openPath), text: text) }
         refreshTokens()
         refreshLines()
+        wish.changed(text: text)
         textEdited()
     }
 
@@ -247,6 +261,7 @@ final class WorkbenchModel {
         do {
             try text.write(to: root.appendingPathComponent(openPath), atomically: true, encoding: .utf8)
             saved = text
+            wish.saved()
             if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didSave(uri(openPath)) }
             fileSaved()
         } catch { self.error = "save failed: \(error.localizedDescription)" }
@@ -415,14 +430,19 @@ final class WorkbenchModel {
     }
 
     /// What a gutter row shows: the source line it stands for (a summary row shows where its range starts), and its marks.
-    func gutter(displayLine n: Int) -> (number: Int, summary: Bool, test: String?, error: Bool, change: LineChanges.Kind?, deleted: Bool)? {
-        guard let projection else { return (n, false, testLines[n], errorLines.contains(n), changes?.kind(of: n - 1), changes?.deleted.contains(n - 1) == true) }
+    func gutter(displayLine n: Int) -> (number: Int, summary: Bool, test: String?, error: Bool, change: LineChanges.Kind?, deleted: Bool, wish: WishMark?)? {
+        // In a wishlang project one quiet mark per line says who wrote it; git's change bars stay out of its way.
+        guard let projection else {
+            let wishFile = wish.file
+            return (n, false, testLines[n], errorLines.contains(n), wishFile == nil ? changes?.kind(of: n - 1) : nil,
+                    wishFile == nil && changes?.deleted.contains(n - 1) == true, wishFile?.mark(n - 1))
+        }
         guard n - 1 < projection.rows.count else { return nil }
         let row = projection.rows[n - 1]
         let source = row.line + 1
         let summary: Bool = if case .code = row.kind { false } else { true }
         // A summary that starts on `#[test]` stands for the test on the next line.
-        return (source, summary, testLines[source] ?? (summary ? testLines[source + 1] : nil), errorLines.contains(source), nil, false)
+        return (source, summary, testLines[source] ?? (summary ? testLines[source + 1] : nil), errorLines.contains(source), nil, false, nil)
     }
 
     /// ⌘-click and the like: a display offset as a source offset, nil where no source text is under it.
@@ -459,6 +479,14 @@ final class WorkbenchModel {
                 for _ in 0..<120 where pseudoSource.hasPrefix("indentation · waiting") { try? await Task.sleep(for: .milliseconds(500)) }
                 for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
+            }
+        }
+        // `ADHDEV_WB_PIN=<lines>` (1-based, comma-separated) clicks those wishlang marks once the state is in.
+        let pins = env["ADHDEV_WB_PIN"]?.split(separator: ",").compactMap { Int($0) } ?? []
+        if !pins.isEmpty {
+            Task {
+                for _ in 0..<60 where wish.state.isEmpty { try? await Task.sleep(for: .milliseconds(500)) }
+                for n in pins { wish.pin(line: n - 1) }
             }
         }
         if let r = env["ADHDEV_WB_REPLACE"], let at = r.range(of: "=>") {
