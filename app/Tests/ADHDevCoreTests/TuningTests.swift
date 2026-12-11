@@ -81,4 +81,9 @@ struct TuningTests {
         #expect([T.topbarH, T.hintbarH, T.roleBandH, T.codeLineH] == [38, 28, 3, 20])
         #expect([T.gutterW, T.editorW, T.fileTreeW, T.minimapW] == [66, 760, 250, 176])
     }
+
+    @Test func shell() {
+        typealias T = Tuning.Shell
+        #expect(T.switcherLimit == 6)
+    }
 }

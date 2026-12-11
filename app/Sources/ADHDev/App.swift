@@ -7,6 +7,7 @@ struct ADHDevApp: App {
     @State private var fights: FightStore
     @State private var rounds: RoundStore
     @State private var nav: Navigator
+    @State private var workspace = WorkspaceStore()
     @State private var clock = Clock()
 
     init() {
@@ -28,13 +29,11 @@ struct ADHDevApp: App {
         _rounds = State(initialValue: RoundStore(board: board, fights: fights, nav: nav))
     }
 
-
     var body: some Scene {
         WindowGroup("ADHDev") {
-            Dash()
-                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock)
+            Shell()
+                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock).environment(workspace)
                 .frame(minWidth: 1100, minHeight: 720)
-                
                 .preferredColorScheme(Skin.colorScheme)
                 .task { await store.run() }
                 .task { await fights.run() }
@@ -49,6 +48,7 @@ struct ADHDevApp: App {
                         if case .battle = nav.screen { fights.cycleTarget(by: -dir) } else { nav.swipe(dir) }
                     }
                     Keys.install(nav: nav, store: store, fights: fights)
+                    ShellKeys.install(workspace: workspace, store: store, nav: nav)
                 }
         }
         .commands {

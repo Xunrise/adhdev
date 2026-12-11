@@ -29,6 +29,9 @@ final class WorkbenchModel {
 
     private(set) var ticket = ""
     private(set) var repoName = ""
+    private(set) var title: String?
+    /// The ticket's body: Plan shows it as the goal.
+    private(set) var brief: String?
     /// The ticket's project, for a Shape session started from here.
     private(set) var project: String?
     private(set) var root: URL?
@@ -52,13 +55,17 @@ final class WorkbenchModel {
     private(set) var tokens: [Syntax.Highlight] = []
     /// A selection the editor applies, and scrolls to, on its next update (go to definition, a problem, a test).
     var pendingSelection: NSRange?
+    /// A restored place: the editor applies the scroll offset after the selection, without the find flash.
+    var pendingScrollY: Double?
+    /// The editor's vertical offset, reported by its scroll view (not observed: it changes on every scroll).
+    @ObservationIgnored var scrollY = 0.0
     /// The unit test of the last run, for ⌘R when the caret isn't in one.
     private(set) var lastTest: String?
 
     // MARK: Pseudocode view
 
-    /// Sections by default: pseudocode is how any text is read. Only Code is editable.
-    var zoom: Zoom = .sections { didSet { if zoom != oldValue { toggled = []; reproject() } } }
+    /// Code: the shell has no zoom control (summaries return as blur in a later story), so the editor is always the code.
+    var zoom: Zoom = .code { didSet { if zoom != oldValue { toggled = []; reproject() } } }
     /// Rows the reader opened or closed against the zoom, until the zoom changes.
     private(set) var toggled: Set<String> = []
     private(set) var pseudo: PseudoTree?
@@ -99,6 +106,8 @@ final class WorkbenchModel {
         do {
             let detail = try await api.tool("ticket.get", ["key": ticket], as: TicketDetail.self)
             repoName = detail.repo
+            title = detail.title
+            brief = detail.body
             project = detail.project
             guard let path = try await api.repos().first(where: { $0.name == detail.repo })?.path else {
                 throw APIError.server(status: 404, message: "repo \(detail.repo) has no path")
@@ -129,6 +138,21 @@ final class WorkbenchModel {
         lspStatus = "no language server"
         hoverTask?.cancel()
         tokenTask?.cancel()
+    }
+
+    /// Back to where a ticket's mode was left: its file, caret and scroll.
+    func restore(_ state: WorkState) {
+        if state.file != openPath { open(state.file) }
+        guard openPath == state.file else { return }
+        let at = min(state.cursor, text.utf16.count)
+        caret = at
+        pendingSelection = NSRange(location: at, length: 0)
+        pendingScrollY = state.scroll
+    }
+
+    /// Where the editor is now, to be saved against a ticket and mode.
+    var place: WorkState? {
+        openPath.isEmpty ? nil : WorkState(file: openPath, scroll: scrollY, cursor: caret, line: caretLine - 1)
     }
 
     func uri(_ path: String) -> String { root!.appendingPathComponent(path).absoluteString }
@@ -348,6 +372,7 @@ final class WorkbenchModel {
     /// The daemon reads the saved file, so a buffer edited meanwhile makes the answer stale and it is dropped.
     private func requestPseudo() {
         pseudoTask?.cancel()
+        guard zoom != .code else { return }
         pseudo = nil
         pseudoSource = "indentation · waiting for Claude"
         reproject()
