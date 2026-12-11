@@ -688,6 +688,12 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| crate::code_lines::lines(&c.db()?, &a),
     },
     Tool {
+        name: "wish.last_cycle",
+        desc: "The tip of the wishlang journal of the repo's current branch (`refs/wish/…/journal/<branch>`) when Claude made it (author claude@wishlang): {journal, sha, message, files, lines}, where `lines` are the 0-based lines of `text` (the buffer as sent, for `path`) that this cycle wrote. Returns {cycle: null} when the repo has no journal or its tip is a save of yours",
+        params: &[("ticket", "ticket key"), ("path", "file path relative to the repo root"), ("text", "the buffer's text")],
+        run: |c, a| crate::wish_cycle::last_cycle(&c.db()?, &a),
+    },
+    Tool {
         name: "pseudo.summarise",
         desc: "Claude's nested line ranges with one-line summaries for a file, cached by content. `path` is absolute, or relative to the repo of `ticket` when that is given. Returns {summary, nodes: [{start, end, summary, children}], secs, cached}; errors on a timeout (90 s) or a reply that is not the expected JSON. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
         params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to")],
@@ -1156,6 +1162,7 @@ mod tests {
             "workbench.run",
             "workbench.files",
             "code.lines",
+            "wish.last_cycle",
             "pseudo.summarise",
             "auto.start",
             "auto.stop",
