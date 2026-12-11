@@ -87,6 +87,11 @@ final class WorkbenchModel {
 
     func scrolled(_ v: EditorViewport) { if v != viewport { viewport = v } }
 
+    /// A click or drag on the minimap `height` tall: the editor scrolls so the file position under it is centred.
+    func scroll(toMinimapY y: Double, height: Double) {
+        scrollTarget = Minimap.scrollOffset(clickY: y, lineCount: lineCount, lineHeight: Double(Skin.codeLineH), height: height, viewport: viewport.height)
+    }
+
     var markSources: [any MarkSource] { extraMarks + [ChangeMarks(changes: changes)] }
     /// The caret line's trailing text: the blame, unless another source has something to say there.
     var caretText: String? { projection == nil ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil }
@@ -493,6 +498,9 @@ final class WorkbenchModel {
                 for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
             }
+        }
+        if let f = env["ADHDEV_WB_MAP_CLICK"].flatMap(Double.init) {
+            Task { try? await Task.sleep(for: .seconds(2)); scroll(toMinimapY: f * viewport.height, height: viewport.height) }
         }
         if let f = env["ADHDEV_WB_ITEMS"], let d = try? Data(contentsOf: URL(fileURLWithPath: f)), let t = try? JSONDecoder().decode(TaskItems.self, from: d) { taskItems = t }
         if let r = env["ADHDEV_WB_REPLACE"], let at = r.range(of: "=>") {

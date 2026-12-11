@@ -39,8 +39,7 @@ struct MinimapBar: View {
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { d in
-                model.scrollTarget = Minimap.scrollOffset(clickY: Double(d.location.y), lineCount: lines, lineHeight: Double(Skin.codeLineH),
-                                                          height: Double(g.size.height), viewport: Double(viewportH))
+                model.scroll(toMinimapY: Double(d.location.y), height: Double(g.size.height))
             })
             .onContinuousHover { phase in
                 if case .active(let p) = phase {

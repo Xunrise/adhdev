@@ -45,7 +45,6 @@ struct CodeEditor: NSViewRepresentable {
         scroll.rulersVisible = true
         context.coordinator.ruler = ruler
         scroll.contentView.postsBoundsChangedNotifications = true
-        tv.postsFrameChangedNotifications = true
         let report: (Notification) -> Void = { [model, weak scroll] _ in
             ruler.needsDisplay = true
             if let scroll {
@@ -103,8 +102,8 @@ struct CodeEditor: NSViewRepresentable {
         }
         if let target = model.scrollTarget {
             model.scrollTarget = nil
-            scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: target))
-            scroll.reflectScrolledClipView(scroll.contentView)
+            // Not clip.scroll(to:): a jump this far into unlaid text sends the text view's height creeping until it hangs the app.
+            tv.scrollToVisible(NSRect(x: 0, y: target, width: 1, height: scroll.contentView.bounds.height))
         }
         // The marks and the blame redraw when the daemon's answer (or another source's state) arrives.
         _ = model.markSources
