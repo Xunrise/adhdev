@@ -87,6 +87,14 @@ final class WorkbenchModel {
     var languageState: String { "tree-sitter \(language) · \(lspStatus)" }
 
     /// The header's language line is the whole story: tree-sitter, then the server.
+    /// Where the editor is, as a spot: the open file, the function around the caret and its line.
+    var here: Spot? {
+        openPath.isEmpty ? nil : Spot(file: openPath, function: Spots.function(at: caretLine, in: text), line: caretLine, at: Date())
+    }
+
+    /// Called with the place just left when another file opens.
+    @ObservationIgnored var onLeave: ((Spot) -> Void)?
+
     var caretLine: Int { TextLines.line(containing: min(caret, text.utf16.count), starts: lineStarts) + 1 }
 
     // MARK: Loading
@@ -136,6 +144,7 @@ final class WorkbenchModel {
     func open(_ path: String, selecting selection: NSRange? = nil) {
         guard let root else { return }
         if dirty { save() }
+        if path != openPath, let left = here { onLeave?(left) }
         guard let content = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else {
             error = "\(path) is not a text file"
             return
@@ -397,7 +406,7 @@ final class WorkbenchModel {
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret.
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<files>` opens those (comma-separated) one second apart.
     private func applyDebug(_ env: [String: String]) {
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
@@ -417,6 +426,9 @@ final class WorkbenchModel {
                 for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
             }
+        }
+        if let list = env["ADHDEV_WB_OPEN"]?.split(separator: ",") {
+            Task { for f in list { try? await Task.sleep(for: .seconds(1)); open(String(f)) } }
         }
         if let r = env["ADHDEV_WB_REPLACE"], let at = r.range(of: "=>") {
             edited(text.replacingOccurrences(of: String(r[..<at.lowerBound]), with: String(r[at.upperBound...])))

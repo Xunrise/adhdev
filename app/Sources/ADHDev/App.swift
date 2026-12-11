@@ -8,6 +8,7 @@ struct ADHDevApp: App {
     @State private var rounds: RoundStore
     @State private var nav: Navigator
     @State private var clock = Clock()
+    @State private var spots = SpotStore()
     @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
 
     init() {
@@ -31,7 +32,7 @@ struct ADHDevApp: App {
     var body: some Scene {
         WindowGroup("ADHDev") {
             Dash()
-                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock)
+                .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock).environment(spots)
                 .frame(minWidth: 1100, minHeight: 720)
                 .environment(\.skin, skin)
                 .preferredColorScheme(skin.colorScheme)

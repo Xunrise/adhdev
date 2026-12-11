@@ -7,6 +7,7 @@ struct WorkbenchScreen: View {
     @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
     @Environment(FightStore.self) private var fights
+    @Environment(SpotStore.self) private var spots
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
     @State private var shape = ShapeModel()
@@ -19,6 +20,8 @@ struct WorkbenchScreen: View {
         }
         .task(id: ticket) {
             guard let ticket else { return }
+            spots.bind(ticket: ticket, here: { [model] in model.here }, go: { [model] in model.jump(to: $0.file, line: $0.line - 1, character: 0) })
+            model.onLeave = { [spots] in spots.visit($0) }
             await model.load(ticket: ticket)
             ladder.onTick = { [model] in model.reloadFromDisk() }
             await ladder.load(ticket: ticket)
@@ -26,7 +29,12 @@ struct WorkbenchScreen: View {
             ladder.applyDebug(ProcessInfo.processInfo.environment, wb: model, shape: shape, fights: fights)
             #endif
         }
-        .onDisappear { model.stop(); ladder.stop() }
+        .onAppear { SpotKeys.install(spots) }
+        .onDisappear { model.stop(); ladder.stop(); spots.unbind(); SpotKeys.remove() }
+        .onChange(of: model.openPath) { _, _ in if let h = model.here { spots.visit(h) } }
+        .overlay {
+            if let t = ticket, let c = spots.cycle, c.shown { SpotHUD(spots: spots.spots, selected: c.index, ticket: t, root: model.root) }
+        }
     }
 
     /// No ticket yet: name one.
@@ -107,6 +115,7 @@ struct WorkbenchScreen: View {
             Text(ticket).font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.primary)
             Text(model.repoName).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
             Text(model.openPath + (model.dirty ? " ●" : "")).font(skin.font(.code, 12, .semibold)).lineLimit(1)
+            SpotStrip(spots: spots.spots, jump: { spots.jump(slot: $0) }, open: { s in model.jump(to: s.file, line: s.line - 1, character: 0) }, pin: { spots.togglePinHere() })
             Spacer()
             toolbar
             Text(model.languageState).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1)
