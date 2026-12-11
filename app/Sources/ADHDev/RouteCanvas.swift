@@ -515,7 +515,7 @@ struct RouteCanvas: View {
         return branches.compactMap { n in placed[n.id].flatMap { c in at[n.id].map { (n, $0, c) } } }
     }
 
-    /// The dashed "New branch" box: its title, the phase it is in, and its headlines by room.
+    /// The dashed "New branch" box: its title, the phase it is in, and its headlines by space.
     private func branchCard(_ n: RouteGraph.Node, _ sel: Bool) -> some View {
         let ink = skin.ink, color = phaseColor(n.phase) ?? ink.xp, shape = RoundedRectangle(cornerRadius: skin.r(10))
         let fit = RouteBranches.detail(n, expanded: sel)

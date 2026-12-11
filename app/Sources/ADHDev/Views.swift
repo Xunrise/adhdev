@@ -270,7 +270,6 @@ struct TopBar: View {
             FightCards()
             RoundControls()
             FocusDock()
-            SkinToggle()
         }
     }
 

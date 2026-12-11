@@ -8,7 +8,6 @@ struct ADHDevApp: App {
     @State private var rounds: RoundStore
     @State private var nav: Navigator
     @State private var clock = Clock()
-    @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
 
     init() {
         let d = UserDefaults.standard
@@ -26,7 +25,7 @@ struct ADHDevApp: App {
         _rounds = State(initialValue: RoundStore(board: board, fights: fights, nav: nav))
     }
 
-    private var skin: Skin { Skin.of(SkinID(rawValue: skinID) ?? .neon) }
+    private let skin = Skin.neon
 
     var body: some Scene {
         WindowGroup("ADHDev") {

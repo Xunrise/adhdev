@@ -81,23 +81,51 @@ enum CrabArt {
     }
 }
 
-/// A small boss for the top bar and the task view: Neon's crab or Cozy's cat. Redraws `Tuning.Battle.miniCrabFPS`
+/// The boss as drawn: the pixel crab. One entry for the stage and the mini versions.
+enum BossArt {
+    /// Battle size, around the origin of the boss's footprint. `flash` whitens the crab for a frame; `fade` is its defeat fade.
+    static func draw(_ ctx: inout GraphicsContext, skin: Skin, look: BossLook, t: Double, flash: Bool = false, fade: Double = 1, phase: Phase? = nil) {
+        let phase = override(phase)
+        var l = ctx
+        l.opacity = fade
+        CrabArt.draw(&l, skin: skin, col: flash ? skin.ink.ink : skin.crab(look), flash: flash, center: .zero, px: 7,
+                     step: Int(t * (look.scurries ? 10 : 3)) % 2 == 0, blink: t.truncatingRemainder(dividingBy: 4) < 0.12,
+                     phase: phase, glow: 18, glowAlpha: 0.9)
+    }
+
+    /// Top bar and task view: a crab of 2 pt pixels.
+    static func drawMini(_ ctx: inout GraphicsContext, _ size: CGSize, skin: Skin, look: BossLook, t: Double, phase: Phase? = nil) {
+        let phase = override(phase)
+        var c = CGPoint(x: size.width / 2, y: size.height / 2 + 1)
+        if look.shakes { c.x += sin(t * 40) * 1.2 }
+        CrabArt.draw(&ctx, skin: skin, col: skin.crab(look), center: c, px: 2, step: Int(t * (look.scurries ? 10 : 3)) % 2 == 0,
+                     blink: t.truncatingRemainder(dividingBy: 4) < 0.2, phase: phase, mini: true, glow: 3)
+    }
+
+    /// Debug builds: `ADHDEV_PHASE` forces a form on every boss, to look at them without a workflow ticket.
+    private static func override(_ phase: Phase?) -> Phase? {
+#if DEBUG
+        phase ?? DebugHooks.phase
+#else
+        phase
+#endif
+    }
+}
+
+/// A small boss for the top bar and the task view. Redraws `Tuning.Battle.miniCrabFPS`
 /// times a second, and not at all while the window is inactive or the session has nothing to animate (ended, solo).
 struct MiniBoss: View {
     @Environment(\.skin) private var skin
     @Environment(\.scenePhase) private var scene
     @AppStorage(Prefs.Key.crabs) private var animated = true
-    let key: String
     let state: SessionState
-    /// The other cats shown with it, so they wear different coats.
-    var among: [String] = []
     var phase: Phase? = nil
 
     var body: some View {
         let look = BossLook.of(state)
         TimelineView(.animation(minimumInterval: 1 / Tuning.Battle.miniCrabFPS, paused: look.still || !animated || scene != .active)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in BossArt.drawMini(&ctx, size, skin: skin, key: key, among: among, look: look, t: t, phase: phase) }
+            Canvas { ctx, size in BossArt.drawMini(&ctx, size, skin: skin, look: look, t: t, phase: phase) }
         }
     }
 }

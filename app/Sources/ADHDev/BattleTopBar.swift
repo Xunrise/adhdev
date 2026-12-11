@@ -14,7 +14,6 @@ struct BattleTopBar: View {
             ComboMeterView()
             ForEach(keys, id: \.self) { BossTab(key: $0, selected: $0 == target) }
             Spacer(minLength: 8)
-            SkinToggle()
             NavButton(label: skin.wording.leaveFight, action: leave)
         }
     }

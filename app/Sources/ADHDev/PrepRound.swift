@@ -57,7 +57,6 @@ struct PrepRoundColumn: View {
             VStack(spacing: 1) {
                 Text("\(m)").font(skin.font(.numeral, 20, .black))
                 Text("min").font(skin.font(.label, 9, .heavy)).textCase(skin.caps)
-                if let name = skin.wording.presetCaption(m) { Text(name).font(skin.font(.body, 10)).opacity(skin.dim(0.75)) }
             }
             .frame(maxWidth: .infinity).padding(.vertical, 8)
             .foregroundColor(on ? skin.ink.shade : skin.ink.good)

@@ -97,7 +97,6 @@ struct BottomBar: View {
         guard let k = target, let a = battle.anim[k] else { return false }
         let look = BossLook.of(fights.session(k)?.view?.state ?? fights.boss(k)?.boss.session.state ?? .none)
         battle.anim[k]?.victoryAt = Date()
-        battle.tuckedAt = Date()
         battle.burst(a.pos, skin.crab(look), 60, speed: 420)
         battle.burst(a.pos, skin.ink.ink, 30, speed: 300)
         battle.shake(14)
@@ -160,7 +159,6 @@ struct BottomBar: View {
         .onTapGesture { focus.wrappedValue = .input }
         .onChange(of: text) { old, new in
             if new.count > old.count {
-                battle.lastTyped = Date()
                 if new.last == "\n" { Sound.press() } else { Sound.type(new.count) }
                 if let p = battle.layout(new).last?.1 { battle.burst(p, skin.ink.primary, 5, speed: 120, fight: true) }
             } else if new.count < old.count, !charging {

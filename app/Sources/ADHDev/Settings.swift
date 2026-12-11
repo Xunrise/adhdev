@@ -9,7 +9,6 @@ struct SettingsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Settings").font(skin.font(.numeral, 26, .black)).textCase(skin.caps)
-                LookPanel()
                 SoundPanel()
                 MotionPanel()
                 FocusPanel()
@@ -37,23 +36,6 @@ private struct SettingsPanel<C: View>: View {
             .overlay(alignment: .topTrailing) {
                 Chip(label: "Reset", on: false, color: skin.ink.muted) { Prefs.reset(section) }.padding(10)
             }
-    }
-}
-
-/// The skin picker; the top bar's ☾ / ☕ writes the same preference.
-private struct LookPanel: View {
-    @Environment(\.skin) private var skin
-    @AppStorage(Prefs.Key.skin) private var skinID = SkinID.neon.rawValue
-
-    var body: some View {
-        Panel("Look") {
-            HStack(spacing: 8) {
-                RowLabel("Skin")
-                Spacer()
-                Chip(label: "☾ Neon", on: skin.id == .neon, color: skin.ink.primary) { skinID = SkinID.neon.rawValue }
-                Chip(label: "☕ Cozy", on: skin.id == .cozy, color: skin.ink.primary) { skinID = SkinID.cozy.rawValue }
-            }
-        }
     }
 }
 
@@ -106,7 +88,7 @@ private struct MotionPanel: View {
             ToggleRow(label: "Hover lift", key: Prefs.Key.hoverLift, color: skin.ink.xp)
             SliderRow(label: skin.wording.shakeSetting, key: Prefs.Key.shake, range: 0...1.5, step: 0.1, color: skin.ink.xp) { "\(Int(($0 * 100).rounded()))%" }
             ToggleRow(label: skin.wording.crabsSetting, key: Prefs.Key.crabs, color: skin.ink.xp)
-            ToggleRow(label: skin.id == .cozy ? "Animated rain" : "Animated starfield", key: Prefs.Key.starfield, color: skin.ink.xp)
+            ToggleRow(label: "Animated starfield", key: Prefs.Key.starfield, color: skin.ink.xp)
         }
     }
 }

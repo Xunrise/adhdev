@@ -62,7 +62,6 @@ struct BattleScreen: View {
         .watchSessions(keys)
         .task(id: target) { if let t = target { await fights.loadThread(t) } }
         .onAppear { enter() }
-        .onChange(of: skin.id, initial: true) { battle.skin = skin }
         .onDisappear { fights.leaveBattle(); fights.onEvents = nil }
         .onChange(of: keys) { _, k in
             if fights.loaded, k.isEmpty { nav.go(.home) }
