@@ -67,6 +67,10 @@ final class WorkbenchModel {
     private(set) var projection: Projection?
     @ObservationIgnored private var pseudoTask: Task<Void, Never>?
 
+    /// ␣h: the 2px stripe in the gutter. `provenance` is the daemon's answer for the buffer as last sent.
+    private(set) var showProvenance = false
+    private(set) var provenance: Provenance?
+    @ObservationIgnored private var provenanceTask: Task<Void, Never>?
     @ObservationIgnored private let api = API(timeout: 900)
     @ObservationIgnored private var lsp: LSPClient?
     @ObservationIgnored private var lspReady = false
@@ -324,11 +328,32 @@ final class WorkbenchModel {
 
     // MARK: Seams for the pseudo view
 
-    private func fileOpened() { toggled = []; requestPseudo() }
+    private func fileOpened() { toggled = []; requestPseudo(); refreshProvenance(after: .zero) }
     private func fileSaved() { requestPseudo() }
     private func textEdited() {
         // An edit moves the line numbers Claude's ranges rest on, so they go; saving asks again.
         if pseudo != nil { pseudo = nil; pseudoSource = "indentation · edited, save to re-summarise" }
+        refreshProvenance(after: .milliseconds(400))
+    }
+
+    /// ␣h. The leader that owns the key binds it to this.
+    func toggleProvenance() {
+        showProvenance.toggle()
+        if showProvenance { refreshProvenance(after: .zero) } else { provenanceTask?.cancel(); provenance = nil }
+    }
+
+    /// Blames the buffer as it is now; an answer for a buffer or file that has moved on is dropped, the next edit asks again.
+    private func refreshProvenance(after delay: Duration) {
+        provenanceTask?.cancel()
+        guard showProvenance, !openPath.isEmpty else { return }
+        let (path, sent) = (openPath, text)
+        provenanceTask = Task {
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled else { return }
+            let got = try? await api.tool("code.provenance", ["ticket": ticket, "path": path, "text": sent], as: Provenance.self)
+            guard !Task.isCancelled, showProvenance, path == openPath, sent == text else { return }
+            provenance = got
+        }
     }
 
     var lines: [String] { text.components(separatedBy: "\n") }
@@ -371,6 +396,12 @@ final class WorkbenchModel {
         }
     }
 
+    /// The writer behind a gutter row's stripe: code rows only (a summary row stands for a range, not a line).
+    func writer(displayLine n: Int) -> Provenance.Who? {
+        guard showProvenance, let g = gutter(displayLine: n), !g.summary else { return nil }
+        return provenance?.who(line: g.number)
+    }
+
     /// What a gutter row shows: the source line it stands for (a summary row shows where its range starts), and its marks.
     func gutter(displayLine n: Int) -> (number: Int, summary: Bool, test: String?, error: Bool)? {
         guard let projection else { return (n, false, testLines[n], errorLines.contains(n)) }
@@ -397,12 +428,13 @@ final class WorkbenchModel {
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret.
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_PROVENANCE=1` shows the who-wrote-it stripes.
     private func applyDebug(_ env: [String: String]) {
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
             if let line = p.first { goingTo(line: line - 1, character: (p.count > 1 ? p[1] : 1) - 1) }
         }
+        if env["ADHDEV_WB_PROVENANCE"] == "1" { toggleProvenance() }
         if env["ADHDEV_WB_DEFINE"] == "1" {
             Task { try? await Task.sleep(for: .seconds(6)); await definition(at: caret) }
         }

@@ -58,6 +58,8 @@ struct CodeEditor: NSViewRepresentable {
         tv.bracketColor = NSColor(skin.ink.ink).withAlphaComponent(0.18)
         tv.selectedTextAttributes = [.backgroundColor: NSColor(skin.ink.primary).withAlphaComponent(0.3)]
         context.coordinator.ruler?.skin = skin
+        _ = model.provenance  // the gutter draws the stripes: this makes SwiftUI call us when they change
+        _ = model.showProvenance
 
         let projection = model.projection
         tv.isEditable = projection == nil
@@ -283,7 +285,8 @@ final class CodeTextView: NSTextView {
     }
 }
 
-/// Line numbers, a red ● on lines with an error, a green ▶ on test functions. It draws itself: NSRulerView's own border
+/// Line numbers, a red ● on lines with an error, a green ▶ on test functions, and (␣h) a 2px stripe at the text edge:
+/// blue where Claude wrote the line, green where you did. It draws itself: NSRulerView's own border
 /// line is drawn outside the ruler in a SwiftUI host.
 final class LineRuler: NSRulerView {
     private weak var textView: CodeTextView?
@@ -332,8 +335,14 @@ final class LineRuler: NSRulerView {
         guard let tv = textView else { return }
         let caretLine = TextLines.line(containing: tv.selectedRange().location, starts: tv.lineStarts)
         let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-        for l in visibleLines() {
+        let rows = visibleLines()
+        for (i, l) in rows.enumerated() {
             guard let g = model.gutter(displayLine: l.line + 1) else { continue }
+            if let who = model.writer(displayLine: l.line + 1) {
+                NSColor(who == .claude ? skin.ink.primary : skin.ink.good).setFill()
+                // down to the next numbered line, so a wrapped line is one stripe
+                NSRect(x: width - 3, y: l.y, width: 2, height: i + 1 < rows.count ? rows[i + 1].y - l.y : l.height).fill()
+            }
             let ink = NSColor(l.line == caretLine ? skin.ink.ink : skin.ink.muted).withAlphaComponent(g.summary ? 0.5 : 1)
             let label = NSAttributedString(string: "\(g.number)", attributes: [.font: font, .foregroundColor: ink])
             let size = label.size()
