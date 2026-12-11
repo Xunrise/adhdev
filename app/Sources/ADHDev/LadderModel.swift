@@ -6,8 +6,8 @@ import Observation
 /// status. The daemon owns all of it; this is a view that polls about once a second while a run is live.
 @MainActor @Observable
 final class LadderModel {
-    /// What the middle of the workbench shows.
-    enum Center { case editor, route, shape }
+    /// What Code and Review show in the middle: the editor, or the route canvas.
+    enum Center { case editor, route }
 
     private(set) var ticket = ""
     private(set) var units: [LadderUnit] = []
@@ -127,8 +127,8 @@ final class LadderModel {
 extension LadderModel {
     /// `ADHDEV_WB_MODE=<auto|manual>`, `ADHDEV_WB_AUTOPLAY=<0|1>`, `ADHDEV_WB_SELECT=<unit idx>` picks a unit,
     /// `ADHDEV_WB_START=1` starts the automatic run (or runs the current unit by hand), `ADHDEV_WB_ROUTE=1` opens Route,
-    /// `ADHDEV_WB_SHAPE=<text>` opens Shape with that first message and `ADHDEV_WB_SHAPE_FILE=1` files the task once Claude's first turn ends.
-    func applyDebug(_ env: [String: String], wb: WorkbenchModel, shape: ShapeModel, fights: FightStore) {
+    /// `ADHDEV_WB_SHAPE=<text>` opens Plan with that first message and `ADHDEV_WB_SHAPE_FILE=1` files the task once Claude's first turn ends.
+    func applyDebug(_ env: [String: String], wb: WorkbenchModel, shape: ShapeModel, fights: FightStore, workspace: WorkspaceStore) {
         if let m = env["ADHDEV_WB_MODE"] { automatic = m == "auto" }
         if let a = env["ADHDEV_WB_AUTOPLAY"] { autoplay = a == "1" }
         if let i = env["ADHDEV_WB_SELECT"].flatMap(Int.init), let u = units.first(where: { $0.idx == i }) { select(u, in: wb) }
@@ -137,7 +137,7 @@ extension LadderModel {
             Task { try? await Task.sleep(for: .seconds(2)); if automatic { await start(in: wb) } else { await runCurrent(in: wb) } }
         }
         if let text = env["ADHDEV_WB_SHAPE"] {
-            center = .shape
+            workspace.setMode(.plan, for: ticket)
             shape.first = text
             Task {
                 await shape.start(project: wb.project ?? wb.repoName, repo: wb.repoName)

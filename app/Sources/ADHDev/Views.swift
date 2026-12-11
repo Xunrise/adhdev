@@ -24,6 +24,7 @@ struct Dash: View {
         .overlay(alignment: .bottom) { UndoToast().padding(20) }
         .overlay(KeysOverlay())
         .overlay(QuickPicker())
+        .overlay(SwitcherHUD())
         .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
     }
 
