@@ -3,9 +3,9 @@ import Foundation
 /// A run of code the editor blurs under a one-line card. Lines are 0-based and inclusive; `from...to` is what is
 /// blurred, `sig` is the line the block belongs to (the eye and the cursor rule key on it).
 public struct Veil: Equatable, Sendable {
-    /// Where a veil comes from. Pieces (your own selections) and the wishlang views add their own kinds and pass
-    /// them to `Veils.merge` as `firm`: those win over Claude's blocks.
-    public enum Kind: Hashable, Sendable { case claude }
+    /// Where a veil comes from. `.piece` is your own selection (see `Pieces`); the wishlang views add their own kinds.
+    /// Anything but `.claude` goes to `Veils.merge` as `firm` and wins over Claude's blocks.
+    public enum Kind: Hashable, Sendable { case claude, piece }
 
     public var kind: Kind
     public var sig: Int
@@ -146,6 +146,12 @@ public struct VeilState: Equatable, Sendable {
         }
     }
 
+    /// Blurs the block whatever the cursor or zR say: a piece the reader has just made stays blurred.
+    public mutating func blur(_ v: Veil) {
+        sharp.remove(v.sig)
+        blurred.insert(v.sig)
+    }
+
     /// zR: all sharp.
     public mutating func showAll() {
         blurred = []
@@ -161,6 +167,8 @@ public enum VeilCommand: Sendable, Equatable {
     case toggleAtCaret  // za
     case showAll  // zR
     case hideAll  // zM
+    case blurAsOne(ClosedRange<Int>)  // zf on a selection of these 0-based lines, the pill, right-click
+    case removePiece  // zd: the piece at the caret
 }
 
 public extension Array where Element == Veil {
