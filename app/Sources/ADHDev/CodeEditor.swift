@@ -315,6 +315,7 @@ final class CodeTextView: NSTextView {
 
     /// Normal and visual mode take every key; insert mode hands typing back to the text view.
     override func keyDown(with event: NSEvent) {
+        defer { syncMode() }
         guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else { return super.keyDown(with: event) }
     }
 
@@ -379,7 +380,15 @@ final class CodeTextView: NSTextView {
         }
         super.mouseDown(with: event)
         keys?.leaveVisualByClick(in: self)
+        syncMode()
         clampNormalCaret()
+    }
+
+    /// Tells the model which vim mode the last key left (the blame is hidden outside normal mode).
+    private func syncMode() {
+        guard let mode = keys?.vim.mode, model?.vimMode != mode else { return }
+        model?.vimMode = mode
+        needsDisplay = true
     }
 
     /// Marks the bracket next to the caret and its partner.

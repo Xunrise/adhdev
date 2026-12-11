@@ -101,8 +101,13 @@ final class WorkbenchModel {
 
     /// Own marks first, then who wrote it (the stripe, left of the bars), then git's.
     var markSources: [any MarkSource] { extraMarks + (showWho ? [WhoMarks(provenance: provenance)] : []) + [ChangeMarks(changes: changes)] }
-    /// The caret line's trailing text: the blame, unless another source has something to say there.
-    var caretText: String? { projection == nil ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil }
+    /// The editor's vim mode, as the text view reports it after each key.
+    var vimMode: Vim.Mode = .normal
+    /// The caret line's trailing text: the blame, unless another source has something to say there. Not while inserting or
+    /// selecting lines, as in the design.
+    var caretText: String? {
+        projection == nil && vimMode == .normal ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil
+    }
 
     // MARK: Who wrote it
 
