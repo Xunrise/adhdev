@@ -34,5 +34,6 @@ pub mod tools;
 pub mod tui;
 pub mod units;
 pub mod util;
+pub mod wish_cycle;
 pub mod workbench;
 pub mod xp;

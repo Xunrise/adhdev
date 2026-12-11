@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The buffer's text in a temp file, removed on drop.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub(crate) PathBuf);
 
 impl Scratch {
-    fn new(tag: &str, text: &str) -> Result<Self> {
+    pub(crate) fn new(tag: &str, text: &str) -> Result<Self> {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let p = std::env::temp_dir().join(format!("adhd-{tag}-{}-{n}", std::process::id()));
@@ -27,7 +27,7 @@ impl Drop for Scratch {
     }
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<std::process::Output> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<std::process::Output> {
     Ok(Command::new("git").args(args).current_dir(root).output()?)
 }
 
