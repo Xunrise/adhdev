@@ -24,10 +24,18 @@ final class LSPClient {
     var onDiagnostics: ((String, [Diagnostic]) -> Void)?
     var onProgress: ((String) -> Void)?
     var onTokensStale: (() -> Void)?
+    /// Every `$/progress` value (begin, report, end), for servers whose progress is more than a title.
+    /// The server's own `wish/changed`: its state moved on (a cycle ran, the journal changed).
+    var onChanged: (() -> Void)?
+    var onProgressValue: (([String: Any]) -> Void)?
+    /// A server drops notifications that arrive before `initialize` is answered; they wait here until then.
+    private var initialized = false
+    private var queued: [[String: Any]] = []
 
-    init(executable: String, root: URL) throws {
+    init(executable: String, arguments: [String] = [], root: URL) throws {
         signal(SIGPIPE, SIG_IGN)  // a dead server must not take the app down
         process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
         process.currentDirectoryURL = root
         process.standardInput = input
         process.standardOutput = output
@@ -77,7 +85,10 @@ final class LSPClient {
         ])
         let provider = ((result as? [String: Any])?["capabilities"] as? [String: Any])?["semanticTokensProvider"] as? [String: Any]
         tokenLegend = (provider?["legend"] as? [String: Any])?["tokenTypes"] as? [String] ?? []
+        initialized = true
         notify("initialized", [:])
+        for m in queued { send(m) }
+        queued = []
     }
 
     func didOpen(_ uri: String, languageID: String, text: String) {
@@ -115,6 +126,9 @@ final class LSPClient {
         return Location(uri: target, line: start["line"] ?? 0, character: start["character"] ?? 0)
     }
 
+    /// Any request, for servers with methods of their own (`wish/fileState`).
+    func call(_ method: String, _ params: [String: Any]) async -> Any? { await request(method, params) }
+
     private func request(_ method: String, _ params: [String: Any]) async -> Any? {
         guard process.isRunning else { return nil }
         let id = nextId
@@ -126,7 +140,8 @@ final class LSPClient {
     }
 
     private func notify(_ method: String, _ params: [String: Any]) {
-        send(["jsonrpc": "2.0", "method": method, "params": params])
+        let message: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params]
+        if initialized || method == "initialized" { send(message) } else { queued.append(message) }
     }
 
     private func send(_ message: [String: Any]) {
@@ -161,8 +176,11 @@ final class LSPClient {
                                   endCharacter: e["character"] ?? 0, message: d["message"] as? String ?? "", severity: d["severity"] as? Int ?? 1)
             }
             onDiagnostics?(uri, list)
-        } else if method == "$/progress", let title = (params["value"] as? [String: Any])?["title"] as? String {
-            onProgress?(title)
+        } else if method == "$/progress", let value = params["value"] as? [String: Any] {
+            onProgressValue?(value)
+            if let title = value["title"] as? String { onProgress?(title) }
+        } else if method == "wish/changed" {
+            onChanged?()
         }
     }
 }
