@@ -44,6 +44,10 @@ public struct Vim: Equatable, Sendable {
         /// yy: this many lines from the cursor line.
         case yankLines(Int)
         case yankSelection
+        /// za zR zM zd: summaries over the code (see `VeilCommand`).
+        case veil(VeilCommand)
+        /// zf in visual line: the selected lines become a piece blurred as one.
+        case blurSelection
         case ex(Ex)
         /// A finished leader sequence, without the leading space: `["w", "a"]` for ␣wa.
         case leader([Character])
@@ -217,6 +221,14 @@ public struct Vim: Equatable, Sendable {
         case ("[", "["): return out(.move(.itemPrev, count: count ?? 1))
         case ("]", "]"): return out(.move(.itemNext, count: count ?? 1))
         case ("y", "y"): return out(.yankLines(count ?? 1))
+        case ("z", "a"): return out(.veil(.toggleAtCaret))
+        case ("z", "R"): return out(.veil(.showAll))
+        case ("z", "M"): return out(.veil(.hideAll))
+        case ("z", "d"): return out(.veil(.removePiece))
+        case ("z", "f"):
+            guard mode == .visualLine else { message = "zf blurs a selection: V first"; return out() }
+            mode = .normal
+            return out(.blurSelection, .leaveVisual)
         default: return out()
         }
     }

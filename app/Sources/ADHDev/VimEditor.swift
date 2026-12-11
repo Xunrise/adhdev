@@ -123,6 +123,12 @@ extension CodeTextView {
                 }
                 yank(range, model)
             case .yankSelection: yank(selectedRange(), model)
+            case .veil(let c): model.perform(c)
+            case .blurSelection:
+                let sel = selectedRange()
+                let first = TextLines.line(containing: sel.location, starts: lineStarts)
+                let last = TextLines.line(containing: max(sel.location, NSMaxRange(sel) - 1), starts: lineStarts)
+                model.perform(.blurAsOne(first...max(first, last)))
             case .ex(let ex): run(ex, model)
             case .leader(let path): if path == ["w"] { model.save() }
             }

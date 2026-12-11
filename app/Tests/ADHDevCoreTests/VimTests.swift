@@ -67,6 +67,22 @@ struct VimTests {
         #expect(run(&v, "42G") == [.move(.line(42), count: 1)])
     }
 
+    @Test func summariesOverTheCode() {
+        var v = Vim()
+        #expect(run(&v, "za") == [.veil(.toggleAtCaret)])
+        #expect(run(&v, "zR") == [.veil(.showAll)])
+        #expect(run(&v, "zM") == [.veil(.hideAll)])
+        #expect(run(&v, "zd") == [.veil(.removePiece)])
+        #expect(run(&v, "zz") == [.align(.center)], "the aligns are untouched")
+    }
+
+    @Test func zfBlursTheVisualSelectionAndNeedsOne() {
+        var v = Vim()
+        #expect(run(&v, "zf").isEmpty && v.message != nil && v.mode == .normal)
+        #expect(run(&v, "Vjzf") == [.enterVisualLine, .move(.down, count: 1), .blurSelection, .leaveVisual])
+        #expect(v.mode == .normal)
+    }
+
     @Test func itemPairs() {
         var v = Vim()
         #expect(run(&v, "[[") == [.move(.itemPrev, count: 1)])
