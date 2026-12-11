@@ -104,4 +104,11 @@ struct TuningTests {
         #expect([T.cardBarWidth, T.cardFontSize, T.cardInset, T.cardTrail, T.cardCover, T.cardRadius] == [2, 12.5, 4, 16, 0.94, 3])
         #expect([T.eyeSize, T.eyeBlurred, T.pillFontSize, T.pillTrail] == [9, 0.8, 11.5, 16])
     }
+
+    @Test func tree() {
+        typealias T = Tuning.Tree
+        #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [216, 22, 12, 12])
+        #expect(T.pathSteps == 14)
+        #expect(T.filterLimit == 200)
+    }
 }

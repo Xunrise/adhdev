@@ -214,6 +214,14 @@ final class WorkbenchModel {
         pendingScrollY = state.scroll
     }
 
+    /// Shows `line` (0-based) of `path`, a few lines down from the top, without the find flash: the tree's preview and open.
+    func show(_ path: String, line: Int) {
+        if path != openPath { open(path) }
+        guard openPath == path else { return }
+        pendingSelection = NSRange(location: TextLines.offset(line: line, character: 0, starts: lineStarts, length: text.utf16.count), length: 0)
+        pendingScrollY = Double(max(0, line - 4)) * Skin.codeLineH
+    }
+
     /// Where the editor is now, to be saved against a ticket and mode.
     var place: WorkState? {
         openPath.isEmpty ? nil : WorkState(file: openPath, scroll: scrollY, cursor: caret, line: caretLine - 1)
