@@ -128,7 +128,8 @@ struct WorkbenchScreen: View {
             editorHeader
             Divider().overlay(skin.ink.ink.opacity(0.1))
             if ladder.center == .route {
-                UnitRouteView(ladder: ladder)
+                // The route canvas is not the editor: it makes room for the ladder instead of sitting under it.
+                UnitRouteView(ladder: ladder).padding(.trailing, ws.ladderShown ? Tuning.Shell.ladderWidth : 0)
             } else {
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
