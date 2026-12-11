@@ -76,4 +76,14 @@ struct EditorTextTests {
         #expect(FileTree.parents(of: "src/util/mod.rs") == ["src", "src/util"])
         #expect(FileTree.parents(of: "Cargo.toml").isEmpty)
     }
+
+    @Test func draggedLines() {
+        // "ab\ncd\nef": lines start at 0, 3, 6.
+        let starts = TextLines.starts("ab\ncd\nef")
+        #expect(TextLines.dragged(selection: 1..<5, from: 1, starts: starts) == (0, 1))  // down from line 0 into line 1
+        #expect(TextLines.dragged(selection: 1..<5, from: 4, starts: starts) == (1, 0))  // the same text, dragged upwards
+        #expect(TextLines.dragged(selection: 1..<3, from: 1, starts: starts) == (0, 0))  // within a line
+        #expect(TextLines.dragged(selection: 0..<3, from: 0, starts: starts) == (0, 0))  // ends at the start of line 1: not it
+        #expect(TextLines.dragged(selection: 1..<7, from: 1, starts: starts) == (0, 2))
+    }
 }

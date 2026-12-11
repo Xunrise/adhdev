@@ -285,12 +285,19 @@ public enum Tuning {
         public static let opacity = 0.42
         /// A body of this many lines or fewer (calls and braces aside) already reads well and stays sharp.
         public static let shortBlock = 3
-        /// The card: height of its row in lines, the accent bar's width, the text size, the inset from the editor's text.
-        public static let cardBarWidth = 3.0
+        /// The card, as the design draws it: accent bar width, text size, the inset from the editor's text, the gap to the
+        /// editor's right edge, how much of the page colour it covers the blur with, its corner radius.
+        public static let cardBarWidth = 2.0
         public static let cardFontSize = 12.5
-        public static let cardInset = 6.0
-        /// The gutter eye: its size and left edge.
-        public static let eyeSize = 11.0
-        public static let eyeLeft = 5.0
+        public static let cardInset = 4.0
+        public static let cardTrail = 16.0
+        public static let cardCover = 0.94
+        public static let cardRadius = 3.0
+        /// The gutter eye: its symbol size, and how much of its colour shows while the block is blurred.
+        public static let eyeSize = 9.0
+        public static let eyeBlurred = 0.8
+        /// The "Blur as one" pill: text size, gap to the editor's right edge.
+        public static let pillFontSize = 11.5
+        public static let pillTrail = 16.0
     }
 }
