@@ -1,0 +1,24 @@
+{
+  "key": "quest:PSA",
+  "session": "sess-1",
+  "cwd": "/tmp/psa",
+  "state": "turn",
+  "message": "Here is the plan.",
+  "thought": "",
+  "segments": [{"kind": "say", "text": "Here is the plan."}, {"kind": "quest", "text": "DEM-1: parse the export\nneeded for the report\n- [ ] read the file\n- write the parser"}],
+  "status": null,
+  "offers": [
+    {"type": "quest", "title": "parse the export", "why": "needed for the report", "objectives": ["read the file", "write the parser"], "key": "DEM-1"},
+    {"type": "adventure", "title": "Ship it", "goal": "all of it", "key": null, "quests": [
+      {"title": "step one", "why": "", "objectives": ["a"], "key": null},
+      {"title": "step two", "why": "after one", "objectives": ["b", "c"], "key": null}
+    ]},
+    {"type": "something-new", "title": "unknown"}
+  ],
+  "tools": [],
+  "permission": null,
+  "context": {"used": 1000, "size": 200000, "estimated": false},
+  "log": [],
+  "stop_reason": "end_turn",
+  "error": null
+}

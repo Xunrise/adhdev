@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Zooms Out Test</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111318);--ink:light-dark(#111318,#eceef2);--mute:light-dark(#5a616d,#9ba3af);--line:light-dark(#dfe2e6,#2c313a);--ground:light-dark(#f2f3ef,#0c0e11);--dot:light-dark(#d9dbd4,#22262d);--off:light-dark(#e6e8e3,#262b34);--on:light-dark(#3355ff,#7d94ff);--you:light-dark(#7a3cff,#b493ff);--ok:light-dark(#0a7d4f,#4fd39a);--warn:light-dark(#a86b00,#ffc53d);--claude:light-dark(#ff6a00,#ff8f45)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%;margin:0}
+body{font:14px/1.4 Inter,system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--ground);overflow:hidden}
+#vp{position:fixed;inset:0;cursor:grab;background-image:radial-gradient(var(--dot) 1px,transparent 1px);touch-action:none}
+#vp.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#edges,#strings{position:absolute;left:-2000px;top:-2000px;width:6000px;height:4000px;overflow:visible;pointer-events:none}
+.n{position:absolute;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;transition:opacity .2s,box-shadow .2s}
+.n:hover{border-color:var(--mute)}
+.n .k{font-size:11.5px;color:var(--mute);display:flex;gap:6px;justify-content:space-between}
+.n .t{font-weight:600;font-size:14.5px;margin-top:2px}
+.n.steer{border-color:color-mix(in srgb,var(--you) 45%,var(--line))}.n.steer .t{color:var(--you);font-weight:500}
+.n.leg .t{font-size:15.5px}
+.n.gate{border-radius:999px;padding:6px 12px;background:var(--ink);color:var(--bg);border:0}.n.gate .t{font-size:13px;margin:0}.n.gate .k{color:color-mix(in srgb,var(--bg) 70%,transparent)}
+.n.ev{border-style:dashed}.n.ev .t{font-size:13.5px}.n.ev.ok .t::before{content:"✓ ";color:var(--ok)}.n.ev.miss .t::before{content:"? ";color:var(--warn)}.n.ev.found .t::before{content:"! ";color:var(--claude)}
+.n.new{border-style:dashed;border-color:var(--you)}
+.n.f{box-shadow:0 0 0 2px var(--on)}
+.n.past{opacity:.35}
+.g{display:inline-grid;grid-template-columns:repeat(3,9px);gap:2px;margin-top:6px}.g i{width:9px;height:9px;border-radius:2px;background:var(--off)}.g i.on{background:var(--on)}
+.s{font-size:12px;font-weight:600}.s.ok{color:var(--ok)}.s.warn{color:var(--warn)}
+.tag{font-size:11.5px;font-weight:600;color:var(--warn)}
+.det{display:none;margin-top:8px;border-top:1px solid var(--line);padding-top:8px;font-size:13px}
+.n.f .det{display:block}
+.det p{margin:0 0 6px;color:var(--mute)}
+.det q{display:block;color:var(--you);margin-bottom:3px}
+.ln{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.ln span{font:11.5px ui-monospace,Menlo,monospace;padding:2px 6px;border-radius:5px;background:var(--off);color:var(--mute)}.ln span.on{background:var(--on);color:#fff}
+.det ol{margin:4px 0 0;padding-left:16px;font-size:12.5px}.det time{font:11.5px ui-monospace,Menlo,monospace;color:var(--mute);margin-right:6px}
+.acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.acts button,.btn{font:500 12.5px Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 9px;cursor:pointer;min-height:30px}
+.acts button:hover,.btn:hover{border-color:var(--ink)}
+.cl{position:absolute;font:700 64px/1 system-ui,sans-serif;letter-spacing:-.03em;color:var(--mute);opacity:0;pointer-events:none;white-space:nowrap;transition:opacity .2s}
+.far .cl{opacity:.9}
+.far .n .k,.far .n .g,.far .n .s,.far .n .tag,.far .n.ev,.far .n.steer{opacity:.0}
+.far .n.leg .t{font-size:20px}
+.pi{position:absolute;background:light-dark(#fff3a8,#4a4320);color:light-dark(#3a3300,#fff6c2);border-radius:3px;padding:12px 14px 10px;box-shadow:0 8px 18px -10px rgba(0,0,0,.45);transform:rotate(-1.2deg);cursor:grab;font-size:13.5px;transition:opacity .2s}
+.pi:nth-of-type(even){transform:rotate(1deg)}.pi.dragging{cursor:grabbing;box-shadow:0 14px 28px -12px rgba(0,0,0,.5)}
+.pi .lbl{font-size:11px;opacity:.65;display:flex;justify-content:space-between}
+.pi .h{font:700 18px/1.15 system-ui,sans-serif;letter-spacing:-.01em;margin:3px 0 6px;outline:none;cursor:text}
+.pi .was{font-size:11.5px;opacity:.6;margin:0 0 6px}.pi .was s{display:block}
+.pi ul{list-style:none;margin:0;padding:0}.pi li{display:flex;gap:6px;padding:2px 0}
+.pi li span{flex:1;outline:none;cursor:text}.pi li b{width:14px;flex:none;text-align:center;cursor:pointer}
+.pi [contenteditable]:focus{background:color-mix(in srgb,currentColor 8%,transparent);border-radius:3px}
+.pi .pa{display:flex;gap:12px;margin-top:8px;font-size:11.5px}.pi .pa button{background:none;border:0;padding:0;color:inherit;opacity:.7;cursor:pointer;font:inherit;text-decoration:underline}
+.pi .h:empty::before{content:'What are you after?';opacity:.5}.pi .tack{position:absolute;top:-8px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#e5484d;border:2px solid var(--bg);box-shadow:0 2px 3px rgba(0,0,0,.35)}
+.pi.sug{opacity:.6;background:var(--bg);color:var(--ink);border:1.5px dashed var(--claude);box-shadow:none}.pi.sug:hover{opacity:1}
+.pi .pa button.pin{opacity:1;font-weight:700;text-decoration:none;background:#e5484d;color:#fff;border-radius:6px;padding:2px 8px}
+.rail{position:fixed;left:16px;top:16px;z-index:3;display:flex;flex-direction:column;gap:6px;max-width:260px}
+.rail button{display:flex;gap:8px;align-items:center;text-align:left;font:600 13px Inter,system-ui,sans-serif;background:light-dark(#fff3a8,#4a4320);color:light-dark(#3a3300,#fff6c2);border:0;border-radius:4px;padding:7px 10px;cursor:pointer;box-shadow:0 4px 10px -6px rgba(0,0,0,.4)}
+.rail button i{width:10px;height:10px;border-radius:50%;background:#e5484d;flex:none}
+.rail small{font-weight:500;opacity:.65;margin-left:auto;white-space:nowrap}
+.pi.away{opacity:.3}.far .pi .h{font-size:34px}.far .pi ul,.far .pi .pa,.far .pi .was{opacity:0}
+.hud{position:fixed;right:16px;top:16px;display:flex;gap:6px;z-index:3;align-items:center}
+.hud span{font-size:12px;color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+.comp{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(620px,calc(100vw - 32px));background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;z-index:3}
+.comp .h{font-size:12px;color:var(--mute);margin-bottom:6px}.comp .h b{color:var(--you)}
+.comp form{display:flex;gap:8px}.comp input{flex:1;font:15px Inter,system-ui,sans-serif;color:var(--ink);background:var(--ground);border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-height:42px}
+.comp button{font:600 14px Inter,system-ui,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:10px;padding:0 14px;cursor:pointer}
+.help{position:fixed;right:16px;bottom:16px;font-size:12px;color:var(--mute);z-index:2;max-width:230px;text-align:right}
+button:focus-visible,input:focus-visible,.n:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+@media(max-width:760px){.obj{top:auto;bottom:96px;max-height:30vh;overflow:auto}.help{display:none}}
+@media(prefers-reduced-motion:reduce){.n,.cl{transition:none}}
+#chat{position:fixed;inset:0;background:var(--bg);z-index:5;display:flex;flex-direction:column;will-change:transform}
+#chat[hidden]{display:none}
+.ch{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.ch .ttl{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.route{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}
+.route button{border:0;background:none;padding:8px 4px;cursor:pointer;display:flex;align-items:center}
+.route button i{display:block;width:10px;height:10px;border-radius:50%;background:var(--you)}
+.route button.g i{border-radius:2px;transform:rotate(45deg);background:var(--ink);width:9px;height:9px}
+.route button.dim{opacity:.3}.route button:hover i{box-shadow:0 0 0 3px color-mix(in srgb,var(--on) 30%,transparent)}
+.route .rl{width:10px;height:2px;background:var(--line);flex:none}
+.pill{font:600 12.5px Inter,system-ui,sans-serif;border:1px solid var(--line);border-radius:999px;padding:6px 11px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+.pill:hover{border-color:var(--ink)}.pill.tomato{color:#e5484d;border-color:color-mix(in srgb,#e5484d 40%,var(--line))}
+.msgs{flex:1;overflow:auto;padding:64px 16px 32px}
+.col{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.m{font-size:14.5px;line-height:1.5;border-radius:12px}
+.m.you{align-self:flex-end;background:color-mix(in srgb,var(--you) 9%,var(--bg));border:1px solid color-mix(in srgb,var(--you) 28%,var(--line));padding:9px 13px;max-width:82%}
+.m.gate{align-self:center;background:var(--ink);color:var(--bg);border-radius:999px;padding:4px 13px;font-size:12.5px;font-weight:600}
+.m.card{border:1px solid var(--line);padding:12px 14px}.m.card h3{margin:0 0 6px;font-size:14px}
+.m.card .row{display:flex;justify-content:space-between;gap:12px;width:100%;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:500 14px Inter,system-ui,sans-serif;padding:8px 0;cursor:pointer;text-align:left}
+.m.card .row:hover span:first-child{text-decoration:underline}.m.card small{color:var(--mute);font-size:12px}
+.m.pin{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13.5px;background:light-dark(#fff8cf,#2e2a14);padding:8px 12px}
+.m.pin button{font:600 12.5px Inter,system-ui,sans-serif;border:0;border-radius:6px;background:#e5484d;color:#fff;padding:5px 10px;cursor:pointer;white-space:nowrap}.m.pin button.done{background:none;color:var(--mute)}
+.m.branch{color:var(--mute);font-size:13px;border:1px dashed var(--you);padding:10px 12px}
+.m.flash{animation:fl 1.4s}@keyframes fl{0%{box-shadow:0 0 0 3px var(--on)}100%{box-shadow:0 0 0 3px transparent}}
+.cc{padding:10px 16px 14px}.cc form{max-width:680px;margin:0 auto;display:flex;gap:8px}
+.cc input{flex:1;font:15px Inter,system-ui,sans-serif;color:var(--ink);background:var(--ground);border:1px solid var(--line);border-radius:12px;padding:11px 13px;min-height:46px}
+.cc button{font:600 14px Inter,system-ui,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:0 16px;cursor:pointer}
+.cc .hint{max-width:680px;margin:6px auto 0;font-size:12px;color:var(--mute);text-align:center}
+.comp{display:none}
+body.chatmode .hud,body.chatmode .help,body.chatmode #review{display:none}
+body.chatmode #vp{pointer-events:none}
+body.chatmode .rail{top:58px;left:50%;transform:translateX(-50%);flex-direction:row;z-index:6}
+body.chatmode .rail button{padding:5px 9px;font-size:12px}
+.n.hid,.pi.hid{opacity:0;transform:translateY(10px)}
+#vp{transition:opacity .4s}
+#review{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:4;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;display:flex;gap:14px;align-items:center;max-width:min(560px,calc(100vw - 32px));box-shadow:0 10px 30px -12px rgba(0,0,0,.5)}
+#review[hidden]{display:none}#review b{display:block;font-size:15px}#review span{font-size:13px;opacity:.8}
+#review button{flex:none;font:600 13px Inter,system-ui,sans-serif;border:0;border-radius:9px;padding:7px 11px;cursor:pointer;white-space:nowrap}
+#review .pri{background:var(--bg);color:var(--ink)}#review .sec{background:transparent;color:var(--bg);border:1px solid color-mix(in srgb,var(--bg) 40%,transparent)}
+</style></head><body>
+<div id="vp"><div id="world"><svg id="edges"></svg><svg id="strings" class="ov"></svg></div></div>
+<nav class="rail" id="rail" aria-label="Pinned notes"></nav>
+<div id="review" hidden></div>
+<div class="hud"><button class="btn" id="tochat">Chat ⌘↓</button><span id="zl">Zoom</span><button class="btn" id="addn">+ Note</button><button class="btn" id="zo" aria-label="Zoom out">−</button><button class="btn" id="zi" aria-label="Zoom in">+</button><button class="btn" id="fit">Fit</button></div>
+<div class="comp"><div class="h" id="from"></div><form id="cf"><input id="say" autocomplete="off" placeholder="Steer from here" aria-label="Steer from here"><button>Send</button></form></div>
+<section id="chat" aria-label="Session chat">
+ <header class="ch"><span class="ttl" id="cttl"></span><nav class="route" id="route" aria-label="Your route"></nav><button class="pill tomato" id="focusp" title="Simulate the end of this focus block">Focus 18:42</button><button class="pill" id="zout" title="Zoom out to the route (⌘↑ or pinch out)">Route ⌘↑</button></header>
+ <div class="msgs" id="msgs"><div class="col" id="col"></div></div>
+ <div class="cc"><form id="ccf"><input id="csay" autocomplete="off" placeholder="Tell Claude what you want" aria-label="Message Claude"><button>Send</button></form><div class="hint" id="chint">Pinch out or ⌘↑ to see the route you took</div></div>
+</section>
+<p class="help">Drag to pan · scroll to pan · pinch or ⌃scroll to zoom · click a card for its detail · notes are yours: drag, reword, add, put away · Esc lets go</p>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LANES=['App','Core','Tests','Daemon','Sessions','Database'];
+const N=[
+ {id:'s1',ty:'steer',x:0,y:220,w:230,time:'13:58',t:'Let me choose where a new task starts, straight from the prompt',full:'allow me to choose an env where to start the ticket in, similar to claude code where while entering the prompt i can choose an environment or leave it empty. then show me the app'},
+ {id:'l1',ty:'leg',x:290,y:210,w:240,time:'13:59 to 14:06',t:'Prototype of a prompt-first New task',s:['Throwaway worktree','warn'],d:'A sheet where you type the task; Claude picks the project.',lanes:{App:1}},
+ {id:'s2',ty:'steer',x:590,y:225,w:210,time:'14:07',t:'can’t type in it · ⌘↩ should send',full:'cant type in it / cmd + enter should send the message'},
+ {id:'s3',ty:'steer',x:640,y:20,w:230,time:'14:10',t:'Support a clean and a verbose version of the chat',full:'no not quite, i think we should support a "stripped" or "clean" version of the chat. And a verbose version with everything in it',branch:'You opened this detour'},
+ {id:'s4',ty:'steer',x:930,y:20,w:210,time:'14:12 to 14:15',t:'Shared pill toggle, an animation, a shortcut with tab',full:'the toggle should be a shared pill toggle element. Also some animation when swapping. lets add a shortcut for it. maybe something with tab?'},
+ {id:'g1',ty:'gate',x:880,y:236,w:120,time:'14:16',t:'Feels right'},
+ {id:'g2',ty:'gate',x:1050,y:236,w:150,time:'14:17 to 14:28',t:'Spec, plan, build'},
+ {id:'l2',ty:'leg',x:1260,y:205,w:250,time:'14:35 to 14:39',t:'New task starts from a sentence',s:['Shipped','ok'],d:'Type what you want; a ticket is filed and Claude starts on it.',why:['allow me to choose an env where to start the ticket','cant type in it'],lanes:{App:2,Daemon:3,Sessions:4,Database:1},commits:[['14:35','turns keep what the user sees apart from what Claude gets'],['14:38','task.start files a ticket from a prompt and starts its boss'],['14:39','prompt-first new task sheet that starts a fight'],['14:39','file the ticket without asking on a first request for work']]},
+ {id:'l3',ty:'leg',x:1260,y:10,w:250,time:'14:38 to 14:51',t:'Chat has Clean and Verbose',s:['Shipped, not clicked through','warn'],d:'A pill or ⌃⇥ switches. Clean hides Claude’s briefing.',why:['support a "stripped" or "clean" version of the chat','the toggle should be a shared pill toggle'],lanes:{App:6,Core:3,Tests:1,Daemon:1,Sessions:4},commits:[['14:38','clean/verbose chat with a pill toggle, ⌃⇥ and no teaser'],['14:47','first turns are briefings, so Clean shows the prompt once'],['14:51','a live briefing reads as one']]},
+ {id:'l4',ty:'leg',x:1260,y:420,w:250,time:'14:39 to 14:42',t:'Waiting became Blockers',s:['Notion doesn’t get it yet','warn'],tag:'Not asked for: came with the plan',d:'Blocked tasks get an Unblocked button.',lanes:{App:4,Core:2,Tests:1,Daemon:2},commits:[['14:39','blockers replace waiting, with an Unblocked button'],['14:42','item.unblock takes a waiting item back to todo']]},
+ {id:'g3',ty:'gate',x:1580,y:236,w:110,time:'14:52',t:'Ship it'},
+ {id:'e1',ty:'ev',cls:'ok',x:1740,y:110,w:200,time:'14:53',t:'Merged, pushed, installed',d:'main 76516c0 · origin · ./install.sh'},
+ {id:'e2',ty:'ev',cls:'found',x:1740,y:236,w:220,time:'14:55',t:'Live run: a moved task did not restart',d:'Claude ran the installed build. The CLI cannot restart sessions; only the daemon can.'},
+ {id:'l5',ty:'leg',x:2020,y:205,w:250,time:'14:58 to 14:59',t:'Moving a task restarts it there',s:['Shipped, tested live','ok'],tag:'Found by Claude, not by you',d:'When Claude picks the project, the session restarts in that repo. Never Inbox.',lanes:{Daemon:4,Sessions:2},commits:[['14:58','Claude’s own project pick relaunches its session through the daemon'],['14:59','a New task never picks Inbox as its project']]},
+ {id:'e3',ty:'ev',cls:'ok',x:2330,y:236,w:190,time:'15:00',t:'Checked live: restarts, same fight',d:'A New task with no project got its name, moved, restarted and answered.'},
+ {id:'e4',ty:'ev',cls:'miss',x:1580,y:20,w:200,t:'Nobody has clicked the new screens',d:'New task sheet, Clean/Verbose pill, ⌃⇥, blocker rows: only the prototype was clicked.'},
+ {id:'e5',ty:'ev',cls:'ok',x:1580,y:380,w:180,time:'14:44',t:'Tests: 41 green',d:'cargo test and swift test in the build worktree.'}
+];
+const E=[['s1','l1'],['l1','s2'],['s2','g1'],['g1','g2'],['g2','l2'],['l2','g3'],['g3','e1'],['g3','e2'],['e2','l5'],['l5','e3'],['s2','s3','br'],['s3','s4','br'],['s4','l3','br'],['l3','g3','br'],['g2','l4','un'],['l4','g3','un'],['l3','e4','ev'],['l4','e5','ev'],['l2','e5','ev']];
+const P=[
+ {id:'p1',pin:true,by:'You',x:-20,y:-190,w:270,time:'13:58',t:'New task starts from a sentence',was:['Choose where a new task starts'],items:[['ok','A ticket is filed from a prompt','e5'],['ok','Claude starts on it','e3'],['ok','Moving it to a project restarts it there','e3'],['miss','The new screens work when clicked','e4']]},
+ {id:'p2',by:'You',x:700,y:-230,w:240,time:'14:10',t:'Chat reads at a glance',was:[],items:[['ok','Clean hides the briefing','l3'],['','Verbose shows everything']]},
+ {id:'p3',sug:true,by:'Claude',x:1570,y:520,w:250,time:'14:42',t:'Notion should hear about blockers too',was:[],items:[['','Blocked tasks sync to Notion'],['','Unblocked clears it there']]},
+ {id:'p4',sug:true,by:'Claude',x:1840,y:-150,w:250,time:'15:00',t:'Click through the new screens',was:[],items:[['miss','New task sheet, pill, ⌃⇥, blocker rows','e4']]}
+];
+const others=[[-900,-700,'Workflow: proto to ship'],[-900,900,'Account and project views'],[2900,-700,'Map redesign (design talk)'],[2900,900,'Juice never delays an action']];
+let s=1,tx=0,ty=0,focus=null,head='e3',nextId=1;
+const vp=$('#vp'),world=$('#world'),svg=$('#edges');
+const byId=id=>N.find(n=>n.id===id);
+const glyph=l=>l?`<div class="g">${LANES.map(x=>`<i class="${l[x]?'on':''}"></i>`).join('')}</div>`:'';
+function nodeHTML(n){
+ const kind={steer:'You',leg:'Claude',gate:'Gate',ev:'Evidence'}[n.ty];
+ let h=`<div class="k"><span>${kind}${n.branch?' · '+esc(n.branch):''}</span><span>${esc(n.time||'')}</span></div><div class="t">${esc(n.t)}</div>`;
+ if(n.ty==='leg')h+=`${glyph(n.lanes)} ${n.s?`<span class="s ${n.s[1]}">${esc(n.s[0])}</span>`:''}${n.tag?`<div class="tag">${esc(n.tag)}</div>`:''}`;
+ let d='';
+ if(n.full)d+=`<q>${esc(n.full)}</q>`;
+ if(n.d)d+=`<p>${esc(n.d)}</p>`;
+ if(n.why)d+=n.why.map(w=>`<q>${esc(w)}</q>`).join('');
+ if(n.lanes)d+=`<div class="ln">${LANES.map(l=>`<span class="${n.lanes[l]?'on':''}">${l}${n.lanes[l]?' · '+n.lanes[l]:''}</span>`).join('')}</div>`;
+ if(n.commits)d+=`<ol>${n.commits.map(c=>`<li><time>${c[0]}</time>${esc(c[1])}</li>`).join('')}</ol>`;
+ if(n.ty!=='gate')d+=`<div class="acts"><button data-a="back">Open chat here</button><button data-a="branch">Branch from here</button></div>`;
+ return h+`<div class="det">${d}</div>`;
+}
+function render(){
+ world.querySelectorAll('.n,.cl,.pi').forEach(e=>e.remove());
+ const frag=document.createDocumentFragment();
+ others.forEach(([x,y,t])=>{const c=document.createElement('div');c.className='cl';c.style.left=x+'px';c.style.top=y+'px';c.textContent=t;frag.appendChild(c)});
+ const big=document.createElement('div');big.className='cl';big.style.left='200px';big.style.top='-420px';big.textContent='ADH-2: New task starts from a sentence';frag.appendChild(big);
+ const after=pastSet();
+ N.forEach(n=>{const el=document.createElement('div');el.className=`n ${n.ty}${n.cls?' '+n.cls:''}${n.isNew?' new':''}${focus===n.id?' f':''}${after.has(n.id)?' past':''}`;el.dataset.id=n.id;el.tabIndex=0;el.style.left=n.x+'px';el.style.top=n.y+'px';el.style.width=n.w+'px';el.innerHTML=nodeHTML(n);frag.appendChild(el)});
+ renderNotes(frag);world.insertBefore(frag,$('#strings'));
+ drawEdges();renderObj();renderFrom();
+}
+function pastSet(){
+ if(head==='e3')return new Set();
+ const reach=new Set([head]);let changed=true;
+ while(changed){changed=false;E.forEach(([a,b])=>{if(reach.has(a)&&!reach.has(b)){reach.add(b);changed=true}})}
+ reach.delete(head);
+ N.filter(n=>n.isNew).forEach(n=>reach.delete(n.id));
+ return reach;
+}
+function box(id){const el=world.querySelector(`.n[data-id="${id}"],.pi[data-p="${id}"]`);return el?{x:el.offsetLeft,y:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight}:null}
+function drawEdges(){
+ const O=2000;let p='';
+ E.forEach(([a,b,k])=>{const A=box(a),B=box(b);if(!A||!B)return;
+  let x1=A.x+A.w,y1=A.y+A.h/2,x2=B.x,y2=B.y+B.h/2;
+  if(k==='ev'&&Math.abs(B.y-A.y)>40){x1=A.x+A.w/2;y1=B.y>A.y?A.y+A.h:A.y;x2=B.x+B.w/2;y2=B.y>A.y?B.y:B.y+B.h;
+   p+=`<path d="M${x1+O},${y1+O} C${x1+O},${(y1+y2)/2+O} ${x2+O},${(y1+y2)/2+O} ${x2+O},${y2+O}" fill="none" stroke="var(--mute)" stroke-width="1.2" stroke-dasharray="2 4"/>`;return}
+  if(x2<x1){x2=B.x+B.w/2;y2=B.y>A.y?B.y:B.y+B.h}
+  const m=(x1+x2)/2,col=k==='br'?'var(--you)':k==='un'?'var(--warn)':k==='ev'?'var(--mute)':'var(--ink)';
+  const dash=k==='un'?'6 5':k==='ev'?'2 4':k==='new'?'5 5':'';
+  p+=`<path d="M${x1+O},${y1+O} C${m+O},${y1+O} ${m+O},${y2+O} ${x2+O},${y2+O}" fill="none" stroke="${col}" stroke-width="${k?1.6:2.2}" ${dash?`stroke-dasharray="${dash}"`:''} opacity="${k==='ev'?.8:1}"/>`;
+ });
+ svg.innerHTML=p;p='';
+ P.filter(q=>q.pin&&!q.away).forEach(q=>{const A=box(q.id);if(!A)return;const x1=A.x+A.w/2,y1=A.y;
+  [...new Set(q.items.map(i=>i[2]).filter(Boolean))].forEach(t=>{const B=box(t);if(!B)return;const x2=B.x+B.w/2,y2=B.y+8,mx=(x1+x2)/2,my=Math.max(y1,y2)+60+Math.abs(x2-x1)*.08;
+   p+=`<path d="M${x1+O},${y1+O} Q${mx+O},${my+O} ${x2+O},${y2+O}" fill="none" stroke="#e5484d" stroke-width="1.6" opacity=".75"/><circle cx="${x2+O}" cy="${y2+O}" r="4" fill="#e5484d"/>`})});
+ $('#strings').innerHTML=p;
+}
+function renderNotes(frag){
+ P.forEach(p=>{const el=document.createElement('div');el.className='pi'+(p.away?' away':'')+(p.sug?' sug':'');el.dataset.p=p.id;el.style.left=p.x+'px';el.style.top=p.y+'px';el.style.width=p.w+'px';
+  el.innerHTML=`${p.pin?'<span class="tack"></span>':''}<div class="lbl"><span>${p.sug?'Claude suggests':p.by==='Claude'?(p.pin?'Claude’s idea, pinned by you':'Claude’s idea'):p.pin?'Pinned by you':'You'}</span><span>${esc(p.time||'now')}</span></div><div class="h" contenteditable="plaintext-only" spellcheck="false" data-f="t">${esc(p.t)}</div><div class="was">${p.was.map(w=>`<s>${esc(w)}</s>`).join('')}</div><ul>${p.items.map((i,k)=>`<li><b data-go="${i[2]||''}" title="${i[2]?'Fly to evidence':'No evidence yet'}">${i[0]==='ok'?'✓':i[0]==='miss'?'?':'·'}</b><span contenteditable="plaintext-only" data-k="${k}">${esc(i[1])}</span></li>`).join('')}</ul><div class="pa">${p.sug?'<button class="pin" data-pa="pin">Pin</button><button data-pa="dismiss">Dismiss</button>':`<button data-pa="pin">${p.pin?'Unpin':'Pin'}</button><button data-pa="line">+ line</button><button data-pa="away">${p.away?'Bring back':'Put away'}</button>`}</div>`;
+  frag.appendChild(el)});
+}
+function renderObj(){
+ $('#rail').innerHTML=P.filter(p=>p.pin&&!p.away).map(p=>`<button data-fly="${p.id}"><i></i>${esc(p.t||'Untitled note')}</button>`).join('');
+}
+function renderFrom(){const n=byId(head);$('#from').innerHTML=`Steering from <b>${esc(n.t)}</b>${head!=='e3'?' · everything after it is greyed out but kept':''}`}
+function apply(anim){
+ world.style.transition=anim&&!RM?'transform .45s cubic-bezier(.2,.7,.2,1)':'none';
+ world.style.transform=`translate(${tx}px,${ty}px) scale(${s})`;
+ vp.style.backgroundSize=`${22*s}px ${22*s}px`;vp.style.backgroundPosition=`${tx}px ${ty}px`;
+ world.classList.toggle('far',s<.5);
+ $('#zl').textContent=s<.5?'Far: sessions':s<1.15?'Route':'Close';
+}
+function zoomAt(f,cx,cy,anim){const ns=Math.max(.15,Math.min(2.2,s*f));tx=cx-(cx-tx)*ns/s;ty=cy-(cy-ty)*ns/s;s=ns;apply(anim)}
+function fit(anim){const A=[...N,...P],xs=A.map(n=>n.x),ys=A.map(n=>n.y);const x0=Math.min(...xs)-40,x1=Math.max(...A.map(n=>n.x+n.w))+40,y0=Math.min(...ys)-40,y1=Math.max(...ys)+200;const W=innerWidth,H=innerHeight-120;s=Math.min(W/(x1-x0),H/(y1-y0),1.1);tx=(W-(x1-x0)*s)/2-x0*s;ty=60+(H-(y1-y0)*s)/2-y0*s;apply(anim)}
+function flyTo(id){const b=box(id);if(!b)return;const ns=1.25;s=ns;tx=innerWidth/2-(b.x+b.w/2)*ns;ty=innerHeight/2-(b.y+Math.min(b.h,260)/2)*ns-40;apply(true)}
+function select(id){focus=id;render();requestAnimationFrame(()=>flyTo(id))}
+let drag=null;
+vp.addEventListener('pointerdown',e=>{if(e.target.closest('.n,.pi'))return;drag={x:e.clientX,y:e.clientY,tx,ty,moved:false};vp.classList.add('drag');vp.setPointerCapture(e.pointerId)});
+vp.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;tx=drag.tx+dx;ty=drag.ty+dy;apply(false)});
+vp.addEventListener('pointerup',e=>{if(drag&&!drag.moved&&!e.target.closest('.n')&&focus){focus=null;render()}drag=null;vp.classList.remove('drag')});
+vp.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey||e.metaKey)zoomAt(Math.exp(-e.deltaY*.01),e.clientX,e.clientY,false);else{tx-=e.deltaX;ty-=e.deltaY;apply(false)}},{passive:false});
+world.addEventListener('click',e=>{const a=e.target.closest('[data-a]'),n=e.target.closest('.n');if(!n)return;const id=n.dataset.id;
+ if(a){e.stopPropagation();head=id;if(a.dataset.a==='branch'){$('#say').placeholder='Where should this branch go?';}render();$('#say').focus();return}
+ if(focus!==id)select(id)});
+world.addEventListener('keydown',e=>{if(e.key==='Enter'){const n=e.target.closest('.n');if(n)select(n.dataset.id)}});
+const pOf=el=>P.find(p=>p.id===el.closest('.pi').dataset.p);
+let nd=null;
+world.addEventListener('pointerdown',e=>{const pi=e.target.closest('.pi');if(!pi||e.target.closest('[contenteditable],button,b'))return;e.stopPropagation();const p=pOf(pi);nd={p,pi,x:e.clientX,y:e.clientY,ox:p.x,oy:p.y};pi.classList.add('dragging');pi.setPointerCapture(e.pointerId)});
+world.addEventListener('pointermove',e=>{if(!nd)return;nd.p.x=nd.ox+(e.clientX-nd.x)/s;nd.p.y=nd.oy+(e.clientY-nd.y)/s;nd.pi.style.left=nd.p.x+'px';nd.pi.style.top=nd.p.y+'px';drawEdges()});
+world.addEventListener('pointerup',()=>{if(nd){nd.pi.classList.remove('dragging');nd=null}});
+world.addEventListener('focusin',e=>{const ed=e.target.closest('.pi [contenteditable]');if(ed)ed.dataset.old=ed.textContent});
+world.addEventListener('focusout',e=>{const ed=e.target.closest('.pi [contenteditable]');if(!ed)return;const p=pOf(ed),v=ed.textContent.trim(),old=ed.dataset.old;
+ if(ed.dataset.f==='t'){if(v&&v!==old){p.was.unshift(old);p.t=v;renderObj();ed.closest('.pi').querySelector('.was').innerHTML=p.was.map(w=>`<s>${esc(w)}</s>`).join('')}else if(!v)ed.textContent=old}
+ else{const k=+ed.dataset.k;if(v)p.items[k][1]=v;else{p.items.splice(k,1);ed.closest('li').remove()}}});
+world.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('.pi [contenteditable]')){e.preventDefault();e.target.blur()}},true);
+world.addEventListener('click',e=>{const b=e.target.closest('.pi b[data-go]');if(b&&b.dataset.go){select(b.dataset.go);return}
+ const a=e.target.closest('[data-pa]');if(!a)return;const p=pOf(a);
+ if(a.dataset.pa==='pin'){p.pin=p.sug?true:!p.pin;p.sug=false;render()}else if(a.dataset.pa==='dismiss'){P.splice(P.indexOf(p),1);render()}else if(a.dataset.pa==='away'){p.away=!p.away;render()}else{p.items.push(['','']);render();const sp=world.querySelector(`.pi[data-p="${p.id}"] li:last-child span`);sp.focus()}});
+$('#rail').addEventListener('click',e=>{const b=e.target.closest('[data-fly]');if(b)flyTo(b.dataset.fly)});
+$('#addn').addEventListener('click',()=>{const id='p'+(P.length+1)+'_'+nextId++;P.push({id,x:(innerWidth/2-tx)/s-120,y:(innerHeight/2-ty)/s-80,w:240,t:'',was:[],items:[]});render();world.querySelector(`.pi[data-p="${id}"] .h`).focus()});
+$('#zi').addEventListener('click',()=>zoomAt(1.3,innerWidth/2,innerHeight/2,true));
+$('#zo').addEventListener('click',()=>zoomAt(1/1.3,innerWidth/2,innerHeight/2,true));
+$('#fit').addEventListener('click',()=>fit(true));
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='Escape'){focus=null;render()}else if(e.key==='+'||e.key==='=')zoomAt(1.3,innerWidth/2,innerHeight/2,true);else if(e.key==='-')zoomAt(1/1.3,innerWidth/2,innerHeight/2,true);else if(e.key==='0')fit(true)});
+$('#cf').addEventListener('submit',e=>{e.preventDefault();const v=$('#say').value.trim();if(!v)return;$('#say').value='';$('#say').placeholder='Steer from here';
+ const from=byId(head);const kids=E.filter(x=>x[0]===head).length;
+ const sid='n'+nextId++,cid='n'+nextId++;const bx=from.x+from.w+60,by=from.y+(kids?150*kids:0);
+ N.push({id:sid,ty:'steer',x:bx,y:by,w:220,time:'now',t:v,full:v,isNew:true,branch:kids?'New branch':''});
+ N.push({id:cid,ty:'leg',x:bx+280,y:by-8,w:230,time:'now',t:'Claude is on it…',s:['Walking','warn'],d:'A new leg starts from the context of this route only: everything up to “'+from.t+'”.',isNew:true});
+ E.push([head,sid,'new'],[sid,cid,'new']);head=cid;focus=cid;render();requestAnimationFrame(()=>flyTo(cid));
+});
+const M=[
+ {w:'you',n:'s1',t:'allow me to choose an env where to start the ticket in, similar to claude code where while entering the prompt i can choose an environment or leave it empty. then show me the app'},
+ {w:'ai',n:'l1',t:'Built a throwaway prototype: a sheet where you type the task and I pick the project. It is open in the app.'},
+ {w:'you',n:'s2',t:'cant type in it / cmd + enter should send the message'},
+ {w:'ai',n:'s2',t:'Fixed the focus; ⌘↩ sends now.'},
+ {w:'you',n:'s3',t:'no not quite, i think we should support a "stripped" or "clean" version of the chat. And a verbose version with everything in it'},
+ {w:'you',n:'s4',t:'the toggle should be a shared pill toggle element. Also some animation when swapping. lets add a shortcut for it. maybe something with tab?'},
+ {w:'ai',n:'s4',t:'Clean and Verbose sit in a pill, ⌃⇥ switches, with a short slide.'},
+ {w:'gate',n:'g1',t:'Feels right'},
+ {w:'gate',n:'g2',t:'Spec, plan, build'},
+ {w:'card',n:'l2',t:'Built and tested: 41 green',rows:[['l2','New task starts from a sentence','Ready','ok'],['l3','Chat has Clean and Verbose','Not clicked through','warn'],['l4','Waiting became Blockers','Not asked for','warn']]},
+ {w:'pin',n:'l4',p:'p3',t:'Notion doesn’t get blockers yet.'},
+ {w:'gate',n:'g3',t:'Ship it'},
+ {w:'ai',n:'e2',t:'Merged, pushed, installed. In a live run a moved task did not restart: the CLI cannot restart sessions, only the daemon can. Fixing that.'},
+ {w:'ai',n:'e3',t:'Moving a task restarts it there now. Checked live: same fight, and it answered.'},
+ {w:'pin',n:'e4',p:'p4',t:'Nobody has clicked the new screens yet.'}
+];
+const chat=$('#chat'),col=$('#col'),msgs=$('#msgs');
+let mode='chat',branchFrom=null,BR=[],mainHead='e3';
+const list=()=>branchFrom?[{w:'branch',n:branchFrom},...BR]:M;
+function msgHTML(m){
+ const a=`data-node="${m.n}"`;
+ if(m.w==='you'||m.w==='ai'||m.w==='gate')return `<div class="m ${m.w}" ${a}>${esc(m.t)}</div>`;
+ if(m.w==='card')return `<div class="m card" ${a}><h3>${esc(m.t)}</h3>${m.rows.map(r=>`<button class="row" data-see="${r[0]}"><span>${esc(r[1])}</span><span class="s ${r[3]}">${esc(r[2])}</span></button>`).join('')}<small>Click a change to see where it sits on your route.</small></div>`;
+ if(m.w==='pin'){const p=P.find(q=>q.id===m.p);return `<div class="m pin" ${a}><span>${esc(m.t)}${p?` <b>${esc(p.t)}</b>`:''}</span>${p?`<button data-pinmsg="${p.id}" class="${p.pin?'done':''}">${p.pin?'Pinned':'Pin it'}</button>`:''}</div>`}
+ if(m.w==='branch')return `<div class="m branch" ${a}>Branched from <b>${esc(byId(m.n).t)}</b>. Claude carries your route up to there; everything after it stays on the canvas.</div>`;
+}
+function renderChat(){
+ col.innerHTML=list().map(msgHTML).join('');
+ $('#cttl').textContent=branchFrom?'Branch of ADH-2':'ADH-2 · New task starts from a sentence';
+ const bx=branchFrom?byId(branchFrom).x:0;
+ const pre=branchFrom?M.filter(m=>(m.w==='you'||m.w==='gate')&&byId(m.n).x<=bx).map(m=>({...m,dim:1})):[];
+ const items=[...pre,...list().filter(m=>m.w==='you'||m.w==='gate')];
+ $('#route').innerHTML=items.map((m,i)=>`${i?'<span class="rl"></span>':''}<button class="${m.w==='gate'?'g':''}${m.dim?' dim':''}" data-jump="${m.n}" title="${esc((byId(m.n).time||'now')+' · '+m.t)}" aria-label="${esc(m.t)}"><i></i></button>`).join('');
+ $('#csay').placeholder=branchFrom&&!BR.length?'Where should this branch go?':'Tell Claude what you want';
+}
+function scrollToNode(id,flash){
+ let el=col.querySelector(`[data-node="${id}"]`);
+ if(!el){const x=byId(id).x;let best=null;col.querySelectorAll('[data-node]').forEach(e=>{const n=byId(e.dataset.node);if(n&&n.x<=x)best=e});el=best}
+ if(!el){msgs.scrollTop=msgs.scrollHeight;return}
+ el.scrollIntoView({block:'center'});if(flash){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+}
+function nodeAtCenter(){let best=null,d=1e9;const c=innerHeight/2;col.querySelectorAll('[data-node]').forEach(e=>{const r=e.getBoundingClientRect();const k=Math.abs(r.top+r.height/2-c);if(k<d){d=k;best=e.dataset.node}});return best&&byId(best)?best:head}
+function center(id,sc){const b=box(id);s=sc;tx=innerWidth/2-(b.x+b.w/2)*sc;ty=innerHeight/2-(b.y+Math.min(b.h,200)/2)*sc;apply(false)}
+const T=RM?0:520,EASE='cubic-bezier(.2,.7,.2,1)';
+function toCanvas(id,replayIt){
+ if(mode==='canvas')return;mode='canvas';
+ focus=replayIt?null:id;render();
+ if(replayIt)fit(false);else center(id,1);
+ const el=world.querySelector(`.n[data-id="${id}"]`),r=el.getBoundingClientRect();
+ if(replayIt)world.querySelectorAll('.n,.pi').forEach(e=>e.classList.add('hid'));
+ vp.style.opacity=0;document.body.classList.remove('chatmode');
+ chat.style.transformOrigin='0 0';chat.style.transition=`transform ${T}ms ${EASE},opacity ${T}ms`;
+ requestAnimationFrame(()=>{chat.style.transform=`translate(${r.x}px,${r.y}px) scale(${r.width/innerWidth})`;chat.style.opacity=0;vp.style.opacity=1});
+ setTimeout(()=>{chat.hidden=true;if(replayIt)replay();else zoomAt(.7,innerWidth/2,innerHeight/2,true)},T);
+}
+function toChat(id,branch){
+ if(mode==='chat'&&!branch)return scrollToNode(id,true);
+ const el=world.querySelector(`.n[data-id="${id}"]`);
+ const r=el&&mode==='canvas'?el.getBoundingClientRect():{x:innerWidth/2-100,y:innerHeight/2-50,width:200};
+ mode='chat';$('#review').hidden=true;
+ if(branch){branchFrom=id;BR=[];head=id}else{branchFrom=null;head=mainHead}
+ renderChat();render();
+ chat.hidden=false;chat.style.transition='none';chat.style.transform=`translate(${r.x}px,${r.y}px) scale(${r.width/innerWidth})`;chat.style.opacity=0;
+ void chat.offsetWidth;
+ chat.style.transition=`transform ${T}ms ${EASE},opacity ${T}ms`;chat.style.transform='none';chat.style.opacity=1;vp.style.opacity=0;
+ document.body.classList.add('chatmode');
+ if(branch)$('#csay').focus();else scrollToNode(id,true);
+}
+function replay(){
+ const order=[...world.querySelectorAll('.n,.pi')].sort((a,b)=>a.offsetLeft-b.offsetLeft);
+ $('#edges').style.opacity=0;$('#strings').style.opacity=0;
+ order.forEach((e,i)=>setTimeout(()=>{e.style.transition='opacity .35s,transform .35s';e.classList.remove('hid')},RM?0:90*i));
+ setTimeout(()=>{['#edges','#strings'].forEach(q=>{$(q).style.transition='opacity .5s';$(q).style.opacity=1});
+  const shipped=N.filter(n=>n.ty==='leg'&&n.s&&/Shipped/.test(n.s[0])).length,ev=N.filter(n=>n.ty==='ev'&&n.cls==='ok').length;
+  $('#review').innerHTML=`<div><b>Focus block done · 25 min</b><span>${shipped} changes shipped, one found by Claude. ${ev} pieces of evidence for your pinned note.</span></div><button class="pri" id="brk">Take the break</button><button class="sec" data-back>Back to chat</button>`;$('#review').hidden=false},RM?0:90*order.length+200);
+}
+function steer(v){
+ const from=byId(head),kids=E.filter(x=>x[0]===head).length,sid='n'+nextId++,cid='n'+nextId++;
+ const bx=from.x+from.w+60,by=from.y+(kids?150*kids:0);
+ N.push({id:sid,ty:'steer',x:bx,y:by,w:220,time:'now',t:v,full:v,isNew:true,branch:kids?'New branch':''});
+ N.push({id:cid,ty:'leg',x:bx+280,y:by-8,w:230,time:'now',t:'Claude is on it…',s:['Working','warn'],d:'Starts from this route only: everything up to “'+from.t+'”.',isNew:true});
+ E.push([head,sid,'new'],[sid,cid,'new']);head=cid;if(!branchFrom)mainHead=cid;return [sid,cid];
+}
+$('#ccf').addEventListener('submit',e=>{e.preventDefault();const v=$('#csay').value.trim();if(!v)return;$('#csay').value='';
+ const [sid,cid]=steer(v),L=branchFrom?BR:M;L.push({w:'you',n:sid,t:v});renderChat();render();msgs.scrollTop=msgs.scrollHeight;
+ setTimeout(()=>{L.push({w:'ai',n:cid,t:'On it. (Prototype: nothing actually runs here.)'});renderChat();msgs.scrollTop=msgs.scrollHeight},700)});
+col.addEventListener('click',e=>{const see=e.target.closest('[data-see]');if(see)return toCanvas(see.dataset.see);
+ const pm=e.target.closest('[data-pinmsg]');if(pm){const p=P.find(q=>q.id===pm.dataset.pinmsg);p.sug=false;p.pin=true;render();renderChat()}});
+$('#route').addEventListener('click',e=>{const b=e.target.closest('[data-jump]');if(!b)return;const id=b.dataset.jump;if(col.querySelector(`[data-node="${id}"]`))scrollToNode(id,true);else{toCanvas(id)}});
+$('#zout').addEventListener('click',()=>toCanvas(nodeAtCenter()));
+$('#focusp').addEventListener('click',()=>toCanvas(head,true));
+$('#tochat').addEventListener('click',()=>toChat(focus||head));
+$('#review').addEventListener('click',e=>{if(e.target.closest('[data-back]'))toChat(head);else if(e.target.id==='brk'){$('#review').innerHTML='<div><b>Break · 5:00</b><span>The route stays here. Pinch in on any card to pick it up again.</span></div><button class="sec" data-back>Back to chat</button>'}});
+chat.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();if(e.deltaY>0)toCanvas(nodeAtCenter())},{passive:false});
+vp.addEventListener('wheel',e=>{if((e.ctrlKey||e.metaKey)&&e.deltaY<0&&s>=2.15){const n=document.elementFromPoint(e.clientX,e.clientY)?.closest('.n');if(n)toChat(n.dataset.id)}});
+world.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;e.stopPropagation();toChat(a.closest('.n').dataset.id,a.dataset.a==='branch')},true);
+world.addEventListener('dblclick',e=>{const n=e.target.closest('.n');if(n)toChat(n.dataset.id)});
+document.addEventListener('keydown',e=>{if(!e.metaKey)return;if(e.key==='ArrowUp'&&mode==='chat'){e.preventDefault();toCanvas(nodeAtCenter())}else if(e.key==='ArrowDown'&&mode==='canvas'){e.preventDefault();toChat(focus||head)}},true);
+let secs=18*60+42;setInterval(()=>{if(secs>0)secs--;$('#focusp').textContent=`Focus ${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}`},1000);
+render();fit(false);document.body.classList.add('chatmode');vp.style.opacity=0;renderChat();msgs.scrollTop=msgs.scrollHeight;
+addEventListener('resize',()=>{if(mode==='canvas')fit(false)});
+}
+</script>
+</body></html>

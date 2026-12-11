@@ -1,0 +1,400 @@
+{
+  "today": "2026-12-02",
+  "accounts": [
+    {
+      "name": "PSA",
+      "display_name": "PSA Consulting",
+      "color": "#2f80ed",
+      "settings": {
+        "kind": "client",
+        "status": null,
+        "description": null,
+        "contacts": null,
+        "palaver": null,
+        "notion_client": null,
+        "jira_mode": null,
+        "jira_site": null,
+        "due_edits": "override",
+        "archive_days": null,
+        "default_repo": null
+      },
+      "projects": [
+        {
+          "name": "Billing",
+          "settings": {
+            "description": null,
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": null,
+            "import_target": null
+          },
+          "items": [
+            {
+              "ref": "secretary:n4",
+              "source": "secretary",
+              "title": "Invoice",
+              "status": "done",
+              "due": null,
+              "url": "https://notion.so/n4",
+              "done_at": "2026-12-02T10:00:00.000Z",
+              "ticket": null,
+              "priority": null,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        },
+        {
+          "name": "Offer",
+          "settings": {
+            "description": "The offer for the client",
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": 30,
+            "import_target": null
+          },
+          "items": [
+            {
+              "ref": "secretary:n1",
+              "source": "secretary",
+              "title": "Send offer",
+              "status": "todo",
+              "due": "2026-12-01",
+              "url": "https://notion.so/n1",
+              "done_at": null,
+              "ticket": null,
+              "priority": null,
+              "overdue": true,
+              "due_this_week": false
+            },
+            {
+              "ref": "secretary:n2",
+              "source": "secretary",
+              "title": "Prepare workshop",
+              "status": "doing",
+              "due": "2026-12-04",
+              "url": "https://notion.so/n2",
+              "done_at": null,
+              "ticket": "TIC-1",
+              "priority": null,
+              "overdue": false,
+              "due_this_week": true
+            },
+            {
+              "ref": "secretary:n3",
+              "source": "secretary",
+              "title": "Wait for contract",
+              "status": "waiting",
+              "due": null,
+              "url": "https://notion.so/n3",
+              "done_at": null,
+              "ticket": null,
+              "priority": null,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "open": 2,
+        "overdue": 1,
+        "waiting": 1,
+        "done": 1
+      }
+    },
+    {
+      "name": "SQUER",
+      "display_name": null,
+      "color": null,
+      "settings": {
+        "kind": null,
+        "status": null,
+        "description": null,
+        "contacts": null,
+        "palaver": null,
+        "notion_client": null,
+        "jira_mode": null,
+        "jira_site": null,
+        "due_edits": null,
+        "archive_days": null,
+        "default_repo": null
+      },
+      "projects": [
+        {
+          "name": "ADHDev",
+          "settings": {
+            "description": null,
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": null,
+            "import_target": null
+          },
+          "items": [
+            {
+              "ref": "adhd:R-2",
+              "source": "adhd",
+              "title": "Write the app",
+              "status": "todo",
+              "due": null,
+              "url": null,
+              "done_at": null,
+              "ticket": "R-2",
+              "priority": 3,
+              "overdue": false,
+              "due_this_week": false
+            },
+            {
+              "ref": "adhd:R-1",
+              "source": "adhd",
+              "title": "Plan the dashboard",
+              "status": "done",
+              "due": null,
+              "url": null,
+              "done_at": "2026-12-02T11:01:00.000Z",
+              "ticket": "R-1",
+              "priority": 3,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "open": 1,
+        "overdue": 0,
+        "waiting": 0,
+        "done": 1
+      }
+    },
+    {
+      "name": "Internal",
+      "display_name": null,
+      "color": "#ffe64d",
+      "settings": {
+        "kind": null,
+        "status": null,
+        "description": null,
+        "contacts": null,
+        "palaver": null,
+        "notion_client": null,
+        "jira_mode": null,
+        "jira_site": null,
+        "due_edits": null,
+        "archive_days": null,
+        "default_repo": null
+      },
+      "projects": [
+        {
+          "name": "r",
+          "settings": {
+            "description": null,
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": null,
+            "import_target": null
+          },
+          "items": [
+            {
+              "ref": "adhd:R-3",
+              "source": "adhd",
+              "title": "Loose end",
+              "status": "todo",
+              "due": null,
+              "url": null,
+              "done_at": null,
+              "ticket": "R-3",
+              "priority": 3,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "open": 1,
+        "overdue": 0,
+        "waiting": 0,
+        "done": 0
+      }
+    },
+    {
+      "name": "Unassigned",
+      "display_name": null,
+      "color": null,
+      "settings": {
+        "kind": null,
+        "status": null,
+        "description": null,
+        "contacts": null,
+        "palaver": null,
+        "notion_client": null,
+        "jira_mode": null,
+        "jira_site": null,
+        "due_edits": null,
+        "archive_days": null,
+        "default_repo": null
+      },
+      "projects": [
+        {
+          "name": "Misc",
+          "settings": {
+            "description": null,
+            "status": null,
+            "start": null,
+            "end_date": null,
+            "tags": null,
+            "contacts": null,
+            "palaver": null,
+            "notion_project": null,
+            "repo": null,
+            "jira_mode": null,
+            "jql": null,
+            "due_edits": null,
+            "archive_days": null,
+            "import_target": null
+          },
+          "items": [
+            {
+              "ref": "secretary:n5",
+              "source": "secretary",
+              "title": "No client yet",
+              "status": "todo",
+              "due": null,
+              "url": null,
+              "done_at": null,
+              "ticket": null,
+              "priority": null,
+              "overdue": false,
+              "due_this_week": false
+            }
+          ]
+        }
+      ],
+      "counts": {
+        "open": 1,
+        "overdue": 0,
+        "waiting": 0,
+        "done": 0
+      }
+    }
+  ],
+  "stats": {
+    "xp": 45,
+    "level": 1,
+    "xp_into": 45,
+    "xp_next": 100,
+    "streak": 2,
+    "best_streak": 2,
+    "xp_today": 35,
+    "done_today": 1,
+    "focus_today": 1
+  },
+  "days": [
+    {
+      "day": "2026-12-01",
+      "xp": 10,
+      "done": 1,
+      "focus": 0
+    },
+    {
+      "day": "2026-12-02",
+      "xp": 35,
+      "done": 1,
+      "focus": 1
+    }
+  ],
+  "log": [
+    {
+      "at": "2026-12-01T11:00:00.000Z",
+      "kind": "item",
+      "ref": "adhd:OLD-1",
+      "xp": 10,
+      "title": "Yesterday's task"
+    },
+    {
+      "at": "2026-12-02T09:25:00.000Z",
+      "kind": "focus",
+      "ref": "focus:1",
+      "xp": 25,
+      "title": "adhd:CLO-1"
+    },
+    {
+      "at": "2026-12-02T11:01:00.000Z",
+      "kind": "item",
+      "ref": "adhd:R-1",
+      "xp": 10,
+      "title": "Plan the dashboard"
+    }
+  ],
+  "focus": {
+    "active": {
+      "id": 2,
+      "ref": "adhd:COC-1",
+      "kind": "focus",
+      "planned_min": 25,
+      "started": "2026-12-02T10:50:00.000Z",
+      "remaining_s": 900
+    },
+    "last": {
+      "id": 1,
+      "kind": "focus",
+      "ref": "adhd:CLO-1",
+      "outcome": "completed",
+      "ended": "2026-12-02T09:25:00.000Z",
+      "break_min": 5
+    }
+  },
+  "round": {
+    "id": 1,
+    "lineup": [
+      {
+        "key": "COC-1",
+        "solo": false,
+        "objectives": true
+      }
+    ],
+    "fight": null,
+    "started": "2026-12-02T10:50:00.000Z",
+    "meter": 0.03291357234914069,
+    "tier": 1.0,
+    "defeated": []
+  },
+  "rev": "cc93db0028fc9235"
+}

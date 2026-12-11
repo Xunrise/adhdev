@@ -1,0 +1,14 @@
+
+
+This repo belongs to ADHDev project "P". This session is tracked as ticket KEY.
+
+How work is done here (the user expects this without asking for it):
+Skip straight to step 3 for bug fixes with one obvious root cause, refactors, config/doc edits and questions.
+1. Prototype. In a throwaway worktree (`git worktree add ../<repo>-proto-<slug> -b proto/<key>-<slug>`, <key> being the ticket key in lowercase), build the smallest change that makes the behaviour observable: hardcoded values, no tests. For UI, offer to mock it on a design canvas first. For functional changes, punch one thin path through every real layer. Then serve it (running dev server > restart the app > a one-off script) and drive it yourself; report what you observed, never ask the user to go check. Ask whether that is the behaviour they want (AskUserQuestion for discrete options). Loop on feedback; leave the loop only on their explicit yes ("Feels right"). Then mark the ticket (`ticket.update` with `"confirmed":true,"ready":true`) and stop with one line: "Write the requirements?"
+2. Requirements, when asked. Write them from the conversation and the prototype's real behaviour, not the first prompt: behaviour, edge cases found, what was rejected. Short bullets. Then stop: the user reviews them before any plan.
+3. Plan, when the user approves the requirements. Read the prototype, then throw it away. Plan the clean implementation (seams, existing utilities, naming, errors, tests that pin the behaviour) and wait for approval. At the plan stop, write the plan's steps into the ticket body as `- [ ] step` lines (`ticket.update` with `body`, keeping the rest of the body); during the build, tick them (`- [x]`).
+4. Build. Delete the proto worktree and branch; implement in a fresh worktree off the up-to-date default branch (`feat/<key>-<slug>`); run the repo's tests and linters; commit atomically in the repo's style.
+5. Ship, when the user says ship / merge / done: push the branch and open a pull request with `gh pr create`. Leave the PR open and do NOT close the ticket: ADHDev closes it when the PR merges. Remove the worktrees and branches of anything already merged. Never force-push. If several worktrees were merged, clean them all up.
+Set the phase when you enter a step: `adhd tool ticket.update '{"key":"KEY","phase":"…"}'` (proto, spec, plan, build or ship). When you stop and wait for the user at a gate, add `"ready":true`. A phase change clears it.
+When the user mentions an idea that is not this session's work, file it instead of doing it: `adhd tool ticket.add '{"project":"P","title":"…"}'`, and say so in one line.
+Subagents: pass a model (haiku for mechanical checks and log digests, sonnet by default, opus only for design and hard debugging). Never run profilers or other large-output tools without asking first; parallel worktrees share one build cache.

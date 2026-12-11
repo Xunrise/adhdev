@@ -1,0 +1,68 @@
+{
+  "turns": [
+    {
+      "id": 3,
+      "session": "fake-1",
+      "kind": "user",
+      "started": "2026-12-02T18:13:21.119Z",
+      "ended": "2026-12-02T18:13:21.151Z",
+      "prompt": "three",
+      "reply": "first\n\n    indented then more",
+      "tools": [
+        {
+          "id": "t1",
+          "title": "Read it",
+          "kind": "read",
+          "status": "completed",
+          "offset": 20
+        }
+      ],
+      "stop_reason": "end_turn",
+      "error": null,
+      "round": null
+    },
+    {
+      "id": 2,
+      "session": "fake-1",
+      "kind": "user",
+      "started": "2026-12-02T18:13:21.063Z",
+      "ended": "2026-12-02T18:13:21.096Z",
+      "prompt": "two",
+      "reply": "first\n\n    indented then more",
+      "tools": [
+        {
+          "id": "t1",
+          "title": "Read it",
+          "kind": "read",
+          "status": "completed",
+          "offset": 20
+        }
+      ],
+      "stop_reason": "end_turn",
+      "error": null,
+      "round": null
+    },
+    {
+      "id": 1,
+      "session": "fake-1",
+      "kind": "seed",
+      "started": "2026-12-02T18:13:21.010Z",
+      "ended": "2026-12-02T18:13:21.036Z",
+      "prompt": "Ticket DEM-1: t\n\nthe body",
+      "reply": "first\n\n    indented then more",
+      "tools": [
+        {
+          "id": "t1",
+          "title": "Read it",
+          "kind": "read",
+          "status": "completed",
+          "offset": 20
+        }
+      ],
+      "stop_reason": "end_turn",
+      "error": null,
+      "round": null
+    }
+  ],
+  "more": false
+}
