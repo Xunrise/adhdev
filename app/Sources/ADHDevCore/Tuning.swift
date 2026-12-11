@@ -113,6 +113,19 @@ public enum Tuning {
     }
 
     /// The pomodoro widget.
+    /// ⌃Tab, the pins and the editor header's tiles and dots.
+    public enum Spots {
+        public static let pins = 4
+        /// Spots remembered per ticket.
+        public static let recent = 12
+        /// Dots shown in the editor header.
+        public static let dots = 4
+        /// A ⌃Tab flick jumps back without the panel; holding ⌃ past this long shows it.
+        public static let hudDelay: TimeInterval = 0.18
+        /// Lines of code in the panel's preview.
+        public static let previewLines = 12
+    }
+
     public enum Focus {
         public static let presets = [15, 25, 50]
         public static let initial = 25
