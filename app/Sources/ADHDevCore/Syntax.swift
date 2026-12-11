@@ -38,7 +38,7 @@ public enum Syntax {
         return nil
     }
 
-    private static func config(for path: String) -> LanguageConfiguration? {
+    static func config(for path: String) -> LanguageConfiguration? {
         switch (path as NSString).pathExtension {
         case "rs": rust
         case "java": java
@@ -49,7 +49,7 @@ public enum Syntax {
     /// "Rust" or "Java"; nil for a file tree-sitter doesn't cover here.
     public static func language(for path: String) -> String? { config(for: path)?.name }
 
-    private static func parse(_ text: String, _ config: LanguageConfiguration) -> MutableTree? {
+    static func parse(_ text: String, _ config: LanguageConfiguration) -> MutableTree? {
         let parser = Parser()
         guard (try? parser.setLanguage(config.language)) != nil else { return nil }
         return parser.parse(text)

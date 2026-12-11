@@ -88,8 +88,7 @@ pub fn parse_blame(porcelain: &str) -> Blame {
     let mut out = Blame { lines: vec![], commits: HashMap::new() };
     let mut current = String::new();
     for l in porcelain.lines() {
-        if let Some(content) = l.strip_prefix('\t') {
-            let _ = content;
+        if l.starts_with('\t') {
             out.lines.push(if current.bytes().all(|b| b == b'0') { None } else { Some(current.clone()) });
         } else if l.len() > 41 && l.as_bytes()[40] == b' ' && l[..40].bytes().all(|b| b.is_ascii_hexdigit()) {
             current = l[..40].to_string();
