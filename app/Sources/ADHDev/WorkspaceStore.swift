@@ -30,6 +30,7 @@ final class WorkspaceStore {
                 self.setMode(m, for: t)
             }
         }
+        keys.bind("␣h", "who wrote it") { $0.model?.toggleWho() }
     }
 
     func mode(_ ticket: String) -> WorkMode { workspace.mode(of: ticket) }

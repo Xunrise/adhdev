@@ -247,6 +247,18 @@ final class CodeTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        if let model, model.projection == nil {
+            let sources = model.markSources
+            let first = max(0, Int((rect.minY - textContainerOrigin.y) / Skin.codeLineH))
+            let last = min(lineStarts.count - 1, Int((rect.maxY - textContainerOrigin.y) / Skin.codeLineH))
+            if first <= last {
+                for l in first...last {
+                    guard let tint = sources.lazy.compactMap({ $0.tint(line: l) }).first else { continue }
+                    NSColor(tint).setFill()
+                    rowRect(line: l).fill()
+                }
+            }
+        }
         if let lines = visualLines {
             visualColor.setFill()
             for l in lines where l != caretLine { rowRect(line: l).fill() }
@@ -432,6 +444,7 @@ final class LineRuler: NSRulerView {
         for l in visibleLines() {
             guard let g = model.gutter(displayLine: l.line + 1) else { continue }
             let row = NSRect(x: 0, y: l.y, width: width, height: l.height)
+            if let tint = sources.lazy.compactMap({ $0.tint(line: g.number - 1) }).first { NSColor(tint).setFill(); row.fill() }
             if l.line != caretLine, tv.visualLines?.contains(l.line) == true { tv.visualColor.setFill(); row.fill() }
             if l.line == caretLine, tv.selectedRange().length == 0 { NSColor(Skin.focusTint).setFill(); row.fill() }
             let label = NSAttributedString(string: "\(g.number)", attributes: CodeTextView.base.merging(

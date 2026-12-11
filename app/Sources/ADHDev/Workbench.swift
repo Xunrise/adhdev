@@ -4,6 +4,13 @@ import Observation
 import SwiftUI
 
 /// The workbench of one ticket: its repo's files, the open buffer, the language server, and the runs.
+/// What the daemon's per-buffer tools take: the buffer as the editor has it, unsaved edits included.
+private struct BufferArgs: Encodable {
+    let ticket: String
+    let path: String
+    let text: String
+}
+
 @MainActor @Observable
 final class WorkbenchModel {
     enum RunKind: String { case unit, check, test, lint
@@ -92,9 +99,36 @@ final class WorkbenchModel {
         scrollTarget = Minimap.scrollOffset(clickY: y, lineCount: lineCount, lineHeight: Double(Skin.codeLineH), height: height, viewport: viewport.height)
     }
 
-    var markSources: [any MarkSource] { extraMarks + [ChangeMarks(changes: changes)] }
+    /// Own marks first, then who wrote it (the stripe, left of the bars), then git's.
+    var markSources: [any MarkSource] { extraMarks + (showWho ? [WhoMarks(provenance: provenance)] : []) + [ChangeMarks(changes: changes)] }
     /// The caret line's trailing text: the blame, unless another source has something to say there.
     var caretText: String? { projection == nil ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil }
+
+    // MARK: Who wrote it
+
+    /// ␣h: the stripes. `provenance` is the daemon's answer for the buffer as last sent.
+    private(set) var showWho = false
+    private(set) var provenance: Provenance?
+    @ObservationIgnored private var whoTask: Task<Void, Never>?
+
+    func toggleWho() {
+        showWho.toggle()
+        if showWho { refreshWho(delay: 0) } else { whoTask?.cancel(); provenance = nil }
+    }
+
+    /// Blames the buffer as it is now once the edits pause; an answer for a buffer that has moved on is dropped (the edit asked again).
+    private func refreshWho(delay: Double) {
+        whoTask?.cancel()
+        guard showWho, !openPath.isEmpty else { return }
+        let path = openPath, buffer = text, ticket = ticket
+        whoTask = Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled else { return }
+            let got = try? await api.tool("code.provenance", BufferArgs(ticket: ticket, path: path, text: buffer), as: Provenance.self)
+            guard !Task.isCancelled, showWho, path == openPath, buffer == text else { return }
+            provenance = got
+        }
+    }
     /// The minimap's card for what comes before the first item: Rust calls it `use …`, other languages say what it is.
     var leadName: String { openPath.hasSuffix(".rs") ? "use …" : "imports" }
 
@@ -104,11 +138,10 @@ final class WorkbenchModel {
         guard !openPath.isEmpty else { return }
         let path = openPath, buffer = text, ticket = ticket
         items = Syntax.items(buffer, path: path)
-        struct Args: Encodable { let ticket: String; let path: String; let text: String }
         linesTask = Task {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
-            let got = try? await api.tool("code.lines", Args(ticket: ticket, path: path, text: buffer), as: LineChanges.self)
+            let got = try? await api.tool("code.lines", BufferArgs(ticket: ticket, path: path, text: buffer), as: LineChanges.self)
             guard !Task.isCancelled, path == openPath, buffer == text else { return }
             changes = got
         }
@@ -228,7 +261,9 @@ final class WorkbenchModel {
         syntaxTokens = Syntax.highlights(text, path: path)
         mergeTokens()
         changes = nil
+        provenance = nil
         refreshLines(delay: 0)
+        refreshWho(delay: 0)
         ensureLSP(for: path)
         if lspReady { didOpen(path) }
         refreshTokens()
@@ -263,6 +298,7 @@ final class WorkbenchModel {
         if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didChange(uri(openPath), text: text) }
         refreshTokens()
         refreshLines()
+        refreshWho(delay: Tuning.Marks.linesDelay)
         textEdited()
     }
 
@@ -293,6 +329,7 @@ final class WorkbenchModel {
             try text.write(to: root.appendingPathComponent(openPath), atomically: true, encoding: .utf8)
             saved = text
             if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didSave(uri(openPath)) }
+            refreshWho(delay: 0)
             fileSaved()
         } catch { self.error = "save failed: \(error.localizedDescription)" }
     }
