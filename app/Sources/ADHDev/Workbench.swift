@@ -57,14 +57,20 @@ final class WorkbenchModel {
 
     // MARK: Pseudocode view
 
-    /// Sections by default: pseudocode is how any text is read. Only Code is editable.
-    var zoom: Zoom = .sections { didSet { if zoom != oldValue { toggled = []; reproject() } } }
+    /// Code by default: the editor stays as it is and Claude's summaries blur code instead (see `veils`).
+    var zoom: Zoom = .code { didSet { if zoom != oldValue { toggled = []; reproject() } } }
     /// Rows the reader opened or closed against the zoom, until the zoom changes.
     private(set) var toggled: Set<String> = []
     private(set) var pseudo: PseudoTree?
     /// Where the pseudocode came from, for the zoom bar.
     private(set) var pseudoSource = ""
     private(set) var projection: Projection?
+    /// Blocks of the open file to blur under a summary card, and what the reader did to them. Empty while the buffer
+    /// has unsaved edits (Claude's ranges rest on the saved lines) or in a pseudo zoom (display lines are not source lines).
+    private(set) var veils: [Veil] = []
+    private(set) var veilState = VeilState()
+    /// The reader's own pieces of the open file, from the daemon; one without an id is still being summarised.
+    private(set) var pieces: [Piece] = []
     @ObservationIgnored private var pseudoTask: Task<Void, Never>?
 
     @ObservationIgnored private let api = API(timeout: 900)
@@ -336,11 +342,96 @@ final class WorkbenchModel {
 
     // MARK: Seams for the pseudo view
 
-    private func fileOpened() { toggled = []; requestPseudo() }
+    private func fileOpened() { toggled = []; veilState.reset(); pieces = []; requestPseudo(); loadPieces() }
     private func fileSaved() { requestPseudo() }
     private func textEdited() {
         // An edit moves the line numbers Claude's ranges rest on, so they go; saving asks again.
         if pseudo != nil { pseudo = nil; pseudoSource = "indentation · edited, save to re-summarise" }
+        refreshVeils()
+        veilState.reset()
+    }
+
+    /// Recomputes the veils from the pieces and the pseudocode on hand, over the open lines. Pieces are found by the
+    /// text of their first line, so they follow edits; Claude's ranges rest on the saved lines and wait for a save.
+    private func refreshVeils() {
+        let lines = lines
+        veils = Veils.compute(tree: pseudo, lines: lines, firm: Pieces.veils(pieces, lines: lines))
+    }
+
+    /// za, zR, zM (the vim layer calls this) and the gutter eye. The line is the caret's.
+    func perform(_ command: VeilCommand) {
+        let line = caretLine - 1
+        switch command {
+        case .toggleAtCaret: if let v = veils.at(line: line) { veilState.toggle(v, caretLine: line) }
+        case .showAll: veilState.showAll()
+        case .hideAll: veilState.reset()
+        case .blurAsOne(let lines): addPiece(lines)
+        case .removePiece: removePiece(at: line)
+        }
+    }
+
+    // MARK: Pieces
+
+    private struct PieceList: Decodable { let pieces: [Piece] }
+    private struct PieceAdd: Encodable { let ticket, path: String; let start, end: Int; let text: String }
+
+    private func loadPieces() {
+        let path = openPath
+        Task {
+            guard let r = try? await api.tool("piece.list", ["ticket": ticket, "path": path], as: PieceList.self), path == openPath else { return }
+            pieces = r.pieces
+            refreshVeils()
+        }
+    }
+
+    /// zf, the pill, right-click: the lines become one blurred piece, replacing any it covers. It shows at once under
+    /// "summarising…" and takes Claude's line when the daemon answers.
+    func addPiece(_ range: ClosedRange<Int>) {
+        let all = lines
+        guard !openPath.isEmpty, range.upperBound < all.count else { return }
+        for old in Pieces.overlapping(pieces, lines: all, range: range) { remove(old) }
+        let new = Pieces.new(range, lines: all)
+        pieces.append(new)
+        refreshVeils()
+        if let v = veils.first(where: { $0.kind == .piece && $0.sig == range.lowerBound }) { veilState.blur(v) }
+        let (path, text) = (openPath, all[range].joined(separator: "\n"))
+        Task {
+            let r: Piece?
+            do {
+                r = try await api.tool("piece.add", PieceAdd(ticket: ticket, path: path, start: range.lowerBound, end: range.upperBound, text: text), as: Piece.self)
+            } catch {
+                self.error = "piece: \(error.localizedDescription)"
+                r = nil
+            }
+            guard path == openPath else { return }
+            let mine = pieces.firstIndex { $0.id == nil && $0.start == new.start && $0.first == new.first }
+            switch (r, mine) {
+            case (let r?, let i?): pieces[i] = Piece(id: r.id, start: new.start, end: new.end, first: new.first, summary: r.summary)
+            case (let r?, nil): _ = try? await api.tool("piece.delete", ["id": r.id ?? 0], as: [String: Int].self)  // removed meanwhile
+            case (nil, let i?): pieces.remove(at: i)
+            case (nil, nil): break
+            }
+            refreshVeils()
+        }
+    }
+
+    /// zd, right-click: the piece over this 0-based line goes.
+    func removePiece(at line: Int) {
+        let all = lines
+        let covering = pieces.filter { $0.placed(in: all)?.contains(line) ?? false }
+        guard !covering.isEmpty else { return }
+        covering.forEach(remove)
+        refreshVeils()
+    }
+
+    private func remove(_ p: Piece) {
+        pieces.removeAll { $0 == p }
+        if let id = p.id { Task { _ = try? await api.tool("piece.delete", ["id": id], as: [String: Int].self) } }
+    }
+
+    /// The eye in the gutter: toggles the veil whose signature is on that 0-based line.
+    func toggleVeil(sigLine: Int) {
+        if let v = veils.first(where: { $0.sig == sigLine }) { veilState.toggle(v, caretLine: caretLine - 1) }
     }
 
     var lines: [String] { text.components(separatedBy: "\n") }
@@ -361,6 +452,7 @@ final class WorkbenchModel {
     private func requestPseudo() {
         pseudoTask?.cancel()
         pseudo = nil
+        refreshVeils()
         pseudoSource = "indentation · waiting for Claude"
         reproject()
         let path = openPath
@@ -373,6 +465,7 @@ final class WorkbenchModel {
                 let nodes = PseudoRanges.validate(snapped ?? r.nodes, within: 1, lines.count)
                 guard !nodes.isEmpty else { pseudoSource = "indentation · Claude's ranges didn't fit"; reproject(); return }
                 pseudo = PseudoTree(summary: r.summary, nodes: nodes)
+                refreshVeils()
                 pseudoSource = "summarised by Claude · " + (r.cached == true ? "cached" : String(format: "%.1fs", r.secs ?? 0))
                     + (snapped != nil ? " · snapped to syntax" : "")
             } catch {
@@ -409,7 +502,7 @@ final class WorkbenchModel {
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret.
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_VEIL=<za|zR|zM|zd>` runs that veil command once the summary is in; `ADHDEV_WB_PIECE=<from>-<to>` (1-based lines) blurs them as one piece.
     private func applyDebug(_ env: [String: String]) {
         if let z = env["ADHDEV_WB_ZOOM"].flatMap(Int.init).flatMap({ Zoom(rawValue: $0 - 1) }) { zoom = z }
         if let c = env["ADHDEV_WB_CARET"] {
@@ -429,6 +522,20 @@ final class WorkbenchModel {
                 for _ in 0..<120 where pseudoSource.hasPrefix("indentation · waiting") { try? await Task.sleep(for: .milliseconds(500)) }
                 for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
+            }
+        }
+        // `za`, `zR` or `zM` once the summary is in.
+        if let c = env["ADHDEV_WB_VEIL"].flatMap({ ["za": VeilCommand.toggleAtCaret, "zR": .showAll, "zM": .hideAll, "zd": .removePiece][$0] }) {
+            Task {
+                for _ in 0..<120 where veils.isEmpty || (c == .removePiece && pieces.isEmpty) { try? await Task.sleep(for: .milliseconds(500)) }
+                perform(c)
+            }
+        }
+        // `<from>-<to>` (1-based lines) blurs those lines as one piece.
+        if let r = env["ADHDEV_WB_PIECE"]?.split(separator: "-").compactMap({ Int($0) }), r.count == 2, r[0] <= r[1] {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                addPiece((r[0] - 1)...(r[1] - 1))
             }
         }
         if let r = env["ADHDEV_WB_REPLACE"], let at = r.range(of: "=>") {

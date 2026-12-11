@@ -283,4 +283,20 @@ public enum Tuning {
         public static let manageDamping = 1.0
         public static let manageStagger = 0.1
     }
+
+    /// Summaries over code: a block Claude summarised is blurred under a one-line card.
+    public enum Veil {
+        /// Blur radius in points, and how much of the code's own ink shows through the blur.
+        public static let blurRadius = 3.5
+        public static let opacity = 0.42
+        /// A body of this many lines or fewer (calls and braces aside) already reads well and stays sharp.
+        public static let shortBlock = 3
+        /// The card: height of its row in lines, the accent bar's width, the text size, the inset from the editor's text.
+        public static let cardBarWidth = 3.0
+        public static let cardFontSize = 12.5
+        public static let cardInset = 6.0
+        /// The gutter eye: its size and left edge.
+        public static let eyeSize = 10.0
+        public static let eyeLeft = 2.0
+    }
 }
