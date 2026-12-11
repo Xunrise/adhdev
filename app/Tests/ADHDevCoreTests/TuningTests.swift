@@ -87,4 +87,9 @@ struct TuningTests {
         #expect([T.glowRise, T.glowFade, T.glowRadius, T.width] == [0.2, 0.7, 16, 1040])
         #expect([Tuning.Cozy.manageResponse, Tuning.Cozy.manageDamping, Tuning.Cozy.manageStagger] == [0.75, 1, 0.1])
     }
+
+    @Test func shell() {
+        typealias T = Tuning.Shell
+        #expect(T.switcherLimit == 6)
+    }
 }
