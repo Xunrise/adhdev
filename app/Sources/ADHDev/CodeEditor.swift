@@ -6,6 +6,7 @@ import SwiftUI
 /// with a line-number gutter. All colours and the font come from `Skin`.
 struct CodeEditor: NSViewRepresentable {
     let model: WorkbenchModel
+    let keys: EditorKeys
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
@@ -15,13 +16,16 @@ struct CodeEditor: NSViewRepresentable {
         scroll.drawsBackground = false
         let tv = CodeTextView(usingTextLayoutManager: false)
         tv.model = model
+        tv.keys = keys
+        keys.reset()
         tv.autoresizingMask = [.width]
         tv.isVerticallyResizable = true
-        // Long lines are cut at the column's edge instead of wrapping, so every line stays one row high, as in the design.
+        // Long lines end in … at the column's edge instead of wrapping (the paragraph style truncates), so every line stays
+        // one row high, as in the design.
         // ponytail: no sideways scroll, so the end of a long line is hidden; add a horizontal scroller if that bites.
         tv.isHorizontallyResizable = false
-        tv.textContainer?.widthTracksTextView = false
-        tv.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.containerSize = NSSize(width: Skin.editorW - Skin.gutterW, height: CGFloat.greatestFiniteMagnitude)
         tv.delegate = context.coordinator
         tv.isRichText = false
         tv.allowsUndo = true
@@ -68,7 +72,9 @@ struct CodeEditor: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: NSViewRepresentableContext<CodeEditor>) {
         guard let tv = scroll.documentView as? CodeTextView, let storage = tv.textStorage else { return }
         tv.textColor = NSColor(Skin.ink)
-        tv.insertionPointColor = NSColor(Skin.blue)
+        tv.caretBar = NSColor(Skin.blue)
+        tv.caretBlock = NSColor(Skin.blue).withAlphaComponent(0.45)
+        tv.visualColor = NSColor(Skin.selection)
         tv.backgroundColor = NSColor(Skin.bg)
         tv.currentLineColor = NSColor(Skin.focusTint)
         tv.bracketColor = NSColor(Skin.ink).withAlphaComponent(0.18)
@@ -200,6 +206,8 @@ final class CodeTextView: NSTextView {
         let p = NSMutableParagraphStyle()
         p.minimumLineHeight = Skin.codeLineH
         p.maximumLineHeight = Skin.codeLineH
+        // One row per line: a line that does not fit ends in …, as `lineLimit(1)` does in the design.
+        p.lineBreakMode = .byTruncatingTail
         return p
     }()
     static let base: [NSAttributedString.Key: Any] = [
@@ -207,8 +215,17 @@ final class CodeTextView: NSTextView {
         .baselineOffset: (Skin.codeLineH - (font.ascender - font.descender)) / 2,
     ]
     weak var model: WorkbenchModel?
+    /// The vim layer; see `EditorVim.swift`.
+    weak var keys: EditorKeys?
+    /// The line visual line mode started on.
+    var visualAnchor: Int?
+    /// The column j and k keep.
+    var goalColumn: Int?
     var currentLineColor = NSColor.clear
     var bracketColor = NSColor.clear
+    var caretBar = NSColor.clear
+    var caretBlock = NSColor.clear
+    var visualColor = NSColor.clear
     /// UTF-16 offset of each line's start; the gutter reads it on every scroll.
     private(set) var lineStarts = [0]
 
@@ -230,15 +247,29 @@ final class CodeTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        if let lines = visualLines {
+            visualColor.setFill()
+            for l in lines where l != caretLine { rowRect(line: l).fill() }
+        }
         if selectedRange().length == 0, let r = caretLineRect() {
             currentLineColor.setFill()
             r.fill()
         }
     }
 
-    /// The caret line's trailing text (the blame), right-aligned over the end of the line on a fade, as the design draws it.
+    /// The caret is drawn by `drawCaret`, over the text.
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        if keys == nil { super.drawInsertionPoint(in: rect, color: color, turnedOn: flag) }
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawCaret()
+        drawCaretText()
+    }
+
+    /// The caret line's trailing text (the blame), right-aligned over the end of the line on a fade, as the design draws it.
+    private func drawCaretText() {
         guard selectedRange().length == 0, let text = model?.caretText, let r = caretLineRect() else { return }
         let pad: CGFloat = 24, trail: CGFloat = 8
         let style = NSMutableParagraphStyle()
@@ -255,10 +286,25 @@ final class CodeTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        goalColumn = nil
         needsDisplay = true
     }
 
+    /// The editor owns the keyboard in Code and Review.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let w = self.window, !(w.firstResponder is NSText) else { return }
+            w.makeFirstResponder(self)
+        }
+    }
+
     // MARK: Keys
+
+    /// Normal and visual mode take every key; insert mode hands typing back to the text view.
+    override func keyDown(with event: NSEvent) {
+        guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else { return super.keyDown(with: event) }
+    }
 
     override func insertNewline(_ sender: Any?) {
         let ns = string as NSString
@@ -320,6 +366,8 @@ final class CodeTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
+        keys?.leaveVisualByClick(in: self)
+        clampNormalCaret()
     }
 
     /// Marks the bracket next to the caret and its partner.
@@ -384,6 +432,7 @@ final class LineRuler: NSRulerView {
         for l in visibleLines() {
             guard let g = model.gutter(displayLine: l.line + 1) else { continue }
             let row = NSRect(x: 0, y: l.y, width: width, height: l.height)
+            if l.line != caretLine, tv.visualLines?.contains(l.line) == true { tv.visualColor.setFill(); row.fill() }
             if l.line == caretLine, tv.selectedRange().length == 0 { NSColor(Skin.focusTint).setFill(); row.fill() }
             let label = NSAttributedString(string: "\(g.number)", attributes: CodeTextView.base.merging(
                 [.foregroundColor: NSColor(Skin.faint).withAlphaComponent(g.summary ? 0.5 : 1)]) { _, new in new })
