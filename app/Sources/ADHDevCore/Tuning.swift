@@ -112,6 +112,14 @@ public enum Tuning {
         public static let pickerRows = 60
     }
 
+    /// The editor's vim layer.
+    public enum Vim {
+        /// Lines ⌃f and ⌃b keep from the page they leave.
+        public static let pageOverlap = 2
+        /// The normal-mode block caret's opacity.
+        public static let caretOpacity = 0.55
+    }
+
     /// The pomodoro widget.
     public enum Focus {
         public static let presets = [15, 25, 50]
