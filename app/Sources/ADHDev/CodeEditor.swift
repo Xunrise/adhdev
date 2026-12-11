@@ -6,6 +6,7 @@ import SwiftUI
 /// with a line-number gutter. All colours and the font come from `Skin`.
 struct CodeEditor: NSViewRepresentable {
     let model: WorkbenchModel
+    let keys: EditorKeys
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
@@ -15,13 +16,16 @@ struct CodeEditor: NSViewRepresentable {
         scroll.drawsBackground = false
         let tv = CodeTextView(usingTextLayoutManager: false)
         tv.model = model
+        tv.keys = keys
+        keys.reset()
         tv.autoresizingMask = [.width]
         tv.isVerticallyResizable = true
-        // Long lines are cut at the column's edge instead of wrapping, so every line stays one row high, as in the design.
+        // Long lines end in … at the column's edge instead of wrapping (the paragraph style truncates), so every line stays
+        // one row high, as in the design.
         // ponytail: no sideways scroll, so the end of a long line is hidden; add a horizontal scroller if that bites.
         tv.isHorizontallyResizable = false
-        tv.textContainer?.widthTracksTextView = false
-        tv.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.containerSize = NSSize(width: Skin.editorW - Skin.gutterW, height: CGFloat.greatestFiniteMagnitude)
         tv.delegate = context.coordinator
         tv.isRichText = false
         tv.allowsUndo = true
@@ -68,7 +72,9 @@ struct CodeEditor: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: NSViewRepresentableContext<CodeEditor>) {
         guard let tv = scroll.documentView as? CodeTextView, let storage = tv.textStorage else { return }
         tv.textColor = NSColor(Skin.ink)
-        tv.insertionPointColor = NSColor(Skin.blue)
+        tv.caretBar = NSColor(Skin.blue)
+        tv.caretBlock = NSColor(Skin.blue).withAlphaComponent(0.45)
+        tv.visualColor = NSColor(Skin.selection)
         tv.backgroundColor = NSColor(Skin.bg)
         tv.currentLineColor = NSColor(Skin.focusTint)
         tv.bracketColor = NSColor(Skin.ink).withAlphaComponent(0.18)
@@ -84,6 +90,7 @@ struct CodeEditor: NSViewRepresentable {
         }
         tv.refreshLineStarts()
         if let projection { paint(projection, storage) } else { paint(storage) }
+        tv.veilOverlay.show(projection == nil && !model.veilState.all ? model.blurredVeils : [])
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
             model.pendingSelection = nil
             tv.window?.makeFirstResponder(tv)
@@ -105,7 +112,7 @@ struct CodeEditor: NSViewRepresentable {
             // Not clip.scroll(to:): a jump this far into unlaid text sends the text view's height creeping until it hangs the app.
             tv.scrollToVisible(NSRect(x: 0, y: target, width: 1, height: scroll.contentView.bounds.height))
         }
-        // The marks and the blame redraw when the daemon's answer (or another source's state) arrives.
+        // The marks, the blame and the blur redraw when the daemon's answer (or another source's state) arrives.
         _ = model.markSources
         _ = model.caretText
         context.coordinator.ruler?.needsDisplay = true
@@ -187,8 +194,7 @@ struct CodeEditor: NSViewRepresentable {
             guard let tv = n.object as? CodeTextView else { return }
             MainActor.assumeIsolated { model.caretMoved(to: tv.selectedRange().location) }
             tv.markBrackets()
-            tv.needsDisplay = true
-            ruler?.needsDisplay = true
+            tv.redraw()
         }
     }
 }
@@ -200,6 +206,8 @@ final class CodeTextView: NSTextView {
         let p = NSMutableParagraphStyle()
         p.minimumLineHeight = Skin.codeLineH
         p.maximumLineHeight = Skin.codeLineH
+        // One row per line: a line that does not fit ends in …, as `lineLimit(1)` does in the design.
+        p.lineBreakMode = .byTruncatingTail
         return p
     }()
     static let base: [NSAttributedString.Key: Any] = [
@@ -207,8 +215,19 @@ final class CodeTextView: NSTextView {
         .baselineOffset: (Skin.codeLineH - (font.ascender - font.descender)) / 2,
     ]
     weak var model: WorkbenchModel?
+    /// The vim layer; see `EditorVim.swift`.
+    weak var keys: EditorKeys?
+    /// The blur bands, cards and the "Blur as one" pill laid over the text; see `VeilLayer.swift`.
+    lazy var veilOverlay = VeilOverlay(textView: self)
+    /// The line visual line mode started on.
+    var visualAnchor: Int?
+    /// The column j and k keep.
+    var goalColumn: Int?
     var currentLineColor = NSColor.clear
     var bracketColor = NSColor.clear
+    var caretBar = NSColor.clear
+    var caretBlock = NSColor.clear
+    var visualColor = NSColor.clear
     /// UTF-16 offset of each line's start; the gutter reads it on every scroll.
     private(set) var lineStarts = [0]
 
@@ -230,16 +249,27 @@ final class CodeTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        if let lines = visualLines {
+            visualColor.setFill()
+            for l in lines where l != caretLine { rowRect(line: l).fill() }
+        }
         if selectedRange().length == 0, let r = caretLineRect() {
             currentLineColor.setFill()
             r.fill()
         }
     }
 
+    /// The caret is drawn by `drawCaret`, over the text.
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        if keys == nil { super.drawInsertionPoint(in: rect, color: color, turnedOn: flag) }
+    }
+
     /// The caret line's trailing text (the blame), right-aligned over the end of the line on a fade, as the design draws it.
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard selectedRange().length == 0, let text = model?.caretText, let r = caretLineRect() else { return }
+        drawCaret()
+        // As the design: no blame while a selection is made (the pill sits there) or while typing.
+        guard selectedRange().length == 0, visualAnchor == nil, keys?.vim.mode != .insert, let text = model?.caretText, let r = caretLineRect() else { return }
         let pad: CGFloat = 24, trail: CGFloat = 8
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
@@ -253,12 +283,52 @@ final class CodeTextView: NSTextView {
         label.draw(in: NSRect(x: box.minX + pad, y: box.minY + (box.height - h) / 2, width: width - pad - trail, height: h))
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        // The bands and cards span the text's width.
+        if model != nil { veilOverlay.show(shownVeils) }
+    }
+
+    /// Right-click: blur the selection as one piece, blur or show the block under the pointer, remove the piece. The usual
+    /// text menu stays below them.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard let model, keys != nil, model.projection == nil else { return menu }
+        let line = Int(max(0, convert(event.locationInWindow, from: nil).y - textContainerOrigin.y) / Skin.codeLineH)
+        var items: [NSMenuItem] = []
+        if let r = visualLines, r.contains(line) { items.append(BlockItem("Blur selection as one piece") { [weak self] in self?.blurSelection() }) }
+        if let v = model.veil(covering: line) {
+            items.append(BlockItem(model.isBlurred(v) ? "Unblur" : "Blur") { [weak model] in model?.toggle(v) })
+            if v.kind == .piece { items.append(BlockItem("Remove piece") { [weak model] in model?.removePiece(at: line) }) }
+        }
+        guard !items.isEmpty else { return menu }
+        let out = menu ?? NSMenu()
+        if !out.items.isEmpty { out.insertItem(.separator(), at: 0) }
+        for (i, item) in items.enumerated() { out.insertItem(item, at: i) }
+        return out
+    }
+
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        goalColumn = nil
         needsDisplay = true
     }
 
+    /// The editor owns the keyboard in Code and Review.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let w = self.window, !(w.firstResponder is NSText) else { return }
+            w.makeFirstResponder(self)
+        }
+    }
+
     // MARK: Keys
+
+    /// Normal and visual mode take every key; insert mode hands typing back to the text view.
+    override func keyDown(with event: NSEvent) {
+        guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else { return super.keyDown(with: event) }
+    }
 
     override func insertNewline(_ sender: Any?) {
         let ns = string as NSString
@@ -320,6 +390,10 @@ final class CodeTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
+        keys?.leaveVisualByClick(in: self)
+        clampNormalCaret()
+        // A drag across text selects whole lines, as V does, so the pill can offer to blur them as one piece.
+        if event.clickCount == 1, selectedRange().length > 0 { keys?.selectDragged(from: index, in: self) }
     }
 
     /// Marks the bracket next to the caret and its partner.
@@ -384,6 +458,7 @@ final class LineRuler: NSRulerView {
         for l in visibleLines() {
             guard let g = model.gutter(displayLine: l.line + 1) else { continue }
             let row = NSRect(x: 0, y: l.y, width: width, height: l.height)
+            if l.line != caretLine, tv.visualLines?.contains(l.line) == true { tv.visualColor.setFill(); row.fill() }
             if l.line == caretLine, tv.selectedRange().length == 0 { NSColor(Skin.focusTint).setFill(); row.fill() }
             let label = NSAttributedString(string: "\(g.number)", attributes: CodeTextView.base.merging(
                 [.foregroundColor: NSColor(Skin.faint).withAlphaComponent(g.summary ? 0.5 : 1)]) { _, new in new })
@@ -393,15 +468,31 @@ final class LineRuler: NSRulerView {
                 let a = NSAttributedString(string: s, attributes: [.font: Skin.nsSans(10), .foregroundColor: NSColor(c)])
                 a.draw(at: NSPoint(x: (18 - a.size().width) / 2, y: l.y + (l.height - a.size().height) / 2))
             }
-            if g.test != nil { mark("▶", Skin.green) } else if g.error { mark("●", Skin.red) } else if l.line == caretLine { mark("▌", Skin.blue) }
-            for m in sources.flatMap({ $0.gutter(line: g.number - 1) }) { draw(m, row: row) }
+            let marks = sources.flatMap { $0.gutter(line: g.number - 1) }
+            let eye = marks.contains { if case .eye = $0.shape { true } else { false } }
+            if g.test != nil { mark("▶", Skin.green) } else if g.error { mark("●", Skin.red) } else if l.line == caretLine, !eye { mark("▌", Skin.blue) }
+            for m in marks { draw(m, row: row, hidden: g.test != nil || g.error) }
         }
     }
 
     /// A mark from a `MarkSource`, in the row's coordinates.
-    private func draw(_ mark: GutterMark, row: NSRect) {
+    private func draw(_ mark: GutterMark, row: NSRect, hidden: Bool) {
         NSColor(mark.color).setFill()
         switch mark.shape {
+        case .eye(let blurred):
+            // The first column is a test's ▶ or an error's ● before it is an eye.
+            guard !hidden else { return }
+            let config = NSImage.SymbolConfiguration(pointSize: Tuning.Veil.eyeSize, weight: .regular)
+            guard let symbol = NSImage(systemSymbolName: blurred ? "eye.slash" : "eye", accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
+            // A single-colour symbol: the glyph's shape filled with the mark's colour.
+            let tint = NSColor(mark.color)
+            let image = NSImage(size: symbol.size, flipped: false) { r in
+                symbol.draw(in: r)
+                tint.set()
+                r.fill(using: .sourceIn)
+                return true
+            }
+            image.draw(in: NSRect(x: (18 - image.size.width) / 2, y: row.minY + (row.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
         case .bar(let x, let w):
             NSRect(x: x, y: row.minY, width: w, height: row.height).fill()
         case .wedge(let x):
@@ -415,12 +506,15 @@ final class LineRuler: NSRulerView {
         }
     }
 
-    /// Clicking a ▶ runs that unit test.
+    /// Clicking a ▶ runs that unit test; clicking the eye on a block's first line blurs or shows it.
     override func mouseDown(with event: NSEvent) {
-        let y = convert(event.locationInWindow, from: nil).y
-        guard let hit = visibleLines().first(where: { y >= $0.y && y < $0.y + $0.height }),
-              let name = model.gutter(displayLine: hit.line + 1)?.test else { return }
-        Task { @MainActor in await model.run(.unit, test: name) }
+        let p = convert(event.locationInWindow, from: nil)
+        guard let hit = visibleLines().first(where: { p.y >= $0.y && p.y < $0.y + $0.height }) else { return }
+        if let name = model.gutter(displayLine: hit.line + 1)?.test {
+            Task { @MainActor in await model.run(.unit, test: name) }
+        } else if p.x < 18, model.projection == nil, !model.veilState.all, let v = model.veils.first(where: { $0.sig == hit.line }), model.gutter(displayLine: hit.line + 1)?.error != true {
+            model.toggle(v)
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) { drawHashMarksAndLabels(in: dirtyRect) }

@@ -37,7 +37,7 @@ final class WorkbenchModel {
     private(set) var root: URL?
     private(set) var files: [String] = []
     private(set) var openPath = ""
-    private(set) var text = "" { didSet { testLines = TestFunctions.find(in: text); lineCount = TextLines.starts(text).count } }
+    private(set) var text = "" { didSet { testLines = TestFunctions.find(in: text); lineCount = TextLines.starts(text).count; refreshVeils() } }
     /// Lines in the buffer (an empty last line after a final newline counts), for the minimap.
     private(set) var lineCount = 1
     private(set) var saved = ""
@@ -120,13 +120,24 @@ final class WorkbenchModel {
     var zoom: Zoom = .code { didSet { if zoom != oldValue { toggled = []; reproject() } } }
     /// Rows the reader opened or closed against the zoom, until the zoom changes.
     private(set) var toggled: Set<String> = []
-    private(set) var pseudo: PseudoTree?
+    private(set) var pseudo: PseudoTree? { didSet { refreshVeils() } }
     /// Where the pseudocode came from, for the zoom bar.
     private(set) var pseudoSource = ""
     private(set) var projection: Projection?
     @ObservationIgnored private var pseudoTask: Task<Void, Never>?
 
-    @ObservationIgnored private let api = API(timeout: 900)
+    // MARK: Blur (see WorkbenchVeils.swift)
+
+    /// The reader's pieces of the open file, as the daemon keeps them.
+    var pieces: [Piece] = [] { didSet { refreshVeils() } }
+    /// What the reader did to each file's veils: the eye, za, zR, zM.
+    var veilStates: [String: VeilState] = [:]
+    /// The open file's veils: pieces first, then Claude's blocks that do not touch one.
+    var veils: [Veil] = []
+
+    init() { extraMarks = [VeilEyes(model: self)] }
+
+    @ObservationIgnored let api = API(timeout: 900)
     @ObservationIgnored private var lsp: LSPClient?
     @ObservationIgnored private var lspReady = false
     @ObservationIgnored private var syntaxTokens: [Syntax.Highlight] = []
@@ -220,6 +231,7 @@ final class WorkbenchModel {
         error = nil
         openPath = path
         saved = content
+        pieces = []
         text = content
         caret = selection?.location ?? 0
         pendingSelection = selection
@@ -229,10 +241,19 @@ final class WorkbenchModel {
         mergeTokens()
         changes = nil
         refreshLines(delay: 0)
+        loadPieces(of: path)
         ensureLSP(for: path)
         if lspReady { didOpen(path) }
         refreshTokens()
         fileOpened()
+    }
+
+    /// `:e!`: the buffer goes back to what is on disk, edits and all.
+    func revert() {
+        guard let root, !openPath.isEmpty, let content = try? String(contentsOf: root.appendingPathComponent(openPath), encoding: .utf8) else { return }
+        edited(content)
+        saved = content
+        fileSaved()
     }
 
     /// An automatic run changes files behind the editor's back: take the new text when the buffer has no unsaved edits.
@@ -408,7 +429,7 @@ final class WorkbenchModel {
     private func fileSaved() { requestPseudo() }
     private func textEdited() {
         // An edit moves the line numbers Claude's ranges rest on, so they go; saving asks again.
-        if pseudo != nil { pseudo = nil; pseudoSource = "indentation · edited, save to re-summarise" }
+        if pseudo != nil { pseudo = nil; pseudoSource = "indentation · edited, :w to re-summarise" }
     }
 
     var lines: [String] { text.components(separatedBy: "\n") }
@@ -428,7 +449,6 @@ final class WorkbenchModel {
     /// The daemon reads the saved file, so a buffer edited meanwhile makes the answer stale and it is dropped.
     private func requestPseudo() {
         pseudoTask?.cancel()
-        guard zoom != .code else { return }
         pseudo = nil
         pseudoSource = "indentation · waiting for Claude"
         reproject()
@@ -442,11 +462,10 @@ final class WorkbenchModel {
                 let nodes = PseudoRanges.validate(snapped ?? r.nodes, within: 1, lines.count)
                 guard !nodes.isEmpty else { pseudoSource = "indentation · Claude's ranges didn't fit"; reproject(); return }
                 pseudo = PseudoTree(summary: r.summary, nodes: nodes)
-                pseudoSource = "summarised by Claude · " + (r.cached == true ? "cached" : String(format: "%.1fs", r.secs ?? 0))
-                    + (snapped != nil ? " · snapped to syntax" : "")
+                pseudoSource = "Claude · " + (r.cached == true ? "cached" : String(format: "%.0fs", r.secs ?? 0))
             } catch {
                 guard !Task.isCancelled, path == openPath else { return }
-                pseudoSource = "indentation · fallback, Claude failed: \(String(error.localizedDescription.prefix(80)))"
+                pseudoSource = "indentation · Claude failed: \(String(error.localizedDescription.prefix(80)))"
             }
             reproject()
         }

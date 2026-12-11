@@ -29,6 +29,10 @@ struct TuningTests {
         #expect(T.barFillSteps == 8)
     }
 
+    @Test func vim() {
+        #expect(Tuning.Vim.pageOverlap == 2)
+    }
+
     @Test func focus() {
         typealias T = Tuning.Focus
         #expect(T.presets == [15, 25, 50] && T.initial == 25)
@@ -92,5 +96,12 @@ struct TuningTests {
     @Test func shell() {
         typealias T = Tuning.Shell
         #expect(T.switcherLimit == 6)
+    }
+
+    @Test func veil() {
+        typealias T = Tuning.Veil
+        #expect([T.blurRadius, T.opacity] == [3.5, 0.42] && T.shortBlock == 3)
+        #expect([T.cardBarWidth, T.cardFontSize, T.cardInset, T.cardTrail, T.cardCover, T.cardRadius] == [2, 12.5, 4, 16, 0.94, 3])
+        #expect([T.eyeSize, T.eyeBlurred, T.pillFontSize, T.pillTrail] == [9, 0.8, 11.5, 16])
     }
 }
