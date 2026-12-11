@@ -30,6 +30,12 @@ public enum Formatting {
         return m < 60 ? "\(m)m" : m < 1440 ? "\(m / 60)h" : "\(m / 1440)d"
     }
 
+    /// "now", "12m", "5h", "3d": how long ago `date` was.
+    public static func age(_ date: Date, now: Date = Date()) -> String {
+        let m = max(0, Int(now.timeIntervalSince(date) / 60))
+        return m < 1 ? "now" : m < 60 ? "\(m)m" : m < 1440 ? "\(m / 60)h" : "\(m / 1440)d"
+    }
+
     /// "3d" style streak label.
     public static func days(_ n: Int) -> String { "\(n)d" }
 }
