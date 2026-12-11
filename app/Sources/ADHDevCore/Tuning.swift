@@ -234,4 +234,19 @@ public enum Tuning {
         public static let glowRadius = 16.0
         public static let width = 1040.0
     }
+
+    /// The look's layout numbers (design-system tokens), read by `Skin`.
+    public enum Look {
+        public static let topbarH = 38.0
+        public static let hintbarH = 28.0
+        /// The role colour band under the top bar.
+        public static let roleBandH = 3.0
+        public static let codeLineH = 20.0
+        /// Eye column (18), right-aligned line numbers (34) and their gap (14).
+        public static let gutterW = 66.0
+        /// The centred editor column.
+        public static let editorW = 760.0
+        public static let fileTreeW = 250.0
+        public static let minimapW = 176.0
+    }
 }

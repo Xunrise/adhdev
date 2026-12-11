@@ -53,8 +53,6 @@ final class Battle {
     @ObservationIgnored var forceHover: String?
     #endif
     @ObservationIgnored var lastFrame = Date()
-    /// The current skin, set by the screen and by every frame; colours of new sparks and pops come from it.
-    @ObservationIgnored var skin = Skin.neon
 
     // MARK: reacting to the session stream
 
@@ -63,7 +61,7 @@ final class Battle {
         for e in events {
             switch e {
             case .attack(let needsYou):
-                if needsYou, skin.motion.needsFlash { hits += 1 }
+                if needsYou, Skin.motion.needsFlash { hits += 1 }
                 attacks[key] = Date()
                 if needsYou { Sound.needsYou() } else { Sound.attack() }
                 if isTarget { Sound.blips(spoken, rate: Prefs.double(Prefs.Key.typeRate), after: B.orbFlight) }
@@ -74,15 +72,15 @@ final class Battle {
                 shake(4)
             case .error(let text):
                 toast(key, text, isError: true)
-                if skin.motion.needsFlash { hits += 1 }
+                if Skin.motion.needsFlash { hits += 1 }
                 Sound.attack()
                 shake(16)
             case .status:
                 Sound.hover(0.3)
             case .tool(let title):
-                pops.append(Pop(text: "⚙ " + title, born: Date(), target: key, color: skin.ink.primary))
+                pops.append(Pop(text: "⚙ " + title, born: Date(), target: key, color: Skin.blue))
                 fx(1.5)
-                if let p = anim[key]?.pos { burst(p, skin.crab(look), 6, speed: 120) }
+                if let p = anim[key]?.pos { burst(p, Skin.crab(look), 6, speed: 120) }
                 Sound.hover(0.6)
             }
         }
@@ -98,7 +96,7 @@ final class Battle {
     }
 
     func shake(_ power: Double, after delay: Double = 0) {
-        guard skin.motion.shakes else { return }
+        guard Skin.motion.shakes else { return }
         Task {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             shakePower = power * Prefs.double(Prefs.Key.shake)
@@ -119,14 +117,14 @@ final class Battle {
 
     /// Sparks from `p`, in stage coordinates unless `fight` says it is already in the fight's.
     func burst(_ p: CGPoint, _ color: Color, _ n: Int, speed: CGFloat = 220, fight: Bool = false) {
-        guard Prefs.bool(Prefs.Key.sparks), skin.motion.sparks > 0 else { return }
+        guard Prefs.bool(Prefs.Key.sparks), Skin.motion.sparks > 0 else { return }
         fx(1)
         addSparks(fight ? p : CGPoint(x: p.x + stageOrigin.x, y: p.y + stageOrigin.y), color, n, speed: speed)
     }
 
     /// The same, without touching observed state: safe while the overlay is drawing.
     func addSparks(_ p: CGPoint, _ color: Color, _ n: Int, speed: CGFloat = 220) {
-        guard Prefs.bool(Prefs.Key.sparks), skin.motion.sparks > 0 else { return }
+        guard Prefs.bool(Prefs.Key.sparks), Skin.motion.sparks > 0 else { return }
         let now = Date()
         for i in 0..<n {
             let a = Double(i) / Double(n) * 2 * .pi + Double.random(in: 0...0.5)
@@ -157,17 +155,17 @@ final class Battle {
         let laid = layout(text)
         let now = Date()
         shots += laid.enumerated().compactMap { i, e in
-            e.0 == " " ? nil : Shot(ch: e.0, start: e.1, fired: now, delay: Double(i) * skin.motion.letterGap, side: i % 2 == 0 ? 1 : -1, target: target)
+            e.0 == " " ? nil : Shot(ch: e.0, start: e.1, fired: now, delay: Double(i) * Skin.motion.letterGap, side: i % 2 == 0 ? 1 : -1, target: target)
         }
         var starts: [Int] = []
         for (i, e) in laid.enumerated() where e.0 != " " && (i == 0 || laid[i - 1].0 == " " || laid[i - 1].0 == "\n") { starts.append(i) }
-        Sound.volley(laid.count, gap: skin.motion.letterGap, flight: skin.motion.flight, wordStarts: starts)
-        let total = Double(laid.count) * skin.motion.letterGap + skin.motion.flight
+        Sound.volley(laid.count, gap: Skin.motion.letterGap, flight: Skin.motion.flight, wordStarts: starts)
+        let total = Double(laid.count) * Skin.motion.letterGap + Skin.motion.flight
         fx(total + 2)
         Task {
             try? await Task.sleep(for: .seconds(total))
             let now = Date()
-            pops.append(Pop(text: skin.cased(skin.wording.sent), born: now, target: target, color: skin.ink.primary))
+            pops.append(Pop(text: (Skin.wording.sent).uppercased(), born: now, target: target, color: Skin.blue))
             landed()
         }
     }

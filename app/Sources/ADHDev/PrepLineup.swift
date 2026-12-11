@@ -3,7 +3,6 @@ import SwiftUI
 
 /// Column 2: the lineup (drag to reorder), inventing a goal, and the quest giver with its offers.
 struct PrepLineupColumn: View {
-    @Environment(\.skin) private var skin
     @Environment(RoundStore.self) private var rounds
     @Environment(FightStore.self) private var fights
     @Binding var project: String
@@ -19,11 +18,11 @@ struct PrepLineupColumn: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Panel(skin.wording.lineupTitle(rounds.lineup.count)) {
+                Panel(Skin.wording.lineupTitle(rounds.lineup.count)) {
                     if rounds.lineup.isEmpty {
-                        Text(skin.wording.pickBossesHint).font(skin.font(.body, 11)).opacity(skin.dim(0.5))
+                        Text(Skin.wording.pickBossesHint).font(Skin.sans(11)).opacity(0.5)
                     } else {
-                        Text(skin.wording.dragHint).font(skin.font(.label, 9)).opacity(skin.dim(0.45))
+                        Text(Skin.wording.dragHint).font(Skin.sans(9)).opacity(0.45)
                     }
                     ForEach(rounds.lineup) { slot($0) }
                     // Dropping below the last card moves a card to the end.
@@ -72,9 +71,9 @@ struct PrepLineupColumn: View {
     private var inventRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             TextField("Invent a goal on the spot…", text: $invent).textFieldStyle(.plain).onSubmit(add).focused($inventFocused)
-                .padding(8).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
+                .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.06)))
             HStack(spacing: 6) {
-                NavButton(label: project.isEmpty ? skin.cased("Project…") : "◆ \(project)", cased: false) { pickingProject = true }
+                NavButton(label: project.isEmpty ? ("Project…").uppercased() : "◆ \(project)", cased: false) { pickingProject = true }
                     .popover(isPresented: $pickingProject) { ProjectPicker(project: $project).padding(12).frame(width: 320) }
                 Spacer(minLength: 0)
                 NavButton(label: "+ Add", enabled: !invent.isEmpty && !project.isEmpty, action: add)
@@ -91,12 +90,12 @@ struct PrepLineupColumn: View {
 
     /// "Build → next: Ship it", and a note: waiting for you, else the objectives so far.
     @ViewBuilder private func phaseLine(_ phase: Phase, _ item: Item?, key: String) -> some View {
-        let w = skin.wording, gate = Workflow.nextGate(after: phase)
+        let w = Skin.wording, gate = Workflow.nextGate(after: phase)
         let o = fights.boss(key)?.boss.objectives
         let note = item?.ready == true ? "\((w.phases[phase] ?? "").lowercased()) waiting for you" : o.flatMap { $0.total > 0 ? "\($0.done)/\($0.total) objectives" : nil }
         VStack(alignment: .leading, spacing: 1) {
-            Text((w.phases[phase] ?? "") + (gate.map { " → next: \(w.gates[$0] ?? "")" } ?? "")).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary)
-            if let note { Text(note).font(skin.font(.label, 10)).foregroundColor(item?.ready == true ? skin.ink.warn : skin.ink.ink).opacity(item?.ready == true ? 1 : skin.dim(0.6)) }
+            Text((w.phases[phase] ?? "") + (gate.map { " → next: \(w.gates[$0] ?? "")" } ?? "")).font(Skin.sans(10, .heavy)).foregroundColor(Skin.blue)
+            if let note { Text(note).font(Skin.sans(10)).foregroundColor(item?.ready == true ? Skin.amber : Skin.ink).opacity(item?.ready == true ? 1 : 0.6) }
         }
         .lineLimit(1)
     }
@@ -106,30 +105,30 @@ struct PrepLineupColumn: View {
         let item = rounds.item(of: s.key), phase = item?.phase
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("⋮⋮").font(skin.font(.label, 12, .heavy)).opacity(skin.dim(0.35))
+                Text("⋮⋮").font(Skin.sans(12, .heavy)).opacity(0.35)
                 MiniBoss(state: s.agent ? .turn : .ended, phase: phase).frame(width: 32, height: 22)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s.title).font(skin.font(.body, 12, .semibold)).lineLimit(2)
+                    Text(s.title).font(Skin.sans(12, .semibold)).lineLimit(2)
                     HStack(spacing: 6) {
-                        Text(s.key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat)
-                        Text((s.agent ? "Claude" : "solo") + " · +\(bounty)").font(skin.font(.label, 10)).opacity(skin.dim(0.6))
-                        if !s.focus.isEmpty { Text("\(s.focus.count) to bring").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.ink.boss) }
+                        Text(s.key).font(Skin.mono(10, .heavy)).foregroundColor(Skin.amber)
+                        Text((s.agent ? "Claude" : "solo") + " · +\(bounty)").font(Skin.sans(10)).opacity(0.6)
+                        if !s.focus.isEmpty { Text("\(s.focus.count) to bring").font(Skin.sans(9, .heavy)).foregroundColor(Skin.amber) }
                     }
                     .lineLimit(1)
                     if let phase { phaseLine(phase, item, key: s.key) }
                 }
                 Spacer(minLength: 0)
-                Chip(label: "✕", on: false, color: skin.ink.danger) { rounds.remove(s.key) }
+                Chip(label: "✕", on: false, color: Skin.red) { rounds.remove(s.key) }
             }
             HStack(spacing: 6) {
-                Chip(label: s.agent ? "🤖 Claude" : "✋ Solo", on: s.agent, color: s.agent ? skin.ink.boss : skin.ink.primary) { rounds.toggleAgent(s.key) }
-                Chip(label: "×1.25", on: s.objectives, color: skin.ink.good) { rounds.toggleObjectives(s.key) }
-                    .help(skin.wording.objectivesBonus)
+                Chip(label: s.agent ? "🤖 Claude" : "✋ Solo", on: s.agent, color: s.agent ? Skin.amber : Skin.blue) { rounds.toggleAgent(s.key) }
+                Chip(label: "×1.25", on: s.objectives, color: Skin.green) { rounds.toggleObjectives(s.key) }
+                    .help(Skin.wording.objectivesBonus)
             }
             .padding(.leading, 20)
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Skin.ink.opacity(0.04)))
         .keySelected(selected == s.key)
         .draggable(s.key)
         .dropDestination(for: String.self) { keys, _ in keys.first.map { rounds.move($0, before: s.key) }; return true }
@@ -142,7 +141,6 @@ struct PrepLineupColumn: View {
 /// The planning agent: talks through the next round and proposes quests and adventures to accept. Its
 /// conversation is the shared Claude panel on the `quest:<project>` session.
 private struct QuestGiverPanel: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(BoardStore.self) private var store
     @Environment(RoundStore.self) private var rounds
@@ -153,7 +151,7 @@ private struct QuestGiverPanel: View {
     var body: some View {
         let key = QuestGiver.key(project: project)
         VStack(alignment: .leading, spacing: 10) {
-            ClaudePanel(key: key, title: skin.cased(skin.wording.questGiver) + " · \(project.isEmpty ? "home" : project)", fightButtons: false,
+            ClaudePanel(key: key, title: (Skin.wording.questGiver).uppercased() + " · \(project.isEmpty ? "home" : project)", fightButtons: false,
                         focusTick: focusTick) { text in
                 await rounds.askQuestGiver(text, project: project, minutes: store.focusLength)
             }
@@ -184,7 +182,6 @@ private struct Offers: View {
 }
 
 private struct QuestCard: View {
-    @Environment(\.skin) private var skin
     @Environment(RoundStore.self) private var rounds
     let quest: Quest
     let id: String
@@ -196,30 +193,29 @@ private struct QuestCard: View {
         let needsProject = quest.key == nil && project.isEmpty
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("📜").font(skin.font(.body, 14))
-                if let k = quest.key { Text(k).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat) }
-                Text(quest.title).font(skin.font(.body, 13, .heavy))
+                Text("📜").font(Skin.sans(14))
+                if let k = quest.key { Text(k).font(Skin.mono(10, .heavy)).foregroundColor(Skin.amber) }
+                Text(quest.title).font(Skin.sans(13, .heavy))
                 Spacer()
-                if done { Text("Accepted").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.good) } else {
+                if done { Text("Accepted").font(Skin.sans(9, .heavy)).textCase(.uppercase).foregroundColor(Skin.green) } else {
                     NavButton(label: quest.key == nil ? "Accept" : "Groom \(quest.key!)", enabled: ready && !needsProject) {
                         Task { await rounds.accept(quest, id: id, project: project) }
                     }
                 }
             }
-            if !quest.why.isEmpty { Text(quest.why).font(skin.font(.body, 11)).opacity(skin.dim(0.6)) }
+            if !quest.why.isEmpty { Text(quest.why).font(Skin.sans(11)).opacity(0.6) }
             ForEach(quest.objectives, id: \.self) { o in
-                HStack(spacing: 6) { Image(systemName: "square").foregroundColor(skin.ink.boss); Text(o).font(skin.font(.body, 11)) }
+                HStack(spacing: 6) { Image(systemName: "square").foregroundColor(Skin.amber); Text(o).font(Skin.sans(11)) }
             }
-            if needsProject { Text(skin.wording.pickProjectToAccept).font(skin.font(.label, 9)).foregroundColor(skin.ink.warn) }
+            if needsProject { Text(Skin.wording.pickProjectToAccept).font(Skin.sans(9)).foregroundColor(Skin.amber) }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.boss.opacity(done ? 0.03 : 0.08)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.boss.opacity(done ? 0.2 : 0.5))))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Skin.amber.opacity(done ? 0.03 : 0.08)).overlay(RoundedRectangle(cornerRadius: 10).stroke(Skin.amber.opacity(done ? 0.2 : 0.5))))
         .opacity(done ? 0.6 : 1)
     }
 }
 
 private struct AdventureCard: View {
-    @Environment(\.skin) private var skin
     @Environment(RoundStore.self) private var rounds
     let adventure: Adventure
     let id: String
@@ -231,32 +227,32 @@ private struct AdventureCard: View {
         let needsProject = adventure.key == nil && project.isEmpty
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("🗺").font(skin.font(.body, 15))
-                Text(skin.wording.adventure).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.xp)
-                if let k = adventure.key { Text(k).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.heat) }
-                Text(adventure.title).font(skin.font(.body, 13, .heavy))
+                Text("🗺").font(Skin.sans(15))
+                Text(Skin.wording.adventure).font(Skin.sans(9, .heavy)).textCase(.uppercase).foregroundColor(Skin.purple)
+                if let k = adventure.key { Text(k).font(Skin.mono(10, .heavy)).foregroundColor(Skin.amber) }
+                Text(adventure.title).font(Skin.sans(13, .heavy))
                 Spacer()
-                if done { Text("Accepted").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).foregroundColor(skin.ink.good) } else {
-                    NavButton(label: skin.wording.acceptQuests(adventure.quests.count), enabled: ready && !needsProject && !adventure.quests.isEmpty) {
+                if done { Text("Accepted").font(Skin.sans(9, .heavy)).textCase(.uppercase).foregroundColor(Skin.green) } else {
+                    NavButton(label: Skin.wording.acceptQuests(adventure.quests.count), enabled: ready && !needsProject && !adventure.quests.isEmpty) {
                         Task { await rounds.accept(adventure, id: id, project: project) }
                     }
                 }
             }
-            if !adventure.goal.isEmpty { Text(adventure.goal).font(skin.font(.body, 11)).opacity(skin.dim(0.6)) }
+            if !adventure.goal.isEmpty { Text(adventure.goal).font(Skin.sans(11)).opacity(0.6) }
             ForEach(Array(adventure.quests.enumerated()), id: \.offset) { i, q in
                 HStack(alignment: .top, spacing: 8) {
-                    Text("\(i + 1)").font(skin.font(.label, 11, .black)).foregroundColor(skin.ink.xp).frame(width: 16)
+                    Text("\(i + 1)").font(Skin.sans(11, .black)).foregroundColor(Skin.purple).frame(width: 16)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(q.title).font(skin.font(.body, 12, .semibold))
-                        Text(skin.wording.oneRound(q.objectives.count)).font(skin.font(.label, 9)).opacity(skin.dim(0.5))
+                        Text(q.title).font(Skin.sans(12, .semibold))
+                        Text(Skin.wording.oneRound(q.objectives.count)).font(Skin.sans(9)).opacity(0.5)
                     }
-                    if i < adventure.quests.count - 1 { Spacer(); Text("→").opacity(skin.dim(0.4)) }
+                    if i < adventure.quests.count - 1 { Spacer(); Text("→").opacity(0.4) }
                 }
             }
-            if needsProject { Text(skin.wording.pickProjectToAccept).font(skin.font(.label, 9)).foregroundColor(skin.ink.warn) }
+            if needsProject { Text(Skin.wording.pickProjectToAccept).font(Skin.sans(9)).foregroundColor(Skin.amber) }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.xp.opacity(done ? 0.03 : 0.1)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.xp.opacity(done ? 0.2 : 0.6))))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Skin.purple.opacity(done ? 0.03 : 0.1)).overlay(RoundedRectangle(cornerRadius: 10).stroke(Skin.purple.opacity(done ? 0.2 : 0.6))))
         .opacity(done ? 0.6 : 1)
     }
 }

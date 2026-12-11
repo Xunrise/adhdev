@@ -75,4 +75,10 @@ struct TuningTests {
         #expect([T.columnDelay, T.stagger, T.columnRise, T.backdropFade, T.closeDuration] == [0.08, 0.06, 14, 0.2, 0.16])
         #expect([T.glowRise, T.glowFade, T.glowRadius, T.width] == [0.2, 0.7, 16, 1040])
     }
+
+    @Test func look() {
+        typealias T = Tuning.Look
+        #expect([T.topbarH, T.hintbarH, T.roleBandH, T.codeLineH] == [38, 28, 3, 20])
+        #expect([T.gutterW, T.editorW, T.fileTreeW, T.minimapW] == [66, 760, 250, 176])
+    }
 }

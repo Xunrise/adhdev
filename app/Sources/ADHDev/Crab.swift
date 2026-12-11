@@ -36,9 +36,8 @@ enum CrabArt {
 
     /// The crab in the form of its workflow phase; nil (and Build) is today's crab. `mini` draws only the colour, dash
     /// and crown changes. `glow` is the blur radius of the halo (Proto has none).
-    static func draw(_ l: inout GraphicsContext, skin: Skin, col: Color, flash: Bool = false, center: CGPoint, px: CGFloat, step: Bool, blink: Bool,
+    static func draw(_ l: inout GraphicsContext, col: Color, flash: Bool = false, center: CGPoint, px: CGFloat, step: Bool, blink: Bool,
                      phase: Phase?, mini: Bool = false, glow: CGFloat, glowAlpha: Double = 1) {
-        let ink = skin.ink
         var c = center
         if mini, phase == .ship { c.y += 1.5 }   // room for the crown
         let p = paths(center: c, px: px, step: step, blink: blink)
@@ -53,22 +52,22 @@ enum CrabArt {
         case .spec:
             solid(col)
             if !mini {   // a scroll at the left claw
-                l.fill(Path(CGRect(x: o.x - 2.6 * px, y: o.y + 3 * px, width: 2 * px, height: 3.5 * px)), with: .color(ink.ink))
-                for y in [3.0, 6.0] { l.fill(Path(CGRect(x: o.x - 2.9 * px, y: o.y + y * px, width: 2.6 * px, height: 0.5 * px)), with: .color(ink.muted)) }
-                for y in [4.0, 4.8, 5.6] { l.fill(Path(CGRect(x: o.x - 2.2 * px, y: o.y + y * px, width: 1.2 * px, height: 0.25 * px)), with: .color(ink.muted)) }
+                l.fill(Path(CGRect(x: o.x - 2.6 * px, y: o.y + 3 * px, width: 2 * px, height: 3.5 * px)), with: .color(Skin.ink))
+                for y in [3.0, 6.0] { l.fill(Path(CGRect(x: o.x - 2.9 * px, y: o.y + y * px, width: 2.6 * px, height: 0.5 * px)), with: .color(Skin.dim)) }
+                for y in [4.0, 4.8, 5.6] { l.fill(Path(CGRect(x: o.x - 2.2 * px, y: o.y + y * px, width: 1.2 * px, height: 0.25 * px)), with: .color(Skin.dim)) }
             }
         case .plan:
-            solid(flash ? col : ink.xp)
+            solid(flash ? col : Skin.purple)
             if !mini {   // grid plating, clipped to the body
                 var g = l
                 g.clip(to: p.body)
                 var grid = Path()
                 for x in [5.0, 9.0] { grid.addRect(CGRect(x: o.x + x * px - 0.5, y: o.y, width: 1, height: 9 * px)) }
                 grid.addRect(CGRect(x: o.x, y: o.y + 3.6 * px, width: 14 * px, height: 1))
-                g.fill(grid, with: .color(ink.stage.opacity(0.55)))
+                g.fill(grid, with: .color(Skin.bar.opacity(0.55)))
             }
         case .ship:
-            let gold = flash ? col : ink.gold
+            let gold = flash ? col : Skin.amber
             solid(gold)
             var crown = Path()   // five rectangles: three points and the two dips between them, all standing on one row
             let x0 = c.x - 2.5 * px, y0 = o.y - 2.4 * px
@@ -77,28 +76,28 @@ enum CrabArt {
         case .build, nil:
             solid(col)
         }
-        l.fill(p.eyes, with: .color(ink.eye))
+        l.fill(p.eyes, with: .color(Skin.bar))
     }
 }
 
 /// The boss as drawn: the pixel crab. One entry for the stage and the mini versions.
 enum BossArt {
     /// Battle size, around the origin of the boss's footprint. `flash` whitens the crab for a frame; `fade` is its defeat fade.
-    static func draw(_ ctx: inout GraphicsContext, skin: Skin, look: BossLook, t: Double, flash: Bool = false, fade: Double = 1, phase: Phase? = nil) {
+    static func draw(_ ctx: inout GraphicsContext, look: BossLook, t: Double, flash: Bool = false, fade: Double = 1, phase: Phase? = nil) {
         let phase = override(phase)
         var l = ctx
         l.opacity = fade
-        CrabArt.draw(&l, skin: skin, col: flash ? skin.ink.ink : skin.crab(look), flash: flash, center: .zero, px: 7,
+        CrabArt.draw(&l, col: flash ? Skin.ink : Skin.crab(look), flash: flash, center: .zero, px: 7,
                      step: Int(t * (look.scurries ? 10 : 3)) % 2 == 0, blink: t.truncatingRemainder(dividingBy: 4) < 0.12,
                      phase: phase, glow: 18, glowAlpha: 0.9)
     }
 
     /// Top bar and task view: a crab of 2 pt pixels.
-    static func drawMini(_ ctx: inout GraphicsContext, _ size: CGSize, skin: Skin, look: BossLook, t: Double, phase: Phase? = nil) {
+    static func drawMini(_ ctx: inout GraphicsContext, _ size: CGSize, look: BossLook, t: Double, phase: Phase? = nil) {
         let phase = override(phase)
         var c = CGPoint(x: size.width / 2, y: size.height / 2 + 1)
         if look.shakes { c.x += sin(t * 40) * 1.2 }
-        CrabArt.draw(&ctx, skin: skin, col: skin.crab(look), center: c, px: 2, step: Int(t * (look.scurries ? 10 : 3)) % 2 == 0,
+        CrabArt.draw(&ctx, col: Skin.crab(look), center: c, px: 2, step: Int(t * (look.scurries ? 10 : 3)) % 2 == 0,
                      blink: t.truncatingRemainder(dividingBy: 4) < 0.2, phase: phase, mini: true, glow: 3)
     }
 
@@ -115,7 +114,6 @@ enum BossArt {
 /// A small boss for the top bar and the task view. Redraws `Tuning.Battle.miniCrabFPS`
 /// times a second, and not at all while the window is inactive or the session has nothing to animate (ended, solo).
 struct MiniBoss: View {
-    @Environment(\.skin) private var skin
     @Environment(\.scenePhase) private var scene
     @AppStorage(Prefs.Key.crabs) private var animated = true
     let state: SessionState
@@ -125,14 +123,13 @@ struct MiniBoss: View {
         let look = BossLook.of(state)
         TimelineView(.animation(minimumInterval: 1 / Tuning.Battle.miniCrabFPS, paused: look.still || !animated || scene != .active)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in BossArt.drawMini(&ctx, size, skin: skin, look: look, t: t, phase: phase) }
+            Canvas { ctx, size in BossArt.drawMini(&ctx, size, look: look, t: t, phase: phase) }
         }
     }
 }
 
 /// Boss health is the quest: unchecked objectives.
 struct HPBar: View {
-    @Environment(\.skin) private var skin
     let objectives: Objectives
     var width: CGFloat = 150
 
@@ -140,15 +137,15 @@ struct HPBar: View {
         let hp = BossBars.hp(objectives)
         VStack(spacing: 2) {
             ZStack(alignment: .leading) {
-                Capsule().fill(skin.ink.ink.opacity(0.08))
-                Capsule().fill(LinearGradient(colors: [skin.ink.danger, skin.ink.hp], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: width * hp).glow(skin.ink.danger, 5)
+                Capsule().fill(Skin.ink.opacity(0.08))
+                Capsule().fill(LinearGradient(colors: [Skin.red, Skin.red], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: width * hp).glow(Skin.red, 5)
                     .animation(.spring(response: 0.5, dampingFraction: 0.5), value: hp)
             }
             .frame(width: width, height: 7)
             if width > 60 {
-                Text(objectives.total == 0 ? skin.wording.hpNone : skin.wording.hpProgress(objectives.done, objectives.total))
-                    .font(skin.font(.label, 8, .bold)).foregroundColor(skin.ink.hp.opacity(0.9))
+                Text(objectives.total == 0 ? Skin.wording.hpNone : Skin.wording.hpProgress(objectives.done, objectives.total))
+                    .font(Skin.sans(8, .bold)).foregroundColor(Skin.red.opacity(0.9))
             }
         }
     }
@@ -156,23 +153,22 @@ struct HPBar: View {
 
 /// Context window as mana: what Claude has left to think with.
 struct ManaBar: View {
-    @Environment(\.skin) private var skin
     let context: Context?
     var width: CGFloat = 150
 
     var body: some View {
         let free = BossBars.manaFree(context)
-        let col = free.map { skin.mana(BossBars.manaLevel(free: $0)) } ?? skin.ink.ash
+        let col = free.map { Skin.mana(BossBars.manaLevel(free: $0)) } ?? Skin.faint
         VStack(spacing: 2) {
             ZStack(alignment: .leading) {
-                Capsule().fill(skin.ink.ink.opacity(0.08))
+                Capsule().fill(Skin.ink.opacity(0.08))
                 Capsule().fill(LinearGradient(colors: [col.opacity(0.7), col], startPoint: .leading, endPoint: .trailing))
                     .frame(width: width * (free ?? 0)).glow(col, 5)
                     .animation(.spring(response: 0.5, dampingFraction: 0.7), value: free)
             }
             .frame(width: width, height: 5)
             if width > 60 {
-                Text(skin.wording.manaBar(BossBars.manaLabel(context))).font(skin.font(.label, 8, .bold)).foregroundColor(col.opacity(0.9))
+                Text(Skin.wording.manaBar(BossBars.manaLabel(context))).font(Skin.sans(8, .bold)).foregroundColor(col.opacity(0.9))
             }
         }
     }

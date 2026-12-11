@@ -5,7 +5,6 @@ import SwiftUI
 /// composer. `fight` is set for a fight opened from elsewhere; at home it shows the session last opened, else the
 /// latest fight, else the empty state, where the first message starts a task.
 struct ChatScreen: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
     @Environment(BoardStore.self) private var board
@@ -45,7 +44,7 @@ struct ChatScreen: View {
         VStack(spacing: 0) {
             if let key { chat(key) } else { empty }
         }
-        .background(skin.ink.stage)
+        .background(Skin.bar)
         .background { Button("") { Sound.click(); withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { clean.toggle() } }.keyboardShortcut(.tab, modifiers: .control).opacity(0).allowsHitTesting(false) }
         .task { focused = true }
         .onChange(of: key, initial: true) { _, k in
@@ -61,7 +60,7 @@ struct ChatScreen: View {
         return VStack(spacing: 0) {
             header(key, thread)
             NoteRail(notes: thread.notes, open: $openNote) { n in AnyView(postIt(n.id, key, thread)) }
-            Divider().overlay(skin.ink.ink.opacity(0.1))
+            Divider().overlay(Skin.ink.opacity(0.1))
             if canvas {
                 RouteCanvas(route: thread.route, notes: thread.notes, title: fights.boss(key)?.boss.title ?? key, act: { name, args in Task { await fights.note(key, name, args) } },
                             open: $openNote, post: { n in AnyView(postIt(n.id, key, thread)) }, focus: canvasFocus,
@@ -112,7 +111,7 @@ struct ChatScreen: View {
     private var empty: some View {
         VStack(spacing: 16) {
             Spacer()
-            Text("What do you want to work on?").font(skin.font(.title, 22, .black))
+            Text("What do you want to work on?").font(Skin.sans(22, .black))
             Composer(text: $text, focused: $focused, placeholder: "Describe it. Return starts, Shift-Return adds a line.", key: nil, working: starting,
                      send: start, stop: {})
                 .frame(maxWidth: 640)
@@ -125,11 +124,11 @@ struct ChatScreen: View {
     private func header(_ key: String, _ thread: ThreadModel) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(fights.boss(key)?.boss.title ?? key).font(skin.font(.title, 15, .black)).lineLimit(1)
+                Text(fights.boss(key)?.boss.title ?? key).font(Skin.sans(15, .black)).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.boss)
+                    Text(key).font(Skin.mono(10, .heavy)).foregroundColor(Skin.amber)
                     if let p = thread.route.parent {
-                        Button { open(p) } label: { Text("↰ Branch of \(p)").font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.primary) }
+                        Button { open(p) } label: { Text("↰ Branch of \(p)").font(Skin.mono(10, .heavy)).foregroundColor(Skin.blue) }
                             .buttonStyle(.plain).help("Open the chat this one branched from")
                     }
                 }
@@ -137,15 +136,15 @@ struct ChatScreen: View {
             RouteStripView(items: RouteStrip.items(thread.turns, route: thread.route)) { guard !$0.inherited else { return }; jump = ThreadJump(id: $0.messageID, seq: (jump?.seq ?? 0) + 1) }
             Spacer(minLength: 8)
             if !atBottom {
-                Button { latest += 1 } label: { Text("↓ latest").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
+                Button { latest += 1 } label: { Text("↓ latest").font(Skin.sans(10, .heavy)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
             }
-            Button { Task { await addNote(key) } } label: { Text("+ Note").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
-            Button { fresh = true; focused = true } label: { Text("+ New").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
+            Button { Task { await addNote(key) } } label: { Text("+ Note").font(Skin.sans(11, .heavy)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
+            Button { fresh = true; focused = true } label: { Text("+ New").font(Skin.sans(11, .heavy)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
             PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
             Button { if canvas { toChat(key, thread, nil) } else { toCanvas(thread) } } label: {
-                Text(canvas ? "Chat" : "Route").font(skin.font(.label, 12, .heavy)).textCase(skin.caps)
+                Text(canvas ? "Chat" : "Route").font(Skin.sans(12, .heavy)).textCase(.uppercase)
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Capsule().stroke(skin.ink.ink.opacity(0.2)))
+                    .background(Capsule().stroke(Skin.ink.opacity(0.2)))
             }.buttonStyle(.plain).help(canvas ? "Back to the chat" : "Look back over the route")
             FocusDock()
         }
@@ -221,13 +220,13 @@ struct ChatScreen: View {
 
     private func pin(_ p: AnswerPin) -> some View {
         HStack(spacing: 8) {
-            Text("↳ \(skin.wording.answering) \(p.number) · ").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.boss)
-            Text(p.question).font(skin.font(.body, 12)).lineLimit(1).truncationMode(.tail)
+            Text("↳ \(Skin.wording.answering) \(p.number) · ").font(Skin.sans(11, .heavy)).foregroundColor(Skin.amber)
+            Text(p.question).font(Skin.sans(12)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
-            Button { ui.answering = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).padding(4) }.buttonStyle(.plain)
+            Button { ui.answering = nil } label: { Image(systemName: "xmark").font(Skin.sans(10, .bold)).padding(4) }.buttonStyle(.plain)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.boss.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(skin.ink.boss.opacity(0.4))))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Skin.amber.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.amber.opacity(0.4))))
         .padding(.horizontal, 16).padding(.top, 8)
     }
 
@@ -264,7 +263,6 @@ struct ChatScreen: View {
 /// The route as small marks: a dot for each thing you said, a diamond for each gate, joined by short lines. Hover
 /// shows the time and text; a click hands the item to `pick`.
 private struct RouteStripView: View {
-    @Environment(\.skin) private var skin
     let items: [RouteStrip.Item]
     let pick: (RouteStrip.Item) -> Void
 
@@ -272,7 +270,7 @@ private struct RouteStripView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                    if i > 0 { Rectangle().fill(skin.ink.primary.opacity(0.35)).frame(width: 10, height: 1.5) }
+                    if i > 0 { Rectangle().fill(Skin.blue.opacity(0.35)).frame(width: 10, height: 1.5) }
                     Button { pick(item) } label: { mark(item.kind).frame(width: 14, height: 20).contentShape(Rectangle()) }
                         .buttonStyle(.plain).help(tip(item)).opacity(item.inherited ? 0.35 : 1)
                 }
@@ -284,8 +282,8 @@ private struct RouteStripView: View {
 
     @ViewBuilder private func mark(_ kind: RouteStrip.Item.Kind) -> some View {
         switch kind {
-        case .say: Circle().fill(skin.ink.primary).frame(width: 7, height: 7)
-        case .gate: Rectangle().fill(skin.ink.primary).frame(width: 8, height: 8).rotationEffect(.degrees(45))
+        case .say: Circle().fill(Skin.blue).frame(width: 7, height: 7)
+        case .gate: Rectangle().fill(Skin.blue).frame(width: 8, height: 8).rotationEffect(.degrees(45))
         }
     }
 

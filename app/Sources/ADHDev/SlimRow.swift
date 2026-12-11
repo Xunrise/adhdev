@@ -16,23 +16,21 @@ enum SettingOptions {
 
 /// A labelled field of the slim options row.
 private struct SlimField<C: View>: View {
-    @Environment(\.skin) private var skin
     let label: String
     @ViewBuilder let content: C
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.55))
+            Text(label).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.55)
             content
                 .padding(.horizontal, 8).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05))
-                    .overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(skin.ink.ink.opacity(0.1))))
+                .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.ink.opacity(0.1))))
         }
     }
 }
 
 /// A text setting that saves on ⏎.
 struct SlimText: View {
-    @Environment(\.skin) private var skin
     let label: String
     let value: String
     var placeholder = ""
@@ -41,7 +39,7 @@ struct SlimText: View {
 
     var body: some View {
         SlimField(label: label) {
-            TextField(placeholder, text: $text).textFieldStyle(.plain).font(skin.font(.body, 12)).onSubmit { onCommit(text) }
+            TextField(placeholder, text: $text).textFieldStyle(.plain).font(Skin.sans(12)).onSubmit { onCommit(text) }
         }
         .onAppear { text = value }
         .onChange(of: value) { _, v in text = v }
@@ -50,7 +48,6 @@ struct SlimText: View {
 
 /// A choice setting that saves when picked. `blank` names the unset state.
 struct SlimMenu: View {
-    @Environment(\.skin) private var skin
     let label: String
     let options: Options
     var blank: String?
@@ -64,8 +61,8 @@ struct SlimMenu: View {
                 ForEach(options, id: \.value) { o in Button(o.label) { onPick(o.value) } }
             } label: {
                 HStack(spacing: 6) {
-                    Text(value.isEmpty ? blank ?? "none" : SettingOptions.label(value, in: options)).font(skin.font(.body, 12)).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).opacity(skin.dim(0.5))
+                    Text(value.isEmpty ? blank ?? "none" : SettingOptions.label(value, in: options)).font(Skin.sans(12)).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(Skin.sans(9)).opacity(0.5)
                 }
                 .contentShape(Rectangle())
             }

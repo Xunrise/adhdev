@@ -25,15 +25,14 @@ struct ADHDevApp: App {
         _rounds = State(initialValue: RoundStore(board: board, fights: fights, nav: nav))
     }
 
-    private let skin = Skin.neon
 
     var body: some Scene {
         WindowGroup("ADHDev") {
             Dash()
                 .environment(store).environment(fights).environment(rounds).environment(nav).environment(clock)
                 .frame(minWidth: 1100, minHeight: 720)
-                .environment(\.skin, skin)
-                .preferredColorScheme(skin.colorScheme)
+                
+                .preferredColorScheme(Skin.colorScheme)
                 .task { await store.run() }
                 .task { await fights.run() }
                 .task { await clock.run() }

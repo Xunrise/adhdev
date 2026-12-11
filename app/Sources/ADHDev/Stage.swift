@@ -6,7 +6,6 @@ private typealias B = Tuning.Battle
 /// The middle column: the background, the moving scene and the teaser of the target's last reply. It reports where
 /// it sits in the "fight" space so effects can start and land in the right place.
 struct StageView: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(\.scenePhase) private var phase
     let keys: [String]
@@ -21,7 +20,7 @@ struct StageView: View {
             StageBackground()
             TimelineView(.animation(paused: phase != .active)) { tl in
                 Canvas { ctx, size in
-                    battle.draw(&ctx, size, tl.date, skin: skin, bosses: bosses(), target: target)
+                    battle.draw(&ctx, size, tl.date, bosses: bosses(), target: target)
                 }
                 .contentShape(Rectangle())
                 .onContinuousHover { p in
@@ -33,7 +32,7 @@ struct StageView: View {
                 .onTapGesture { p in
                     if let k = battle.pick(at: p) {
                         fights.select(k)
-                        if let pos = battle.anim[k]?.pos { battle.burst(pos, skin.ink.primary, 14, speed: 160) }
+                        if let pos = battle.anim[k]?.pos { battle.burst(pos, Skin.blue, 14, speed: 160) }
                     }
                 }
             }
@@ -57,7 +56,6 @@ struct StageView: View {
 
 /// The stage's backdrop, 15 fps, inside the stage only.
 struct StageBackground: View {
-    @Environment(\.skin) private var skin
     @Environment(\.scenePhase) private var phase
     @AppStorage(Prefs.Key.starfield) private var animated = true
 
@@ -70,7 +68,7 @@ struct StageBackground: View {
                     let speed = 10 + Double((i * 31) % 40)
                     let sy = CGFloat((Double((i * 104_729) % 1000) / 1000 * size.height + t * speed).truncatingRemainder(dividingBy: size.height))
                     let r: CGFloat = i % 7 == 0 ? 1.6 : 0.8
-                    ctx.fill(Path(ellipseIn: CGRect(x: sx, y: sy, width: r * 2, height: r * 2)), with: .color(skin.ink.ink.opacity(0.15 + Double(i % 5) * 0.08)))
+                    ctx.fill(Path(ellipseIn: CGRect(x: sx, y: sy, width: r * 2, height: r * 2)), with: .color(Skin.ink.opacity(0.15 + Double(i % 5) * 0.08)))
                 }
             }
         }
@@ -83,7 +81,6 @@ struct StageBackground: View {
 /// Places the target's teaser under its boss (at its resting spot, not its sway), clamped inside the stage. Hidden in
 /// the strip, where the Reader is beside it.
 private struct TeaserHost: View {
-    @Environment(\.skin) private var skin
     let keys: [String]
     let target: String
     let ui: FightUI
@@ -105,7 +102,6 @@ private struct TeaserHost: View {
 
 /// At most three lines of the target's latest reply, with what is in it and a way into the Reader.
 struct Teaser: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let key: String
     let ui: FightUI
@@ -118,22 +114,22 @@ struct Teaser: View {
             if !text.isEmpty {
                 let needs = face.state == .needs
                 let badges = MD.badges(text)
-                let tint = needs ? skin.ink.danger : skin.crab(BossLook.of(face.state))
+                let tint = needs ? Skin.red : Skin.crab(BossLook.of(face.state))
                 Button { ui.reading.toggle() } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("\(key) · " + skin.cased("Claude")).font(skin.font(.label, 10, .heavy)).foregroundColor(tint)
-                        Text(MD.plain(text)).font(skin.font(.body, 13, .medium)).lineLimit(Tuning.Reader.teaserLines).multilineTextAlignment(.leading)
+                        Text("\(key) · " + ("Claude").uppercased()).font(Skin.sans(10, .heavy)).foregroundColor(tint)
+                        Text(MD.plain(text)).font(Skin.sans(13, .medium)).lineLimit(Tuning.Reader.teaserLines).multilineTextAlignment(.leading)
                         HStack(spacing: 6) {
-                            if badges.questions > 0 { badge("\(badges.questions) question\(badges.questions == 1 ? "" : "s")", skin.ink.boss) }
-                            badge("\(badges.words) words", skin.ink.muted)
-                            if badges.hasCode { badge("code", skin.ink.primary) }
+                            if badges.questions > 0 { badge("\(badges.questions) question\(badges.questions == 1 ? "" : "s")", Skin.amber) }
+                            badge("\(badges.words) words", Skin.dim)
+                            if badges.hasCode { badge("code", Skin.blue) }
                             Spacer(minLength: 0)
-                            Text(skin.wording.readAll).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary)
+                            Text(Skin.wording.readAll).font(Skin.sans(10, .heavy)).foregroundColor(Skin.blue)
                         }
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.shade.opacity(0.85)).overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(tint, lineWidth: 2.5)))
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Skin.card.opacity(0.85)).overlay(RoundedRectangle(cornerRadius: 8).stroke(tint, lineWidth: 2.5)))
                     .glow(tint.opacity(0.3), 16)
                     .contentShape(Rectangle())
                 }
@@ -143,7 +139,7 @@ struct Teaser: View {
     }
 
     private func badge(_ s: String, _ c: Color) -> some View {
-        Text(s).font(skin.font(.label, 9, .heavy)).foregroundColor(c).padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(c.opacity(0.15)))
+        Text(s).font(Skin.sans(9, .heavy)).foregroundColor(c).padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(c.opacity(0.15)))
     }
 }
 
@@ -161,13 +157,12 @@ struct FXHost: View {
 /// Letters, sparks and pops in the "fight" space: full-screen, so a letter starts at the input and crosses column
 /// boundaries without being clipped.
 private struct FXOverlay: View {
-    @Environment(\.skin) private var skin
     @Environment(\.scenePhase) private var phase
     let battle: Battle
 
     var body: some View {
         TimelineView(.animation(paused: phase != .active)) { tl in
-            Canvas { ctx, size in battle.drawFX(&ctx, size, tl.date, skin: skin) }
+            Canvas { ctx, size in battle.drawFX(&ctx, size, tl.date) }
         }
         .allowsHitTesting(false)
     }
@@ -177,21 +172,20 @@ private struct FXOverlay: View {
 
 /// Warnings (amber) and errors (red) float at the top centre for a few seconds.
 struct BattleToasts: View {
-    @Environment(\.skin) private var skin
     let battle: Battle
 
     var body: some View {
         VStack(spacing: 6) {
             ForEach(battle.toasts) { t in
-                let c = t.isError ? skin.ink.danger : skin.ink.warn
+                let c = t.isError ? Skin.red : Skin.amber
                 HStack(spacing: 8) {
                     Image(systemName: t.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                    Text(t.key).font(skin.font(.code, 10, .heavy)).opacity(skin.dim(0.7))
-                    Text(t.text).font(skin.font(.body, 12, .semibold)).lineLimit(2)
+                    Text(t.key).font(Skin.mono(10, .heavy)).opacity(0.7)
+                    Text(t.text).font(Skin.sans(12, .semibold)).lineLimit(2)
                 }
                 .foregroundColor(c)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(Capsule().fill(skin.ink.shade.opacity(0.88)).overlay(Capsule().stroke(c, lineWidth: 1.5)))
+                .background(Capsule().fill(Skin.card.opacity(0.88)).overlay(Capsule().stroke(c, lineWidth: 1.5)))
                 .glow(c.opacity(0.6), 10)
                 .frame(maxWidth: 640)
                 .transition(.scale(scale: 1.25).combined(with: .opacity))
@@ -205,7 +199,6 @@ struct BattleToasts: View {
 
 /// An error hits the player, or a boss starts needing you: the screen edge flashes red. Mounted only while it fades.
 struct EdgeFlash: View {
-    @Environment(\.skin) private var skin
     let battle: Battle
     @State private var shown = false
     @State private var alpha = 0.0
@@ -213,7 +206,7 @@ struct EdgeFlash: View {
     var body: some View {
         ZStack {
             if shown {
-                Rectangle().strokeBorder(skin.ink.danger, lineWidth: 40).blur(radius: 30).opacity(alpha).allowsHitTesting(false)
+                Rectangle().strokeBorder(Skin.red, lineWidth: 40).blur(radius: 30).opacity(alpha).allowsHitTesting(false)
             }
         }
         .onChange(of: battle.hits) { _, _ in
