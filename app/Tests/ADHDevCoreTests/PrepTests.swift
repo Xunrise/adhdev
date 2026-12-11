@@ -88,10 +88,7 @@ struct PrepTests {
         #expect(LastSession.summary(turn: nil, events: []).isEmpty)
     }
 
-    @Test func potSizesAreNamedInCozyOnly() {
-        #expect([15, 25, 50, 30].map(Wording.cozy.presetCaption) == ["a cup", "a pot", "an afternoon", nil])
-        #expect([15, 25, 50].allSatisfy { Wording.neon.presetCaption($0) == nil })
+    @Test func startWillReadsAsNeon() {
         #expect(Wording.neon.startWill(3, 2, 25) == "starts 3 bosses (2 with Claude) · 25 min")
-        #expect(Wording.cozy.startWill(3, 2, 25) == "wakes 2 cats and starts a 25 min pot")
     }
 }

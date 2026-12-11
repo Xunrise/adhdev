@@ -3,10 +3,10 @@ import Foundation
 
 /// Where the bosses stand on the fight stage. Pure geometry, shared by drawing and picking, so a boss can never be
 /// drawn somewhere it cannot be clicked. Every boss owns a cell; its footprint (and the sway inside the cell) never
-/// leaves it, so nothing clips at the stage edge, bosses never overlap, and no boss covers the cozy window.
+/// leaves it, so nothing clips at the stage edge, and bosses never overlap.
 public enum StageLayout {
     public enum Mode: Equatable, Sendable {
-        /// Bosses side by side below the window.
+        /// Bosses side by side.
         case row
         /// Reading mode: bosses stacked vertically, centred.
         case strip
@@ -30,42 +30,14 @@ public enum StageLayout {
 
     public static func mode(width: Double) -> Mode { width <= Tuning.Stage.stripMaxWidth ? .strip : .row }
 
-    /// The cozy window, or nil in strip mode (the room is too narrow for one).
-    public static func window(size: CGSize, mode: Mode) -> CGRect? {
-        guard mode == .row else { return nil }
-        typealias T = Tuning.Stage
-        let w = min(max(size.width * T.windowWidthFraction, T.windowMinWidth), size.width - 2 * T.margin)
-        let h = max(size.height * T.windowHeightFraction, T.windowMinHeight)
-        return CGRect(x: (size.width - w) / 2, y: T.windowTop, width: w, height: h)
-    }
-
-    /// The cozy lamp (shade and pole), or nil in strip mode: it stands beside the window in the upper part of the room,
-    /// its pole ending at the window's bottom edge, so it never reaches a boss footprint (they start below the window).
-    public static func lamp(size: CGSize, mode: Mode) -> CGRect? {
-        guard let w = window(size: size, mode: mode) else { return nil }
-        let half = Tuning.Stage.lampWidth / 2
-        let x = min(max(size.width - 46, w.maxX + Tuning.Stage.margin + half), size.width - half - Tuning.Stage.margin)
-        return CGRect(x: x - half, y: Tuning.Stage.lampTop, width: half * 2, height: max(w.maxY - Tuning.Stage.lampTop, 1))
-    }
-
-    /// The small rug under a boss in strip mode (row mode has one band across the stage).
-    public static func rug(of slot: Slot) -> CGRect {
-        let w = slot.size.width * 0.9, h = slot.size.height * 0.26
-        return CGRect(x: slot.center.x - w / 2, y: slot.center.y + slot.size.height * 0.2, width: w, height: h)
-    }
-
-    /// One slot per boss. `avoidWindow` (row mode) keeps bosses below the window's bottom edge.
-    public static func slots(size: CGSize, count: Int, avoidWindow: Bool = true) -> [Slot] {
+    /// One slot per boss.
+    public static func slots(size: CGSize, count: Int) -> [Slot] {
         typealias T = Tuning.Stage
         guard count > 0 else { return [] }
         let mode = mode(width: size.width)
         let bounds = CGRect(origin: .zero, size: size).insetBy(dx: T.margin, dy: T.margin)
         var region = bounds
         if mode == .row {
-            if avoidWindow, let w = window(size: size, mode: mode) {
-                region.origin.y = w.maxY + T.windowGap
-                region.size.height = bounds.maxY - region.origin.y
-            }
             region.size.height -= T.shipReserve
         }
         region.size.height = max(region.height, 1)

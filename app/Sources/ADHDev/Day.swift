@@ -7,7 +7,6 @@ private func title(_ day: String) -> String {
 
 /// One day: totals, XP by hour against the 14 days before, and a timeline of what happened.
 struct DayScreen: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     let day: String
@@ -24,23 +23,23 @@ struct DayScreen: View {
                         NavButton(label: "← Home") { nav.go(.home) }
                         Spacer()
                         NavButton(label: "‹") { nav.go(.day(c.shift(day, by: -1))) }
-                        Text(isToday ? "Today" : title(day)).font(skin.font(.numeral, 22, .black)).textCase(skin.caps).frame(minWidth: 320)
+                        Text(isToday ? "Today" : title(day)).font(Skin.mono(22, .black)).textCase(.uppercase).frame(minWidth: 320)
                         NavButton(label: "›", enabled: !isToday) { nav.go(.day(c.shift(day, by: 1))) }
                         Spacer()
                         NavButton(label: "History →") { nav.go(.history) }
                     }
                     HStack(spacing: 14) {
-                        Tile(icon: "bolt.fill", title: skin.wording.xp, value: "\(t.xp)", sub: "earned this day", color: skin.ink.primary)
-                        Tile(icon: "checkmark.circle.fill", title: "Done", value: "\(t.done)", sub: "items closed", color: skin.ink.xp)
-                        Tile(icon: "timer", title: "Focus", value: "\(t.focusMinutes)m", sub: "\(t.blocks) blocks", color: skin.ink.good)
+                        Tile(icon: "bolt.fill", title: Skin.wording.xp, value: "\(t.xp)", sub: "earned this day", color: Skin.blue)
+                        Tile(icon: "checkmark.circle.fill", title: "Done", value: "\(t.done)", sub: "items closed", color: Skin.purple)
+                        Tile(icon: "timer", title: "Focus", value: "\(t.focusMinutes)m", sub: "\(t.blocks) blocks", color: Skin.green)
                     }
-                    Panel(skin.wording.xpByHourDay) {
+                    Panel(Skin.wording.xpByHourDay) {
                         HourChart(series: c.hourSeries(day), nowHour: isToday ? Calendar.current.component(.hour, from: Date()) : nil)
                     }
                     Panel("Timeline") {
                         if entries.isEmpty {
                             Text(isToday ? "Nothing yet. Check something off." : "A quiet day.")
-                                .font(skin.font(.label, 12)).opacity(skin.dim(0.5)).padding(.vertical, 20)
+                                .font(Skin.sans(12)).opacity(0.5).padding(.vertical, 20)
                         }
                         LazyVStack(spacing: 6) {
                             ForEach(entries) { e in TimelineRow(entry: e).keySelected(selected == String(e.id)).id(String(e.id)) }
@@ -57,7 +56,6 @@ struct DayScreen: View {
 }
 
 private struct TimelineRow: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     let entry: ChartAggregates.TimelineEntry
@@ -75,25 +73,25 @@ private struct TimelineRow: View {
 
     var body: some View {
         let (icon, color): (String, Color) = switch entry.kind {
-        case "focus": ("timer", skin.ink.good)
-        case "round": ("flag.checkered", skin.ink.xp)
-        case "prep": ("list.bullet.clipboard", skin.ink.warn)
-        case "quick": ("bolt.fill", skin.ink.xp)
-        default: ("checkmark.circle.fill", skin.ink.primary)
+        case "focus": ("timer", Skin.green)
+        case "round": ("flag.checkered", Skin.purple)
+        case "prep": ("list.bullet.clipboard", Skin.amber)
+        case "quick": ("bolt.fill", Skin.purple)
+        default: ("checkmark.circle.fill", Skin.blue)
         }
         let name = target.flatMap { store.entries[$0]?.item.title } ?? (entry.title.contains(":") ? entry.ref : entry.title)
         let row = HStack(spacing: 12) {
-            Text(entry.at.formatted(date: .omitted, time: .shortened)).font(skin.font(.label, 11)).opacity(skin.dim(0.5)).frame(width: 56, alignment: .leading)
+            Text(entry.at.formatted(date: .omitted, time: .shortened)).font(Skin.sans(11)).opacity(0.5).frame(width: 56, alignment: .leading)
             Image(systemName: icon).foregroundColor(color).glow(color, 5)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(skin.font(.body, 13, .medium)).lineLimit(1)
-                if let m = entry.minutes { Text("\(m) min focus block").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
+                Text(name).font(Skin.sans(13, .medium)).lineLimit(1)
+                if let m = entry.minutes { Text("\(m) min focus block").font(Skin.sans(10)).opacity(0.5) }
             }
             Spacer()
-            Text("+" + skin.wording.xpAmount(entry.xp)).font(skin.font(.label, 12, .heavy)).foregroundColor(color)
+            Text("+" + Skin.wording.xpAmount(entry.xp)).font(Skin.sans(12, .heavy)).foregroundColor(color)
         }
         .padding(.vertical, 8).padding(.horizontal, 12)
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(color.opacity(0.06)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(color.opacity(0.06)))
         .contentShape(Rectangle())
         if let target {
             JuicyButton(color: color, lift: 1.01, radius: 10, action: { nav.go(.task(target)) }) { row }
@@ -105,7 +103,6 @@ private struct TimelineRow: View {
 
 /// Level, total XP, streak and every active day with an XP bar; a row opens that day.
 struct HistoryScreen: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     @State private var selected: String?
@@ -118,14 +115,14 @@ struct HistoryScreen: View {
                     HStack {
                         NavButton(label: "← Home") { nav.go(.home) }
                         Spacer()
-                        Text("History").font(skin.font(.numeral, 22, .black)).textCase(skin.caps)
+                        Text("History").font(Skin.mono(22, .black)).textCase(.uppercase)
                         Spacer()
                         NavButton(label: "Today →") { nav.go(.day(c.today)) }
                     }
                     HStack(spacing: 14) {
                         LevelTile(stats: s)
-                        Tile(icon: "bolt.fill", title: skin.wording.totalXp, value: "\(s.xp)", sub: "\(c.activeDays.count) active days", color: skin.ink.primary)
-                        Tile(icon: "flame.fill", title: "Streak", value: Formatting.days(s.streak), sub: "best \(Formatting.days(s.bestStreak))", color: skin.ink.heat)
+                        Tile(icon: "bolt.fill", title: Skin.wording.totalXp, value: "\(s.xp)", sub: "\(c.activeDays.count) active days", color: Skin.blue)
+                        Tile(icon: "flame.fill", title: "Streak", value: Formatting.days(s.streak), sub: "best \(Formatting.days(s.bestStreak))", color: Skin.amber)
                     }
                     Panel("Active days") {
                         LazyVStack(spacing: 6) {
@@ -144,29 +141,28 @@ struct HistoryScreen: View {
 }
 
 private struct HistoryRow: View {
-    @Environment(\.skin) private var skin
     let day: String
     let totals: ChartAggregates.DayTotals
     let fraction: Double
     let open: () -> Void
 
     var body: some View {
-        JuicyButton(color: skin.ink.primary, lift: 1.01, radius: 10, action: open) {
+        JuicyButton(color: Skin.blue, lift: 1.01, radius: 10, action: open) {
             HStack(spacing: 14) {
                 Text(Formatting.day(day)?.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) ?? day)
-                    .font(skin.font(.label, 12, .semibold)).frame(width: 120, alignment: .leading)
+                    .font(Skin.sans(12, .semibold)).frame(width: 120, alignment: .leading)
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(skin.ink.ink.opacity(0.06))
-                        Capsule().fill(LinearGradient(colors: [skin.ink.primary, skin.ink.xp], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: max(6, g.size.width * fraction)).glow(skin.ink.primary, 5)
+                        Capsule().fill(Skin.ink.opacity(0.06))
+                        Capsule().fill(LinearGradient(colors: [Skin.blue, Skin.purple], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: max(6, g.size.width * fraction)).glow(Skin.blue, 5)
                     }
                 }.frame(height: 8)
-                Text(skin.wording.xpAmount(totals.xp)).font(skin.font(.label, 12, .heavy)).frame(width: 64, alignment: .trailing)
-                Text("\(totals.done) done · \(totals.focusMinutes)m").font(skin.font(.label, 10)).opacity(skin.dim(0.5)).frame(width: 110, alignment: .trailing)
+                Text(Skin.wording.xpAmount(totals.xp)).font(Skin.sans(12, .heavy)).frame(width: 64, alignment: .trailing)
+                Text("\(totals.done) done · \(totals.focusMinutes)m").font(Skin.sans(10)).opacity(0.5).frame(width: 110, alignment: .trailing)
             }
             .padding(.vertical, 10).padding(.horizontal, 12)
-            .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.03)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Skin.ink.opacity(0.03)))
             .contentShape(Rectangle())
         }
     }

@@ -3,7 +3,6 @@ import SwiftUI
 
 /// An account (client) with several projects: title, the most common settings, and a table of its projects.
 struct AccountScreen: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     let account: String
@@ -17,7 +16,7 @@ struct AccountScreen: View {
     var body: some View {
         Group {
             if let a = acc { content(a) } else {
-                Text("Nothing here").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(skin.dim(0.35)).frame(maxWidth: .infinity).padding(.top, 80)
+                Text("Nothing here").font(Skin.sans(12, .heavy)).textCase(.uppercase).opacity(0.35).frame(maxWidth: .infinity).padding(.top, 80)
             }
         }
         .overlay {
@@ -41,11 +40,11 @@ struct AccountScreen: View {
         let rows = ProjectTable.filter(ProjectTable.summaries(a, today: store.board?.today ?? ""), query: query)
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Circle().fill(skin.account(a.color)).frame(width: 12, height: 12).glow(skin.account(a.color), 6)
-                Text(a.title).font(skin.font(.numeral, 24, .black))
-                Text("\(a.projects.count) project\(a.projects.count == 1 ? "" : "s") · \(a.counts.open) open").font(skin.font(.label, 12)).opacity(skin.dim(0.55))
+                Circle().fill(Skin.account(a.color)).frame(width: 12, height: 12).glow(Skin.account(a.color), 6)
+                Text(a.title).font(Skin.mono(24, .black))
+                Text("\(a.projects.count) project\(a.projects.count == 1 ? "" : "s") · \(a.counts.open) open").font(Skin.sans(12)).opacity(0.55)
                 Spacer()
-                NavButton(label: skin.wording.manageButton) { open(a) }
+                NavButton(label: Skin.wording.manageButton) { open(a) }
             }
             HStack(alignment: .bottom, spacing: 12) {
                 SlimText(label: "Description", value: s.description ?? "", placeholder: "What this account is") { v in
@@ -58,7 +57,7 @@ struct AccountScreen: View {
                 Spacer(minLength: 0)
             }
             HStack {
-                Text("Projects · \(a.projects.count)").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).opacity(skin.dim(0.6))
+                Text("Projects · \(a.projects.count)").font(Skin.sans(11, .heavy)).textCase(.uppercase).opacity(0.6)
                 Spacer()
             }
             ListFilter(query: $query).padding(.top, -14)
@@ -74,9 +73,9 @@ struct AccountScreen: View {
             LazyVStack(spacing: 6) {
                 header
                 if rows.isEmpty {
-                    Text(query.isEmpty ? "No projects yet" : "No match").font(skin.font(.label, 12, .heavy)).textCase(skin.caps).opacity(skin.dim(0.35)).padding(.top, 40)
+                    Text(query.isEmpty ? "No projects yet" : "No match").font(Skin.sans(12, .heavy)).textCase(.uppercase).opacity(0.35).padding(.top, 40)
                 }
-                ForEach(rows) { r in row(r, color: skin.account(a.color)).keySelected(selected == r.id).id(r.id).onTapGesture { Sound.press(); go(r.name) } }
+                ForEach(rows) { r in row(r, color: Skin.account(a.color)).keySelected(selected == r.id).id(r.id).onTapGesture { Sound.press(); go(r.name) } }
             }
         }
         .keyList(rows.map(\.id), selected: $selected, open: go)
@@ -91,21 +90,21 @@ struct AccountScreen: View {
             Text("Overdue").frame(width: 56, alignment: .trailing)
             Text("Next due").frame(width: 84, alignment: .trailing)
         }
-        .font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.45)).padding(.horizontal, 12)
+        .font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.45).padding(.horizontal, 12)
     }
 
     private func row(_ r: ProjectSummary, color: Color) -> some View {
         HStack(spacing: 12) {
-            Text(r.name).font(skin.font(.body, 13, .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            Text(r.description).font(skin.font(.body, 12)).opacity(skin.dim(0.6)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            Text(r.linked.joined(separator: " · ")).font(skin.font(.label, 10)).opacity(skin.dim(0.6)).lineLimit(1).frame(width: 110, alignment: .leading)
+            Text(r.name).font(Skin.sans(13, .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Text(r.description).font(Skin.sans(12)).opacity(0.6).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Text(r.linked.joined(separator: " · ")).font(Skin.sans(10)).opacity(0.6).lineLimit(1).frame(width: 110, alignment: .leading)
             Text("\(r.open)").frame(width: 44, alignment: .trailing)
-            Text("\(r.overdue)").foregroundColor(r.overdue > 0 ? skin.ink.danger : skin.ink.ink).opacity(r.overdue > 0 ? 1 : skin.dim(0.4)).frame(width: 56, alignment: .trailing)
-            Text(r.nextDue ?? "·").opacity(skin.dim(0.6)).frame(width: 84, alignment: .trailing)
+            Text("\(r.overdue)").foregroundColor(r.overdue > 0 ? Skin.red : Skin.ink).opacity(r.overdue > 0 ? 1 : 0.4).frame(width: 56, alignment: .trailing)
+            Text(r.nextDue ?? "·").opacity(0.6).frame(width: 84, alignment: .trailing)
         }
-        .font(skin.font(.label, 12))
+        .font(Skin.sans(12))
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.03)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Skin.ink.opacity(0.03)))
         .contentShape(Rectangle())
         .juicyHover(color, lift: 1.006)
     }

@@ -5,7 +5,6 @@ import SwiftUI
 /// Pan by scroll or drag, zoom by pinch or ⌘/⌃ scroll. What shows depends on the zoom (`ZoomLevel`); only the
 /// selected card shows detail. Notes can be dragged; the drop is stored with `note.update`.
 struct RouteCanvas: View {
-    @Environment(\.skin) private var skin
     let route: RouteGraph
     let notes: [Note]
     /// The ticket's title: the label of the box that holds the whole session.
@@ -118,7 +117,7 @@ struct RouteCanvas: View {
             .onDisappear { scroll.remove(); Swipe.paused = false }
             .onChange(of: geo.size) { _, s in size = s }
         }
-        .background(skin.ink.stage)
+        .background(Skin.bar)
         .background {
             Button("") { selected = nil; selectedBox = nil }.keyboardShortcut(.cancelAction).opacity(0).allowsHitTesting(false)
             Button("") { openChat(selected ?? selectedBox.flatMap { id in groups.boxes.first { $0.id == id }?.anchor }) }.keyboardShortcut(.downArrow, modifiers: .command).opacity(0).allowsHitTesting(false)
@@ -157,59 +156,58 @@ struct RouteCanvas: View {
     }
 
     private func phaseColor(_ phase: String?) -> Color? {
-        phase.flatMap { RouteGroups.phaseOrder.firstIndex(of: $0) }.map { skin.ink.phases[$0] }
+        phase.flatMap { RouteGroups.phaseOrder.firstIndex(of: $0) }.map { Skin.phases[$0] }
     }
 
     /// One shape per level: a turn is a light outline with its phase's stripe, a phase a large soft fill of its
     /// colour with the name on top, the session a wide plain frame.
     private func box(_ b: RouteGroups.Box, _ fit: RouteDetail.Fit, _ sel: Bool) -> some View {
-        let ink = skin.ink, color = phaseColor(b.phase)
-        let shape = RoundedRectangle(cornerRadius: skin.r(b.level == 1 ? 10 : b.level == 2 ? 22 : 6))
+        let color = phaseColor(b.phase)
+        let shape = RoundedRectangle(cornerRadius: (b.level == 1 ? 10 : b.level == 2 ? 22 : 6))
         return VStack(alignment: .leading, spacing: 2) {
             if let t = b.tag {
                 HStack(spacing: 5) {
-                    Circle().fill(color ?? ink.muted).frame(width: 8, height: 8)
-                    Text(t).font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.muted)
+                    Circle().fill(color ?? Skin.dim).frame(width: 8, height: 8)
+                    Text(t).font(Skin.sans(11, .heavy)).textCase(.uppercase).foregroundColor(Skin.dim)
                 }
             }
-            Text(b.label).font(skin.font(.title, b.level == 1 ? 15 : 16, b.level == 1 ? .semibold : .black)).lineLimit(3).foregroundColor(ink.ink)
+            Text(b.label).font(Skin.sans(b.level == 1 ? 15 : 16, b.level == 1 ? .semibold : .black)).lineLimit(3).foregroundColor(Skin.ink)
             if !fit.shown.isEmpty || fit.more > 0 { list(fit).padding(.top, RouteDetail.listGap) }
         }
         .padding(.horizontal, b.level == 1 ? 16 : 10).padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipShape(shape)
-        .background(shape.fill(b.level == 2 ? (color ?? ink.muted).opacity(0.16) : ink.ink.opacity(b.level == 1 ? 0.04 : 0)))
+        .background(shape.fill(b.level == 2 ? (color ?? Skin.dim).opacity(0.16) : Skin.ink.opacity(b.level == 1 ? 0.04 : 0)))
         .overlay(alignment: .leading) { if b.level == 1, let c = color { stripe(c) } }
-        .overlay(shape.strokeBorder(sel ? ink.primary : b.level == 2 ? (color ?? ink.muted).opacity(0.55) : ink.ink.opacity(b.level == 3 ? 0.4 : 0.25), lineWidth: sel ? 2 : b.level == 3 ? 1.5 : 1))
+        .overlay(shape.strokeBorder(sel ? Skin.blue : b.level == 2 ? (color ?? Skin.dim).opacity(0.55) : Skin.ink.opacity(b.level == 3 ? 0.4 : 0.25), lineWidth: sel ? 2 : b.level == 3 ? 1.5 : 1))
     }
 
     /// The lines a box or card shows, then how many it left out.
     private func list(_ f: RouteDetail.Fit) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(f.shown.enumerated()), id: \.offset) { _, l in line(l) }
-            if f.more > 0 { Text("+ \(f.more) more").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.muted).frame(height: RouteDetail.lineHeight) }
+            if f.more > 0 { Text("+ \(f.more) more").font(Skin.sans(11, .heavy)).foregroundColor(Skin.dim).frame(height: RouteDetail.lineHeight) }
         }
     }
 
     @ViewBuilder private func line(_ l: RouteDetail.Line) -> some View {
-        let ink = skin.ink
         switch l.kind {
         case .row:
             HStack(spacing: 6) {
-                Text(l.text).font(skin.font(.body, 12)).lineLimit(1)
+                Text(l.text).font(Skin.sans(12)).lineLimit(1)
                 Spacer(minLength: 4)
-                if l.tag != .none { Text(l.tag == .notAsked ? "not asked for" : "found").font(skin.font(.label, 10, .heavy)).textCase(skin.caps).foregroundColor(ink.warn).lineLimit(1) }
-                Text(l.status).font(skin.font(.label, 11, .heavy)).foregroundColor(l.tone == .ok ? ink.good : ink.warn).lineLimit(1)
+                if l.tag != .none { Text(l.tag == .notAsked ? "not asked for" : "found").font(Skin.sans(10, .heavy)).textCase(.uppercase).foregroundColor(Skin.amber).lineLimit(1) }
+                Text(l.status).font(Skin.sans(11, .heavy)).foregroundColor(l.tone == .ok ? Skin.green : Skin.amber).lineLimit(1)
             }.frame(height: l.height)
         case .evidence:
             HStack(spacing: 6) {
-                Text(l.glyph).font(skin.font(.label, 11, .heavy)).foregroundColor(l.glyph == "✓" ? ink.good : l.glyph == "!" ? ink.warn : ink.muted)
-                Text(l.text).font(skin.font(.body, 12)).foregroundColor(ink.muted).lineLimit(1)
+                Text(l.glyph).font(Skin.sans(11, .heavy)).foregroundColor(l.glyph == "✓" ? Skin.green : l.glyph == "!" ? Skin.amber : Skin.dim)
+                Text(l.text).font(Skin.sans(12)).foregroundColor(Skin.dim).lineLimit(1)
             }.frame(height: l.height, alignment: .leading)
         case .turn:
-            Text("\(l.glyph) \(l.text)").font(skin.font(.body, 12)).lineLimit(1).frame(height: l.height, alignment: .leading)
+            Text("\(l.glyph) \(l.text)").font(Skin.sans(12)).lineLimit(1).frame(height: l.height, alignment: .leading)
         case .count:
-            Text(l.text).font(skin.font(.label, 11, .heavy)).foregroundColor(ink.muted).lineLimit(1).frame(height: l.height, alignment: .leading)
+            Text(l.text).font(Skin.sans(11, .heavy)).foregroundColor(Skin.dim).lineLimit(1).frame(height: l.height, alignment: .leading)
         }
     }
 
@@ -231,67 +229,64 @@ struct RouteCanvas: View {
 
     @ViewBuilder private func card(_ n: RouteGraph.Node, _ f: CGSize, expanded: Bool) -> some View {
         let sel = selected == n.id
-        let ink = skin.ink
         switch n.kind {
         case "gate":
-            Text(n.text ?? "").font(skin.font(.label, 12, .heavy)).lineLimit(1).foregroundColor(ink.shade).padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Capsule().fill(ink.ink))
-                .overlay(Capsule().stroke(ink.primary, lineWidth: sel ? 2 : 0))
+            Text(n.text ?? "").font(Skin.sans(12, .heavy)).lineLimit(1).foregroundColor(Skin.onAccent).padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Capsule().fill(Skin.ink))
+                .overlay(Capsule().stroke(Skin.blue, lineWidth: sel ? 2 : 0))
         case "steer":
-            Text(n.text ?? "").font(skin.font(.body, 12)).lineLimit(expanded ? nil : lines(f.height)).foregroundColor(ink.ink).padding(8)
+            Text(n.text ?? "").font(Skin.sans(12)).lineLimit(expanded ? nil : lines(f.height)).foregroundColor(Skin.ink).padding(8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(RoundedRectangle(cornerRadius: skin.r(5)).fill(ink.xp.opacity(0.14)))
-                .overlay(RoundedRectangle(cornerRadius: skin.r(5)).stroke(sel ? ink.primary : ink.xp, lineWidth: sel ? 2 : 1))
+                .background(RoundedRectangle(cornerRadius: 5).fill(Skin.purple.opacity(0.14)))
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(sel ? Skin.blue : Skin.purple, lineWidth: sel ? 2 : 1))
         case "leg": leg(n, sel, f, expanded: expanded)
         default:
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(n.ev == "ok" ? "✓" : n.ev == "found" ? "!" : "?").font(skin.font(.label, 12, .heavy))
-                    .foregroundColor(n.ev == "ok" ? ink.good : n.ev == "found" ? ink.warn : ink.muted)
-                Text(n.text ?? "").font(skin.font(.body, 12)).lineLimit(lines(f.height, 14)).foregroundColor(ink.ink)
+                Text(n.ev == "ok" ? "✓" : n.ev == "found" ? "!" : "?").font(Skin.sans(12, .heavy))
+                    .foregroundColor(n.ev == "ok" ? Skin.green : n.ev == "found" ? Skin.amber : Skin.dim)
+                Text(n.text ?? "").font(Skin.sans(12)).lineLimit(lines(f.height, 14)).foregroundColor(Skin.ink)
             }
             .padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: skin.r(4)).fill(ink.ink.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: skin.r(4)).stroke(ink.ink.opacity(0.2)))
+            .background(RoundedRectangle(cornerRadius: 4).fill(Skin.ink.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Skin.ink.opacity(0.2)))
         }
     }
 
     /// One shape at every zoom: the headline, then as many rows and checks as the card has room for.
     private func leg(_ n: RouteGraph.Node, _ sel: Bool, _ f: CGSize, expanded: Bool) -> some View {
-        let ink = skin.ink
         let unasked = route.edges.contains { $0.kind == "unasked" && $0.to == n.id }
-        let shape = RoundedRectangle(cornerRadius: skin.r(5))
+        let shape = RoundedRectangle(cornerRadius: 5)
         let p = legPlan(n, width: f.width, height: expanded ? nil : f.height)
         return VStack(alignment: .leading, spacing: 0) {
-            Text(n.headline ?? "Claude worked").font(skin.font(.title, 15, .black)).lineLimit(p.headlineLines)
-            if p.tag { Text("Not asked for").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.warn).frame(height: 14) }
+            Text(n.headline ?? "Claude worked").font(Skin.sans(15, .black)).lineLimit(p.headlineLines)
+            if p.tag { Text("Not asked for").font(Skin.sans(11, .heavy)).textCase(.uppercase).foregroundColor(Skin.amber).frame(height: 14) }
             if !p.fit.shown.isEmpty || p.fit.more > 0 { list(p.fit).padding(.top, RouteDetail.listGap) }
             Spacer(minLength: 0)
         }
-        .foregroundColor(ink.ink).padding(RouteDetail.cardPad).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .foregroundColor(Skin.ink).padding(RouteDetail.cardPad).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipShape(shape)
-        .background(shape.fill(ink.ink.opacity(0.08)))
-        .overlay(shape.strokeBorder(sel ? ink.primary : unasked ? ink.warn : ink.ink.opacity(0.3),
+        .background(shape.fill(Skin.ink.opacity(0.08)))
+        .overlay(shape.strokeBorder(sel ? Skin.blue : unasked ? Skin.amber : Skin.ink.opacity(0.3),
                                     style: StrokeStyle(lineWidth: sel ? 2 : 1, dash: unasked && !sel ? [5, 3] : [])))
     }
 
     private func note(_ n: Note) -> some View {
-        let ink = skin.ink
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .top, spacing: 4) {
-                Text(n.title.isEmpty ? "New note" : n.title).font(skin.font(.title, 14, .black)).lineLimit(vis.boxes.isEmpty ? 2 : 3)
+                Text(n.title.isEmpty ? "New note" : n.title).font(Skin.sans(14, .black)).lineLimit(vis.boxes.isEmpty ? 2 : 3)
                 Spacer(minLength: 0)
-                if n.pinned { Circle().fill(ink.danger).frame(width: 8, height: 8).padding(.top, 4) }
+                if n.pinned { Circle().fill(Skin.red).frame(width: 8, height: 8).padding(.top, 4) }
             }
             if vis.boxes.isEmpty {
                 ForEach(Array(n.lines.prefix(3).enumerated()), id: \.offset) { _, l in
-                    Text("\(l.glyph) \(l.text)").font(skin.font(.body, 12)).lineLimit(1)
+                    Text("\(l.glyph) \(l.text)").font(Skin.sans(12)).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
         }
-        .foregroundColor(ink.postitInk).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: skin.r(4)).fill(ink.postit)
-            .overlay(RoundedRectangle(cornerRadius: skin.r(4)).strokeBorder(ink.postitInk.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: n.suggested ? [4, 3] : []))))
+        .foregroundColor(Skin.onAccent).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 4).fill(Skin.noteInk)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Skin.onAccent.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: n.suggested ? [4, 3] : []))))
         .opacity(n.away ? 0.4 : n.suggested ? 0.65 : 1)
         .onTapGesture { open = n.id }
         .popover(isPresented: Binding(get: { open == n.id }, set: { if !$0 && open == n.id { open = nil } })) { post(n) }
@@ -356,8 +351,8 @@ struct RouteCanvas: View {
     @ViewBuilder private func expandedView(_ layout: RouteLayout, _ groups: RouteGroups, _ vis: RouteGroups.Visible, _ shown: Set<String>) -> some View {
         if let id = selected, shown.contains(id), let n = route.nodes.first(where: { $0.id == id }), let r = expandedFrame(id, layout) {
             card(n, r.size, expanded: true)
-                .background(RoundedRectangle(cornerRadius: skin.r(5)).fill(skin.ink.stage))
-                .shadow(color: skin.ink.ink.opacity(0.3), radius: 14, y: 5)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Skin.bar))
+                .shadow(color: Skin.ink.opacity(0.3), radius: 14, y: 5)
                 .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                 .onTapGesture(count: 2) { openChat(id) }
                 .onTapGesture { selected = nil }
@@ -366,8 +361,8 @@ struct RouteCanvas: View {
             let f = boxFrame(b, layout, groups), sz = groups.expanded(b, width: f.width)
             let all = RouteDetail.Fit(shown: groups.details[b.id] ?? [], more: 0)
             box(b, all, true)
-                .background(RoundedRectangle(cornerRadius: skin.r(b.level == 1 ? 10 : b.level == 2 ? 22 : 6)).fill(skin.ink.stage))
-                .shadow(color: skin.ink.ink.opacity(0.3), radius: 14, y: 5)
+                .background(RoundedRectangle(cornerRadius: (b.level == 1 ? 10 : b.level == 2 ? 22 : 6)).fill(Skin.bar))
+                .shadow(color: Skin.ink.opacity(0.3), radius: 14, y: 5)
                 .frame(width: sz.width, height: max(f.height, sz.height)).offset(x: f.minX, y: f.minY)
                 .onTapGesture(count: 2) { if let a = b.anchor { openChat(a) } else { split(b, layout, groups) } }
                 .onTapGesture { pick(box: b) }
@@ -376,7 +371,6 @@ struct RouteCanvas: View {
     }
 
     private func drawEdges(_ ctx: GraphicsContext, _ layout: RouteLayout, _ shown: Set<String>, _ vis: RouteGroups.Visible, _ groups: RouteGroups) {
-        let ink = skin.ink
         func flow(_ a: CGRect, _ b: CGRect, _ style: StrokeStyle, _ color: Color) {
             let s = CGPoint(x: a.maxX, y: a.midY), t = CGPoint(x: b.minX, y: b.midY), dx = (t.x - s.x) / 2
             var p = Path()
@@ -395,7 +389,7 @@ struct RouteCanvas: View {
                 units.append((f, f, true, b.id, b.phase))
             }
         }
-        for (a, b) in zip(units, units.dropFirst()) where a.2 || b.2 { flow(a.1, b.0, StrokeStyle(lineWidth: 2.5), phaseColor(a.4) ?? ink.ink.opacity(0.5)) }
+        for (a, b) in zip(units, units.dropFirst()) where a.2 || b.2 { flow(a.1, b.0, StrokeStyle(lineWidth: 2.5), phaseColor(a.4) ?? Skin.ink.opacity(0.5)) }
         for e in route.edges {
             guard shown.contains(e.from), shown.contains(e.to), var a = nodeFrame(e.from, layout), let b = nodeFrame(e.to, layout) else { continue }
             if e.from == selected, let x = expandedFrame(e.from, layout) { a = x }
@@ -404,10 +398,10 @@ struct RouteCanvas: View {
                 p.move(to: CGPoint(x: a.minX + 12, y: a.maxY))
                 p.addLine(to: CGPoint(x: a.minX + 12, y: b.midY))
                 p.addLine(to: CGPoint(x: b.minX, y: b.midY))
-                ctx.stroke(p, with: .color(ink.muted), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                ctx.stroke(p, with: .color(Skin.dim), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
             } else {
                 flow(a, b, StrokeStyle(lineWidth: 2, dash: e.kind == "unasked" || e.kind == "branch" ? [6, 4] : []),
-                     e.kind == "unasked" ? ink.warn : e.kind == "branch" ? ink.xp : phaseColor(groups.phaseOf[e.from]) ?? ink.ink.opacity(0.7))
+                     e.kind == "unasked" ? Skin.amber : e.kind == "branch" ? Skin.purple : phaseColor(groups.phaseOf[e.from]) ?? Skin.ink.opacity(0.7))
             }
         }
         // a branch hangs off what shows of its branch point: a dashed line down to its box
@@ -416,7 +410,7 @@ struct RouteCanvas: View {
             var p = Path()
             p.move(to: s)
             p.addCurve(to: t, control1: CGPoint(x: s.x, y: s.y + dy), control2: CGPoint(x: t.x, y: t.y - dy))
-            ctx.stroke(p, with: .color(ink.xp), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+            ctx.stroke(p, with: .color(Skin.purple), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
         }
     }
 
@@ -436,7 +430,7 @@ struct RouteCanvas: View {
                 var p = Path()
                 p.move(to: CGPoint(x: from.minX + 10, y: from.minY + 8))
                 p.addLine(to: CGPoint(x: min(max(from.minX + 10, t.minX), t.maxX), y: min(max(from.minY + 8, t.minY), t.maxY)))
-                ctx.stroke(p, with: .color(skin.ink.danger), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                ctx.stroke(p, with: .color(Skin.red), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             }
         }
     }
@@ -455,13 +449,13 @@ struct RouteCanvas: View {
                 branchButton(a)
             }
             hudButton("−") { zoom(by: 1 / 1.25, at: CGPoint(x: size.width / 2, y: size.height / 2)) }
-            Text("\(Int(scale * 100))%").font(skin.font(.code, 10, .heavy)).frame(width: 40)
+            Text("\(Int(scale * 100))%").font(Skin.mono(10, .heavy)).frame(width: 40)
             hudButton("+") { zoom(by: 1.25, at: CGPoint(x: size.width / 2, y: size.height / 2)) }
             hudButton("Fit") { fit(layout) }
             hudButton("0") { center(layout) }.help("100%, centred on the selection or the end of the route")
         }
-        .padding(4).foregroundColor(skin.ink.ink)
-        .background(Capsule().fill(skin.ink.shade).overlay(Capsule().stroke(skin.ink.ink.opacity(0.2))))
+        .padding(4).foregroundColor(Skin.ink)
+        .background(Capsule().fill(Skin.card).overlay(Capsule().stroke(Skin.ink.opacity(0.2))))
     }
 
     /// Branching starts from a step of this session's own, not one inherited from its parent.
@@ -472,7 +466,7 @@ struct RouteCanvas: View {
     }
 
     private func hudButton(_ s: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Text(s).font(skin.font(.label, 11, .heavy)).frame(minWidth: 26).padding(.vertical, 4) }.buttonStyle(.plain)
+        Button(action: run) { Text(s).font(Skin.sans(11, .heavy)).frame(minWidth: 26).padding(.vertical, 4) }.buttonStyle(.plain)
     }
 
     private func zoom(by f: Double, at p: CGPoint) {
@@ -515,22 +509,22 @@ struct RouteCanvas: View {
         return branches.compactMap { n in placed[n.id].flatMap { c in at[n.id].map { (n, $0, c) } } }
     }
 
-    /// The dashed "New branch" box: its title, the phase it is in, and its headlines by room.
+    /// The dashed "New branch" box: its title, the phase it is in, and its headlines by space.
     private func branchCard(_ n: RouteGraph.Node, _ sel: Bool) -> some View {
-        let ink = skin.ink, color = phaseColor(n.phase) ?? ink.xp, shape = RoundedRectangle(cornerRadius: skin.r(10))
+        let color = phaseColor(n.phase) ?? Skin.purple, shape = RoundedRectangle(cornerRadius: 10)
         let fit = RouteBranches.detail(n, expanded: sel)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
                 Circle().fill(color).frame(width: 8, height: 8)
-                Text("New branch").font(skin.font(.label, 11, .heavy)).textCase(skin.caps).foregroundColor(ink.muted)
+                Text("New branch").font(Skin.sans(11, .heavy)).textCase(.uppercase).foregroundColor(Skin.dim)
             }
-            Text(n.text ?? "").font(skin.font(.title, 15, .semibold)).lineLimit(3).foregroundColor(ink.ink)
+            Text(n.text ?? "").font(Skin.sans(15, .semibold)).lineLimit(3).foregroundColor(Skin.ink)
             if !fit.shown.isEmpty || fit.more > 0 { list(fit).padding(.top, RouteDetail.listGap) }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(shape.fill(sel ? ink.stage : color.opacity(0.10)))
-        .overlay(shape.strokeBorder(sel ? ink.primary : color, style: StrokeStyle(lineWidth: sel ? 2 : 1.5, dash: sel ? [] : [6, 4])))
+        .background(shape.fill(sel ? Skin.bar : color.opacity(0.10)))
+        .overlay(shape.strokeBorder(sel ? Skin.blue : color, style: StrokeStyle(lineWidth: sel ? 2 : 1.5, dash: sel ? [] : [6, 4])))
     }
 
     /// Everything in view with a margin: shrinks until the boxes of the level that then shows, and the notes, fit.

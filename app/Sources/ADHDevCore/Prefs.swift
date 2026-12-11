@@ -96,8 +96,6 @@ public enum Prefs {
         public static let levelBanner = "nav.levelBanner"
         /// Board ref -> when it was last opened (seconds since 1970), for the sidebar's Recent section.
         public static let opened = "nav.opened"
-        /// A `SkinID` raw value.
-        public static let skin = "skin"
     }
 
     public static let defaultPresets = Tuning.Focus.presets.map(String.init).joined(separator: ",")
@@ -108,7 +106,7 @@ public enum Prefs {
 
     /// The settings screen's panels, each resettable on its own.
     public enum Section: CaseIterable, Sendable {
-        case sound, motion, focus, battle, navigation, appearance
+        case sound, motion, focus, battle, navigation
 
         /// Every key of the section with its default.
         public var defaults: [(String, Any)] {
@@ -124,8 +122,6 @@ public enum Prefs {
                 [(Key.typeRate, Tuning.Battle.revealRate), (Key.logSize, Tuning.Battle.logSizeDefault), (Key.logTargetOnly, false), (Key.readerClean, true)]
             case .navigation:
                 [(Key.swipe, true), (Key.undoSeconds, Tuning.Feedback.undoToast), (Key.levelBanner, true)]
-            case .appearance:
-                [(Key.skin, SkinID.neon.rawValue)]
             }
         }
     }
@@ -154,11 +150,6 @@ public enum Prefs {
     public static func bool(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
     public static func double(_ key: String) -> Double { UserDefaults.standard.double(forKey: key) }
     public static func int(_ key: String) -> Int { UserDefaults.standard.integer(forKey: key) }
-
-    /// The chosen skin; Neon when nothing valid is stored.
-    public static func skin(in d: UserDefaults = .standard) -> SkinID {
-        d.string(forKey: Key.skin).flatMap(SkinID.init(rawValue:)) ?? .neon
-    }
 
     // MARK: sound gain
 

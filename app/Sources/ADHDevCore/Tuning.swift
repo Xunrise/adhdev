@@ -184,16 +184,6 @@ public enum Tuning {
         public static let swayX = 18.0
         public static let swayY = 10.0
         public static let swayPeriod = 6.0
-        /// The cozy window, as a fraction of the stage, its minimum size, top offset and the gap below it.
-        public static let windowWidthFraction = 0.4
-        public static let windowHeightFraction = 0.24
-        public static let windowMinWidth = 140.0
-        public static let windowMinHeight = 70.0
-        public static let windowTop = 16.0
-        public static let windowGap = 12.0
-        /// The cozy lamp: its width and where its shade starts.
-        public static let lampWidth = 36.0
-        public static let lampTop = 26.0
         /// The Neon ship's strip along the bottom, kept clear of bosses in row mode.
         public static let shipReserve = 56.0
     }
@@ -223,7 +213,7 @@ public enum Tuning {
         public static let countStagger = 0.3
     }
 
-    /// The Manage overlay. The spring is skin-aware (`Motion.manageResponse` and friends): Cozy is slower and does not overshoot.
+    /// The Manage overlay. The spring is read through `Motion.manageResponse` and friends.
     public enum Manage {
         public static let response = 0.45
         public static let damping = 0.78
@@ -245,34 +235,18 @@ public enum Tuning {
         public static let width = 1040.0
     }
 
-    /// The Cozy skin's juice: slower and softer than Neon, never jumpy. Pinned by `TuningTests`.
-    public enum Cozy {
-        /// Dialogue, characters per second.
-        public static let revealRate = 40.0
-        public static let flight = 1.2
-        public static let letterGap = 0.06
-        public static let hoverResponse = 0.4
-        public static let hoverDamping = 0.9
-        public static let hoverLift = 1.01
-        public static let pressScale = 0.98
-        public static let pressDamping = 0.85
-        public static let popLift = 0.01
-        public static let popDamping = 0.85
-        /// A cat that wants you plays its chime again at most this often.
-        public static let needsRepeat: TimeInterval = 45
-        /// The ear twitch of a cat that wants you: every `twitchEvery` seconds, for `twitchLength`.
-        public static let twitchEvery = 3.0
-        public static let twitchLength = 0.35
-        /// The ear stays turned to you this long after the last keystroke.
-        public static let earTurnHold: TimeInterval = 1
-        /// Hearts when a message lands.
-        public static let hearts = 3
-        /// The blanket slides over the cat for this long; the lamp then fades back from its glow over `lampFade`.
-        public static let tuckDuration = 1.2
-        public static let lampFade: TimeInterval = 8
-        /// The Manage overlay: a slower spring that settles without overshoot, and a slower stagger.
-        public static let manageResponse = 0.75
-        public static let manageDamping = 1.0
-        public static let manageStagger = 0.1
+    /// The look's layout numbers (design-system tokens), read by `Skin`.
+    public enum Look {
+        public static let topbarH = 38.0
+        public static let hintbarH = 28.0
+        /// The role colour band under the top bar.
+        public static let roleBandH = 3.0
+        public static let codeLineH = 20.0
+        /// Eye column (18), right-aligned line numbers (34) and their gap (14).
+        public static let gutterW = 66.0
+        /// The centred editor column.
+        public static let editorW = 760.0
+        public static let fileTreeW = 250.0
+        public static let minimapW = 176.0
     }
 }

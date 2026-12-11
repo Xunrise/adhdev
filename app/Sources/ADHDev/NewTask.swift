@@ -3,7 +3,6 @@ import SwiftUI
 
 /// A prompt and, optionally, a project: the daemon files the ticket, names it and opens a fight on it.
 struct NewTaskSheet: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
@@ -16,14 +15,14 @@ struct NewTaskSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("New task").font(skin.font(.label, 14, .black)).textCase(skin.caps).foregroundColor(skin.ink.primary)
-            TextEditor(text: $prompt).font(skin.font(.body, 14)).scrollContentBackground(.hidden)
-                .frame(height: 160).padding(6).background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.06)))
+            Text("New task").font(Skin.sans(14, .black)).textCase(.uppercase).foregroundColor(Skin.blue)
+            TextEditor(text: $prompt).font(Skin.sans(14)).scrollContentBackground(.hidden)
+                .frame(height: 160).padding(6).background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.06)))
             HStack(spacing: 6) {
                 Button { picking = true } label: {
-                    Label(project.isEmpty ? "No project" : project, systemImage: "folder").font(skin.font(.label, 11, .heavy))
+                    Label(project.isEmpty ? "No project" : project, systemImage: "folder").font(Skin.sans(11, .heavy))
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Capsule().fill(skin.ink.ink.opacity(0.08)))
+                        .background(Capsule().fill(Skin.ink.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
                 .popover(isPresented: $picking) {
@@ -31,7 +30,7 @@ struct NewTaskSheet: View {
                         .onChange(of: project) { _, _ in picking = false }
                 }
                 if !project.isEmpty {
-                    Button { project = "" } label: { Text("×").font(skin.font(.label, 13, .heavy)).padding(.horizontal, 4) }.buttonStyle(.plain)
+                    Button { project = "" } label: { Text("×").font(Skin.sans(13, .heavy)).padding(.horizontal, 4) }.buttonStyle(.plain)
                 }
                 Spacer()
             }
@@ -52,8 +51,8 @@ struct NewTaskSheet: View {
         .onDisappear { nav.composeAccount = nil }
         .padding(20)
         .frame(width: 520)
-        .background(skin.ink.bg)
-        .foregroundColor(skin.ink.ink)
+        .background(Skin.bg)
+        .foregroundColor(Skin.ink)
     }
 
     private func send() {

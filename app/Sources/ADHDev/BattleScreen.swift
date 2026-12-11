@@ -10,7 +10,6 @@ private typealias R = Tuning.Reader
 /// Reader the rest. The root is the "fight" coordinate space: a full-screen overlay draws letters, sparks and pops in
 /// it, so they start at the input and cross the columns.
 struct BattleScreen: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
     let fightID: Int
@@ -50,8 +49,8 @@ struct BattleScreen: View {
             if let target { PermissionStrip(key: target).padding(.top, 8) }
             BottomBar(text: $text, battle: battle, ui: ui, keys: keys, target: target, focus: $focus, escape: escape)
         }
-        .background(skin.ink.stage)
-        .foregroundColor(skin.ink.ink)
+        .background(Skin.bar)
+        .foregroundColor(Skin.ink)
         .coordinateSpace(name: "fight")
         .overlay { FXHost(battle: battle) }
         .overlay { BattleToasts(battle: battle) }
@@ -62,7 +61,6 @@ struct BattleScreen: View {
         .watchSessions(keys)
         .task(id: target) { if let t = target { await fights.loadThread(t) } }
         .onAppear { enter() }
-        .onChange(of: skin.id, initial: true) { battle.skin = skin }
         .onDisappear { fights.leaveBattle(); fights.onEvents = nil }
         .onChange(of: keys) { _, k in
             if fights.loaded, k.isEmpty { nav.go(.home) }
@@ -131,7 +129,6 @@ struct BattleScreen: View {
 /// Replays the attack sound every `motion.needsRepeat` seconds while any boss needs you. Reads the bosses itself, so
 /// the screen does not redraw for them.
 private struct NeedsReminder: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(\.scenePhase) private var phase
     let keys: [String]
@@ -142,7 +139,7 @@ private struct NeedsReminder: View {
             .task(id: needs) {
                 guard needs else { return }
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(skin.motion.needsRepeat))
+                    try? await Task.sleep(for: .seconds(Skin.motion.needsRepeat))
                     if phase == .active, !Task.isCancelled { Sound.attack() }
                 }
             }

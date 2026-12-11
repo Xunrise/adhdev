@@ -245,7 +245,6 @@ enum Keys {
 
 /// `?`: every key on one card. Also shows the short toast that confirms ⌘M.
 struct KeysOverlay: View {
-    @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
 
     private static let rows: [(String, String)] = [
@@ -266,25 +265,25 @@ struct KeysOverlay: View {
         ZStack {
             if nav.showKeys {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(skin.cased("Keys")).font(skin.font(.title, 16, .black)).padding(.bottom, 4)
+                    Text(("Keys").uppercased()).font(Skin.sans(16, .black)).padding(.bottom, 4)
                     ForEach(Self.rows, id: \.0) { k, v in
                         HStack(spacing: 16) {
-                            Text(k).font(skin.font(.code, 12, .semibold)).foregroundColor(skin.ink.primary).frame(width: 180, alignment: .leading)
-                            Text(v).font(skin.font(.body, 12))
+                            Text(k).font(Skin.mono(12, .semibold)).foregroundColor(Skin.blue).frame(width: 180, alignment: .leading)
+                            Text(v).font(Skin.sans(12))
                         }
                     }
                 }
                 .padding(22)
-                .background(RoundedRectangle(cornerRadius: skin.r(14)).fill(skin.ink.bg.opacity(0.96))
-                    .overlay(RoundedRectangle(cornerRadius: skin.r(14)).stroke(skin.ink.ink.opacity(0.15))))
+                .background(RoundedRectangle(cornerRadius: 14).fill(Skin.bg.opacity(0.96))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Skin.ink.opacity(0.15))))
                 .onTapGesture { nav.showKeys = false }
                 .transition(.scale(scale: 0.97).combined(with: .opacity))
             }
             if let f = nav.flash {
                 VStack {
-                    Label(f.text, systemImage: f.symbol).font(skin.font(.label, 13, .heavy)).textCase(skin.caps)
+                    Label(f.text, systemImage: f.symbol).font(Skin.sans(13, .heavy)).textCase(.uppercase)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Capsule().fill(skin.ink.shade.opacity(0.9)).overlay(Capsule().stroke(skin.ink.ink.opacity(0.15))))
+                        .background(Capsule().fill(Skin.card.opacity(0.9)).overlay(Capsule().stroke(Skin.ink.opacity(0.15))))
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .task(id: f) {
                             try? await Task.sleep(for: .seconds(Tuning.Keys.flashSeconds))

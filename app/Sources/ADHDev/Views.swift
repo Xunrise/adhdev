@@ -3,7 +3,6 @@ import ADHDevCore
 import SwiftUI
 
 struct Dash: View {
-    @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
     @Environment(BoardStore.self) private var store
 
@@ -17,8 +16,8 @@ struct Dash: View {
                 shell
             }
         }
-        .background(skin.ink.bg)
-        .foregroundColor(skin.ink.ink)
+        .background(Skin.bg)
+        .foregroundColor(Skin.ink)
         .overlay(LevelUpBanner())
         .overlay(RoundSummaryOverlay())
         .overlay(alignment: .bottom) { UndoToast().padding(20) }
@@ -30,10 +29,10 @@ struct Dash: View {
     private var shell: some View {
         VStack(spacing: 0) {
             TopBar().padding(.horizontal, 20).padding(.vertical, 14)
-            Divider().overlay(skin.ink.ink.opacity(0.1))
+            Divider().overlay(Skin.ink.opacity(0.1))
             HStack(spacing: 0) {
                 Sidebar().frame(width: 220)
-                Divider().overlay(skin.ink.ink.opacity(0.1))
+                Divider().overlay(Skin.ink.opacity(0.1))
                 // Hand-off: the new view springs up into place while the old one fades out.
                 content
                     .compositingGroup()  // fade/scale one flattened layer instead of every glow inside it
@@ -76,7 +75,6 @@ struct Dash: View {
 }
 
 struct Sidebar: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     @Namespace private var selection
@@ -87,34 +85,34 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            entry(.home, skin.cased("Home"), skin.ink.primary, symbol: "square.grid.2x2.fill")
-            entry(.chat(nil), skin.cased("Chat"), skin.ink.primary, symbol: "bubble.left.fill")
-            entry(.focus, skin.cased("Focus"), skin.ink.good, symbol: "timer")
-            entry(.now, skin.cased("Now"), skin.ink.ink, open: store.nowOpen, late: store.nowOverdue)
-            entry(.tickets, skin.cased("Tickets"), skin.ink.ink, symbol: "rectangle.split.3x1.fill")
-            entry(.workbench(nil), skin.cased("Workbench"), skin.ink.ink, symbol: "chevron.left.forwardslash.chevron.right")
-            Divider().overlay(skin.ink.ink.opacity(0.1)).padding(.vertical, 6)
+            entry(.home, ("Home").uppercased(), Skin.blue, symbol: "square.grid.2x2.fill")
+            entry(.chat(nil), ("Chat").uppercased(), Skin.blue, symbol: "bubble.left.fill")
+            entry(.focus, ("Focus").uppercased(), Skin.green, symbol: "timer")
+            entry(.now, ("Now").uppercased(), Skin.ink, open: store.nowOpen, late: store.nowOverdue)
+            entry(.tickets, ("Tickets").uppercased(), Skin.ink, symbol: "rectangle.split.3x1.fill")
+            entry(.workbench(nil), ("Workbench").uppercased(), Skin.ink, symbol: "chevron.left.forwardslash.chevron.right")
+            Divider().overlay(Skin.ink.opacity(0.1)).padding(.vertical, 6)
             ForEach(store.board?.accounts ?? []) { accountRow($0) }
             if !store.recent.isEmpty { recent }
             Spacer()
-            entry(.settings, skin.cased("Settings"), skin.ink.ink, symbol: "gearshape.fill")
+            entry(.settings, ("Settings").uppercased(), Skin.ink, symbol: "gearshape.fill")
             NavButton(label: "+ New task") { nav.composing = true }.frame(maxWidth: .infinity)
         }
         .padding(10)
-        .background(skin.ink.shade.opacity(0.3))
+        .background(Skin.card.opacity(0.3))
     }
 
     /// Tasks opened or worked on lately; up to `recentVisible` rows (fewer when the window is short), then it scrolls.
     private var recent: some View {
         let rowHeight = 34.0
         return VStack(alignment: .leading, spacing: 2) {
-            Divider().overlay(skin.ink.ink.opacity(0.1)).padding(.vertical, 6)
-            Text(skin.cased("Recent")).font(skin.font(.label, 10, .bold)).opacity(skin.dim(0.5)).padding(.horizontal, 10).padding(.bottom, 2)
+            Divider().overlay(Skin.ink.opacity(0.1)).padding(.vertical, 6)
+            Text(("Recent").uppercased()).font(Skin.sans(10, .bold)).opacity(0.5).padding(.horizontal, 10).padding(.bottom, 2)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(store.recent) { e in
-                            entry(.task(e.id), e.item.title, skin.account(store.hex(account: e.account)), symbol: "clock.arrow.circlepath")
+                            entry(.task(e.id), e.item.title, Skin.account(store.hex(account: e.account)), symbol: "clock.arrow.circlepath")
                                 .id(e.id)
                         }
                     }
@@ -133,7 +131,7 @@ struct Sidebar: View {
         if renaming == a.name {
             renameField(a)
         } else {
-            entry(.client(a.name), a.title, skin.account(a.color), open: a.counts.open, late: a.counts.overdue)
+            entry(.client(a.name), a.title, Skin.account(a.color), open: a.counts.open, late: a.counts.overdue)
                 .simultaneousGesture(TapGesture(count: 2).onEnded { startRename(a) })
                 .contextMenu { menu(a) }
         }
@@ -160,7 +158,7 @@ struct Sidebar: View {
     /// A small round swatch of an account colour for the menu (not a template, so the menu keeps its colour).
     private static func swatch(_ hex: String) -> NSImage {
         let img = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
-            (NSColor(Color(hex: hex) ?? .clear)).setFill()
+            (NSColor(Skin.account(hex))).setFill()
             NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)).fill()
             return true
         }
@@ -186,13 +184,13 @@ struct Sidebar: View {
 
     private func renameField(_ a: Account) -> some View {
         HStack(spacing: 8) {
-            Circle().fill(skin.account(a.color)).frame(width: 8, height: 8)
-            TextField("Name", text: $nameDraft).textFieldStyle(.plain).font(skin.font(.label, 12, .heavy)).focused($renameFocus)
+            Circle().fill(Skin.account(a.color)).frame(width: 8, height: 8)
+            TextField("Name", text: $nameDraft).textFieldStyle(.plain).font(Skin.sans(12, .heavy)).focused($renameFocus)
                 .onSubmit { commitRename(a) }
                 .onKeyPress(.escape) { renaming = nil; return .handled }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(skin.ink.primary.opacity(0.6))))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.blue.opacity(0.6))))
         .onChange(of: renameFocus) { _, f in if !f { commitRename(a) } }
     }
 
@@ -206,19 +204,19 @@ struct Sidebar: View {
         return JuicyButton(color: color, lift: 1.04, radius: 8, fireOnPress: true, action: { nav.go(target) }) {
             HStack {
                 if let symbol {
-                    Image(systemName: symbol).font(skin.font(.body, 10)).foregroundColor(color).glow(color, on ? 6 : 0)
+                    Image(systemName: symbol).font(Skin.sans(10)).foregroundColor(color).glow(color, on ? 6 : 0)
                 } else {
                     Circle().fill(color).frame(width: 8, height: 8).glow(color, on ? 6 : 0)
                 }
-                Text(label).font(skin.font(.label, 12, on ? .heavy : .medium)).lineLimit(1)
+                Text(label).font(Skin.sans(12, on ? .heavy : .medium)).lineLimit(1)
                 Spacer()
-                if late > 0 { Text("\(late)").font(skin.font(.label, 10, .bold)).foregroundColor(skin.ink.danger) }
-                if let open { Text("\(open)").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
+                if late > 0 { Text("\(late)").font(Skin.sans(10, .bold)).foregroundColor(Skin.red) }
+                if let open { Text("\(open)").font(Skin.sans(10)).opacity(0.5) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .background {
                 // One highlight that springs from the old entry to the new one.
-                if on { RoundedRectangle(cornerRadius: skin.r(8)).fill(color.opacity(0.15)).matchedGeometryEffect(id: "selection", in: selection) }
+                if on { RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.15)).matchedGeometryEffect(id: "selection", in: selection) }
             }
             .animation(.spring(response: Tuning.Juice.selectionResponse, dampingFraction: Tuning.Juice.selectionDamping), value: on)
             .contentShape(Rectangle())
@@ -228,7 +226,6 @@ struct Sidebar: View {
 }
 
 struct TopBar: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
 
@@ -244,19 +241,19 @@ struct TopBar: View {
         let s = store.board?.stats
         return HStack(spacing: 24) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(skin.cased(skin.wording.levelShort) + " \(s?.level ?? 1)").font(skin.font(.numeral, 26, .black)).fixedSize()
+                Text((Skin.wording.levelShort).uppercased() + " \(s?.level ?? 1)").font(Skin.mono(26, .black)).fixedSize()
                     .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: s?.level)
                 VStack(alignment: .leading, spacing: 4) {
                     let barWidth = 180.0
-                    Capsule().fill(skin.ink.ink.opacity(0.1))
+                    Capsule().fill(Skin.ink.opacity(0.1))
                         .frame(width: barWidth, height: 8)
                         .overlay(alignment: .leading) {
-                            Capsule().fill(LinearGradient(colors: [skin.ink.primary, skin.ink.xp], startPoint: .leading, endPoint: .trailing))
+                            Capsule().fill(LinearGradient(colors: [Skin.blue, Skin.purple], startPoint: .leading, endPoint: .trailing))
                                 .frame(width: barWidth * (s?.levelProgress ?? 0))
-                                .glow(skin.ink.primary, 6)
+                                .glow(Skin.blue, 6)
                         }
                         .animation(.spring(response: 0.6, dampingFraction: 0.6), value: s?.xpInto)
-                    Text(skin.wording.xpOf(s?.xpInto ?? 0, s?.xpNext ?? 100)).font(skin.font(.label, 10)).opacity(skin.dim(0.6)).lineLimit(1).fixedSize()
+                    Text(Skin.wording.xpOf(s?.xpInto ?? 0, s?.xpNext ?? 100)).font(Skin.sans(10)).opacity(0.6).lineLimit(1).fixedSize()
                 }
             }
             if stats {
@@ -264,13 +261,12 @@ struct TopBar: View {
                 stat("⚡", "\(s?.doneToday ?? 0) today")
                 stat("◉", "\(s?.focusToday ?? 0) focus")
             }
-            if let e = store.error { Text(e).font(.caption).foregroundColor(skin.ink.danger).lineLimit(1) }
+            if let e = store.error { Text(e).font(Skin.caption).foregroundColor(Skin.red).lineLimit(1) }
             Spacer()
             searchPill
             FightCards()
             RoundControls()
             FocusDock()
-            SkinToggle()
         }
     }
 
@@ -281,37 +277,36 @@ struct TopBar: View {
                 Image(systemName: "magnifyingglass")
                 Text("Search")
                 Spacer(minLength: 16)
-                Text("⌘K").font(skin.font(.code, 11, .semibold)).opacity(skin.dim(0.6))
+                Text("⌘K").font(Skin.mono(11, .semibold)).opacity(0.6)
             }
-            .font(skin.font(.label, 12, .medium))
+            .font(Skin.sans(12, .medium))
             .padding(.horizontal, 12).padding(.vertical, 7)
             .frame(width: 170)
-            .background(Capsule().fill(skin.ink.ink.opacity(0.06)).overlay(Capsule().stroke(skin.ink.ink.opacity(0.12))))
+            .background(Capsule().fill(Skin.ink.opacity(0.06)).overlay(Capsule().stroke(Skin.ink.opacity(0.12))))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .opacity(skin.dim(0.8))
+        .opacity(0.8)
         .help("Jump to a task, client, day or screen (⌘K)")
     }
 
     private func stat(_ icon: String, _ label: String) -> some View {
-        Text("\(icon) \(label)").font(skin.font(.label, 13, .semibold))
+        Text("\(icon) \(label)").font(Skin.sans(13, .semibold))
             .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: label)
     }
 }
 
 struct LevelUpBanner: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @State private var shown = false
 
     var body: some View {
         ZStack {
             if shown {
-                skin.ink.shade.opacity(0.6).ignoresSafeArea().transition(.opacity)
-                Text(skin.cased(skin.wording.level) + " \(store.board?.stats.level ?? 1)").font(skin.font(.numeral, 64, .black))
-                    .foregroundStyle(LinearGradient(colors: [skin.ink.primary, skin.ink.xp, skin.ink.hp], startPoint: .leading, endPoint: .trailing))
-                    .glow(skin.ink.xp, 30)
+                Skin.card.opacity(0.6).ignoresSafeArea().transition(.opacity)
+                Text((Skin.wording.level).uppercased() + " \(store.board?.stats.level ?? 1)").font(Skin.mono(64, .black))
+                    .foregroundStyle(LinearGradient(colors: [Skin.blue, Skin.purple, Skin.red], startPoint: .leading, endPoint: .trailing))
+                    .glow(Skin.purple, 30)
                     .transition(.scale(scale: 1.4).combined(with: .opacity))
             }
         }

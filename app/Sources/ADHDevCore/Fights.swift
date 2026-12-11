@@ -179,7 +179,7 @@ public struct SessionView: Decodable, Equatable, Sendable {
 
 // MARK: - Quest giver offers
 
-/// A quest as offered by the quest giver (`offers` of the session view). `key` names an existing ticket to groom.
+/// A quest as offered by the quest giver (`offers` of the session view). `key` names an existing ticket to refine.
 /// Encodes back to the shape `quest.accept` reads (`offer`).
 public struct Quest: Codable, Equatable, Hashable, Sendable {
     public let title: String
