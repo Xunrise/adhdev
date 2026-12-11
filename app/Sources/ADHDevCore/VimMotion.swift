@@ -9,7 +9,9 @@ public enum VimMotion {
         public var goal: Int?
     }
 
-    public static func apply(_ motion: Vim.Motion, count: Int, in text: String, from offset: Int, goal: Int? = nil) -> Result {
+    /// `stops` are the lines `{` and `}` go to instead of the top-level items (a wishlang view's, see `WishFile.stops`); past the
+    /// first or last one they stay put.
+    public static func apply(_ motion: Vim.Motion, count: Int, in text: String, from offset: Int, goal: Int? = nil, stops: [Int]? = nil) -> Result {
         let ns = text as NSString
         let at = min(max(offset, 0), ns.length)
         let count = max(count, 1)
@@ -48,6 +50,12 @@ public enum VimMotion {
         case .itemNext, .itemPrev:
             let starts = TextLines.starts(text)
             let line = TextLines.line(containing: at, starts: starts)
+            if let stops {
+                // A view's stops: at the last one, `}` stays put.
+                var at = line
+                for _ in 0..<count { at = Stops.next(from: at, in: stops, forward: motion == .itemNext) ?? at }
+                return Result(offset: starts[at], goal: nil)
+            }
             let items = itemStarts(text)
             let target: Int
             if motion == .itemNext {
