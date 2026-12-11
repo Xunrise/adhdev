@@ -48,6 +48,8 @@ public struct WishRun: Equatable, Sendable {
     public let reason: String
 
     public var count: Int { to - from + 1 }
+    /// The run as a veil: its first line is the one the eye and the card sit on.
+    public var veil: Veil { Veil(kind: prototype ? .prototype : .generated, sig: from, from: from, to: to, summary: label) }
     public var label: String { "\(prototype ? "prototype" : "generated") · \(count) lines" + (reason.isEmpty ? "" : " · \(reason)") }
 }
 
@@ -70,13 +72,20 @@ extension WishFile {
         return out
     }
 
+    /// What a view hides, as veils for the blur layer.
+    public func veils(_ view: WishView) -> [Veil] { runs(view).map(\.veil) }
+
     /// Where `{` and `}` stop. Under a view: every item the view leaves visible (methods included) and the first line
-    /// after each card. Without one: the top-level items, as before.
+    /// after each card (a blank line is no stop). Without one: the top-level items, as before.
     public func stops(items: [CodeItem], view: WishView) -> [Int] {
         guard view != .all else { return items.filter { $0.depth == 0 }.map(\.start) }
         let runs = runs(view)
         let visible = items.map(\.start).filter { s in !runs.contains { $0.from <= s && s <= $0.to } }
-        return Array(Set(visible + runs.map { $0.to + 1 }.filter { $0 < lines.count })).sorted()
+        let after = runs.compactMap { run -> Int? in
+            guard let l = ((run.to + 1)..<max(run.to + 1, lines.count)).first(where: { !lines[$0].allSatisfy(\.isWhitespace) }) else { return nil }
+            return runs.contains { $0.from <= l && l <= $0.to } ? nil : l
+        }
+        return Array(Set(visible + after)).sorted()
     }
 }
 

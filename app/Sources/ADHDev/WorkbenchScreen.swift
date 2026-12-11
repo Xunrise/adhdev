@@ -11,7 +11,6 @@ struct WorkbenchScreen: View {
     @Environment(WorkspaceStore.self) private var ws
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
-    @State private var expanded: Set<String> = []
     /// The mode whose editor state is live, so a switch saves the right one.
     @State private var shownMode: WorkMode = .code
 
@@ -20,6 +19,7 @@ struct WorkbenchScreen: View {
 
     var body: some View {
         let mode = ws.mode(ticket)
+        let tree = ws.tree(for: ticket)
         VStack(spacing: 0) {
             if let e = model.error { Text(e).font(Skin.caption).foregroundStyle(Skin.red).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
             ZStack {
@@ -29,7 +29,8 @@ struct WorkbenchScreen: View {
                     editorArea
                 }
             }
-            .overlay(alignment: .leading) { if ws.treeShown { tool(fileTree.frame(width: Skin.fileTreeW), edge: .trailing) } }
+            // Over the left margin: the editor keeps its place.
+            .overlay(alignment: .leading) { if tree.shown(in: mode) { TreePanel(tree: tree, review: mode == .review) } }
             .overlay(alignment: .trailing) {
                 if ws.ladderShown {
                     tool(LadderColumn(ladder: ladder, wb: model, shape: ws.shape(for: ticket),
@@ -44,8 +45,12 @@ struct WorkbenchScreen: View {
             shownMode = ws.mode(ticket)
             ws.keys.bindBlur(allSharp: false)
             await model.load(ticket: ticket)
+            ws.keys.bindWish(model.wish.active ? model.wish : nil)
             if let root = model.root { ws.remember(root: root, of: ticket) }
+            tree.attach(model, ticket: ticket)
+            tree.modeChanged(to: shownMode)
             restore(shownMode)
+            tree.opened(model.openPath)
             ladder.onTick = { [model] in model.reloadFromDisk() }
             await ladder.load(ticket: ticket)
             #if DEBUG
@@ -57,14 +62,24 @@ struct WorkbenchScreen: View {
             guard new != shownMode else { return }
             capture(shownMode)
             shownMode = new
+            tree.dropPreview()
+            tree.modeChanged(to: new)
             restore(new)
         }
+        .onChange(of: model.openPath) { _, path in
+            tree.opened(path)
+            tree.visit(path: path, line: model.caretLine - 1, text: model.text)
+        }
+        .onChange(of: model.caretLine) { _, line in tree.visit(path: model.openPath, line: line - 1, text: model.text) }
+        // Typing in a previewed file makes it the one you work in; saving changes its symbols.
+        .onChange(of: model.dirty) { _, dirty in if dirty { tree.adoptPreview() } else { tree.refresh() } }
         .onChange(of: ws.switcher != nil) { _, open in
             // The HUD previews where each ticket was left, this one included.
             if open { capture(shownMode) }
         }
         .onDisappear {
             capture(shownMode)
+            tree.detach()
             ws.leave(ticket)
             model.stop(); ladder.stop()
         }
@@ -72,7 +87,8 @@ struct WorkbenchScreen: View {
 
     /// Saves where the editor is for the ticket's mode; Plan has no editor.
     private func capture(_ mode: WorkMode) {
-        guard mode != .plan, model.ticket == ticket, let place = model.place else { return }
+        // While a file is previewed, the editor shows it: the place to save is the kept file's.
+        guard mode != .plan, model.ticket == ticket, let place = ws.tree(for: ticket).keptPlace ?? model.place else { return }
         ws.save(place, ticket: ticket, mode: mode)
     }
 
@@ -94,7 +110,11 @@ struct WorkbenchScreen: View {
         let env = ProcessInfo.processInfo.environment
         if let m = env["ADHDEV_WB_VIEW"], let mode = WorkMode.allCases.first(where: { $0.label.lowercased() == m }) { ws.setMode(mode, for: ticket) }
         if env["ADHDEV_WB_LADDER"] == "1" { ws.ladderShown = true }
-        if env["ADHDEV_WB_TREE"] == "1" { ws.treeShown = true }
+        if env["ADHDEV_WB_TREE"] == "1" { ws.tree(for: ticket).isOpen = true }
+        if let pins = env["ADHDEV_WB_WISH_PIN"] {
+            let lines = pins.split(separator: ",").compactMap { Int($0) }
+            Task { try? await Task.sleep(for: .seconds(4)); for l in lines { model.wishPin(line: l - 1) } }
+        }
         ladder.applyDebug(env, wb: model, shape: ws.shape(for: ticket), fights: fights, workspace: ws)
     }
     #endif
@@ -131,7 +151,12 @@ struct WorkbenchScreen: View {
         } else {
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 0) {
-                    Color.clear.frame(maxWidth: .infinity)
+                    // The empty margin left of the editor holds wishlang's notes.
+                    ZStack(alignment: .topTrailing) {
+                        Color.clear
+                        WishNotesView(model: model, top: Self.headerH)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     VStack(spacing: 0) {
                         editorHeader
                         CodeEditor(model: model, keys: ws.keys)
@@ -151,12 +176,30 @@ struct WorkbenchScreen: View {
 
     /// The file's path, then what the last run said and the problem count.
     private var editorHeader: some View {
-        HStack(spacing: 8) {
-            Text(model.openPath).font(Skin.mono(11)).foregroundStyle(Skin.dim).lineLimit(1)
+        HStack(spacing: 10) {
+            let previewing = ws.tree(for: ticket).browser.preview != nil
+            Text(model.openPath).font(Skin.mono(11)).italic(previewing).foregroundStyle(previewing ? Skin.soft : Skin.dim).lineLimit(1)
+            if previewing {
+                Text("PREVIEW").font(Skin.micro).tracking(1).foregroundStyle(Skin.blue)
+                    .padding(.horizontal, 5).overlay(RoundedRectangle(cornerRadius: Skin.radiusXs).stroke(Skin.blue, lineWidth: 1))
+                Text("↵ or click to keep it").font(Skin.caption).foregroundStyle(Skin.faint)
+            }
             if model.dirty { Text("● unsaved · ⌘S").font(Skin.caption).foregroundStyle(Skin.faint) }
             Spacer()
+            if let w = model.wishStatus {
+                // wishlang: the running cycle, or the last one, and the view ␣w picked.
+                HStack(spacing: 8) {
+                    if let p = w.progress {
+                        ProgressView().controlSize(.mini)
+                        Text("cycle · \(p)").foregroundStyle(Skin.blue)
+                    } else if let c = w.last {
+                        Text("⚙ last cycle: \(c)").foregroundStyle(Skin.soft)
+                    }
+                    Text("· \(w.view)").foregroundStyle(Skin.faint)
+                }
+                .font(Skin.caption).lineLimit(1).frame(maxWidth: Tuning.Wish.statusW, alignment: .trailing)
             // Where the summaries came from: Claude, its cache, or the indentation standing in.
-            if !model.veilState.all, !model.pseudoSource.isEmpty { Text(model.pseudoSource).font(Skin.caption).foregroundStyle(Skin.faint).lineLimit(1) }
+            } else if !model.veilState.all, !model.pseudoSource.isEmpty { Text(model.pseudoSource).font(Skin.caption).foregroundStyle(Skin.faint).lineLimit(1) }
             if let r = model.running {
                 ProgressView().controlSize(.mini)
                 Text("\(r.label)…").font(Skin.caption).foregroundStyle(Skin.blue)
@@ -173,35 +216,6 @@ struct WorkbenchScreen: View {
             }
         }
         .padding(.horizontal, 16).frame(height: Self.headerH)
-    }
-
-    // MARK: Files
-
-    private var fileTree: some View {
-        let tree = FileTree.build(model.files)
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(FileTree.rows(tree, expanded: expanded), id: \.node.path) { row in
-                    let n = row.node
-                    Button {
-                        if n.isDirectory { if expanded.contains(n.path) { expanded.remove(n.path) } else { expanded.insert(n.path) } } else { model.open(n.path) }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: n.isDirectory ? (expanded.contains(n.path) ? "chevron.down" : "chevron.right") : "doc.text")
-                                .font(Skin.sans(9)).frame(width: 12).foregroundStyle(Skin.dim)
-                            Text(n.name).font(Skin.sans(12.5)).foregroundStyle(n.path == model.openPath ? Skin.ink : Skin.soft).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.leading, 8 + CGFloat(row.depth) * 12).padding(.vertical, 3).padding(.trailing, 6)
-                        .background(n.path == model.openPath ? Skin.selection : .clear)
-                        .contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 6)
-        }
-        .onChange(of: model.openPath) { _, p in expanded.formUnion(FileTree.parents(of: p)) }
-        .onChange(of: model.files) { _, f in expanded.formUnion(FileTree.build(f).filter(\.isDirectory).map(\.path)) }
     }
 
     // MARK: Below the editor

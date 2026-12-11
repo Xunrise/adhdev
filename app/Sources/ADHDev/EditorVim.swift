@@ -112,7 +112,7 @@ extension CodeTextView {
     func perform(_ c: Vim.Command, keys: EditorKeys) {
         switch c {
         case .move(let m, let n):
-            let r = VimMotion.apply(m, count: n, in: string, from: caretOffset, goal: goalColumn)
+            let r = VimMotion.apply(m, count: n, in: string, from: caretOffset, goal: goalColumn, stops: model?.wishStops)
             moveCaret(to: r.offset, goal: r.goal)
         case .scroll(let kind, let n):
             // The caret moves by the lines, and the view follows it.

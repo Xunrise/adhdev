@@ -8,6 +8,8 @@ struct GutterMark {
         case bar(x: CGFloat, width: CGFloat)
         /// The small ▶ above a line: lines were removed there.
         case wedge(x: CGFloat)
+        /// A dot `diameter` wide, its left edge `x` from the gutter's left, centred on the row: wishlang's trigger.
+        case dot(x: CGFloat, diameter: CGFloat)
         /// The eye in the first column: slashed while the block under its card is blurred. Clicking it toggles the blur.
         case eye(blurred: Bool)
     }
@@ -37,6 +39,8 @@ struct MinimapTick {
     func edge(lines: ClosedRange<Int>) -> Color?
     /// Text after the caret line, right-aligned over it: the blame.
     func caretText(line: Int) -> String?
+    /// Text at the end of any line, right-aligned in blue: wishlang's `✦ Name`, the names the next cycle will generate.
+    func endText(line: Int) -> String?
 }
 
 extension MarkSource {
@@ -44,6 +48,7 @@ extension MarkSource {
     func ticks() -> [MinimapTick] { [] }
     func edge(lines: ClosedRange<Int>) -> Color? { nil }
     func caretText(line: Int) -> String? { nil }
+    func endText(line: Int) -> String? { nil }
 }
 
 /// Added and modified lines against HEAD as bars, removed text as a wedge, and who last wrote the caret line.

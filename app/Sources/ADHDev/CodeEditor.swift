@@ -268,6 +268,7 @@ final class CodeTextView: NSTextView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         drawCaret()
+        drawEndTexts(in: dirtyRect)
         // As the design: no blame while a selection is made (the pill sits there) or while typing.
         guard selectedRange().length == 0, visualAnchor == nil, keys?.vim.mode != .insert, let text = model?.caretText, let r = caretLineRect() else { return }
         let pad: CGFloat = 24, trail: CGFloat = 8
@@ -281,6 +282,26 @@ final class CodeTextView: NSTextView {
         NSGradient(colors: [bg.withAlphaComponent(0), bg, bg])?.draw(in: box, angle: 0)
         let h = label.size().height
         label.draw(in: NSRect(x: box.minX + pad, y: box.minY + (box.height - h) / 2, width: width - pad - trail, height: h))
+    }
+
+    /// `✦ Name` at the end of a line, right-aligned in blue: the names the next cycle will generate. Not under a blur.
+    private func drawEndTexts(in dirty: NSRect) {
+        guard let model, model.projection == nil else { return }
+        let sources = model.markSources
+        let first = max(0, Int((dirty.minY - textContainerOrigin.y) / Skin.codeLineH))
+        let last = min(lineStarts.count - 1, Int((dirty.maxY - textContainerOrigin.y) / Skin.codeLineH))
+        guard first <= last else { return }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        for line in first...last {
+            guard let text = sources.lazy.compactMap({ $0.endText(line: line) }).first,
+                  !(model.veil(covering: line).map(model.isBlurred) ?? false) else { continue }
+            let label = NSAttributedString(string: text, attributes: [.font: Skin.nsSans(11.5), .paragraphStyle: style, .kern: CGFloat(Tuning.Marks.caretTextKern),
+                                                                      .foregroundColor: NSColor(Skin.blue.opacity(Tuning.Wish.pendingAlpha))])
+            let size = label.size()
+            let row = rowRect(line: line)
+            label.draw(at: NSPoint(x: bounds.width - CGFloat(Tuning.Wish.pendingTrail) - size.width, y: row.minY + (row.height - size.height) / 2))
+        }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -495,6 +516,8 @@ final class LineRuler: NSRulerView {
             image.draw(in: NSRect(x: (18 - image.size.width) / 2, y: row.minY + (row.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
         case .bar(let x, let w):
             NSRect(x: x, y: row.minY, width: w, height: row.height).fill()
+        case .dot(let x, let d):
+            NSBezierPath(ovalIn: NSRect(x: x, y: row.minY + (row.height - d) / 2, width: d, height: d)).fill()
         case .wedge(let x):
             // ▶ just above the line: its tip points at the lines that lost text.
             let p = NSBezierPath()
@@ -506,9 +529,30 @@ final class LineRuler: NSRulerView {
         }
     }
 
-    /// Clicking a ▶ runs that unit test; clicking the eye on a block's first line blurs or shows it.
+    /// The line under a point of the ruler, when the point is on that line's wishlang mark: 9 pt wide beside the stripe, and
+    /// only beside the eye when the line has one.
+    private func wishLine(at p: NSPoint) -> Int? {
+        guard model.wish.active, model.projection == nil,
+              let hit = visibleLines().first(where: { p.y >= $0.y && p.y < $0.y + $0.height }) else { return nil }
+        let eye = !model.veilState.all && model.veils.contains { $0.sig == hit.line }
+        let from = eye ? CGFloat(Tuning.Wish.stripeX) : CGFloat(Tuning.Wish.hitFrom)
+        return p.x >= from && p.x < CGFloat(Tuning.Wish.hitTo) ? hit.line : nil
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) { model.wishHover(line: wishLine(at: convert(event.locationInWindow, from: nil))) }
+    override func mouseExited(with event: NSEvent) { model.wishHover(line: nil) }
+
+    /// Clicking a ▶ runs that unit test; clicking the eye on a block's first line blurs or shows it; clicking a wishlang mark
+    /// pins its note.
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        if let line = wishLine(at: p), model.wishTells(line) != nil { model.wishPin(line: line); return }
         guard let hit = visibleLines().first(where: { p.y >= $0.y && p.y < $0.y + $0.height }) else { return }
         if let name = model.gutter(displayLine: hit.line + 1)?.test {
             Task { @MainActor in await model.run(.unit, test: name) }

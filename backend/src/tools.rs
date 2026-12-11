@@ -694,6 +694,12 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| crate::wish_cycle::last_cycle(&c.db()?, &a),
     },
     Tool {
+        name: "workbench.changes",
+        desc: "What the ticket's branch changed: tracked files that differ from where it left main (or master; else HEAD) and untracked files, as {changes: {path: \"M\" | \"A\"}}",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::workbench::changes(&c.db()?, &str_arg(&a, "ticket")?),
+    },
+    Tool {
         name: "pseudo.summarise",
         desc: "Claude's nested line ranges with one-line summaries for a file, cached by content. `path` is absolute, or relative to the repo of `ticket` when that is given. Returns {summary, nodes: [{start, end, summary, children}], secs, cached}; errors on a timeout (90 s) or a reply that is not the expected JSON. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
         params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to")],
@@ -1181,6 +1187,7 @@ mod tests {
             "workbench.files",
             "code.lines",
             "wish.last_cycle",
+            "workbench.changes",
             "pseudo.summarise",
             "piece.add",
             "piece.list",

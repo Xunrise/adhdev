@@ -3,9 +3,10 @@ import Foundation
 /// A run of code the editor blurs under a one-line card. Lines are 0-based and inclusive; `from...to` is what is
 /// blurred, `sig` is the line the block belongs to (the eye and the cursor rule key on it).
 public struct Veil: Equatable, Sendable {
-    /// Where a veil comes from. `.piece` is your own selection (see `Pieces`); the wishlang views add their own kinds.
-    /// Anything but `.claude` goes to `Veils.merge` as `firm` and wins over Claude's blocks.
-    public enum Kind: Hashable, Sendable { case claude, piece }
+    /// Where a veil comes from. `.piece` is your own selection (see `Pieces`); `.generated` and `.prototype` are the runs a
+    /// wishlang view hides (see `WishFile.veils`). Anything but `.claude` goes to `Veils.merge` as `firm` and wins over
+    /// Claude's blocks.
+    public enum Kind: Hashable, Sendable { case claude, piece, generated, prototype }
 
     public var kind: Kind
     public var sig: Int
@@ -32,6 +33,11 @@ public enum Veils {
     /// Claude's blocks with the firm veils (pieces, hidden runs) laid first: a Claude block that touches one gives way.
     public static func merge(firm: [Veil], claude: [Veil]) -> [Veil] {
         firm + claude.filter { c in !firm.contains { $0.from <= c.to && c.sig <= $0.to } }
+    }
+
+    /// Your pieces first, then the runs a wishlang view hides that do not touch one.
+    public static func firm(pieces: [Veil], wish: [Veil]) -> [Veil] {
+        pieces + wish.filter { w in !pieces.contains { $0.from <= w.to && w.from <= $0.to } }
     }
 
     /// Everything to blur in a file: `firm` first, then what Claude's summary adds. Without a summary only `firm`.

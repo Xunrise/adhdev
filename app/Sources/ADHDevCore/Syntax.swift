@@ -77,6 +77,60 @@ public enum Syntax {
         }
     }
 
+    public struct Symbol: Sendable, Equatable {
+        public enum Kind: String, Sendable { case function, type, enumeration, trait, impl, module, constant, macro }
+        public let name: String
+        public let kind: Kind
+        /// First line (0-based) of the item itself, below its attributes and doc comments for Rust.
+        public let line: Int
+        /// 0 for a top-level item, 1 for a member of an impl, trait or class.
+        public let depth: Int
+        public init(name: String, kind: Kind, line: Int, depth: Int) { self.name = name; self.kind = kind; self.line = line; self.depth = depth }
+    }
+
+    private static let symbolKinds: [String: Symbol.Kind] = [
+        "function_item": .function, "function_signature_item": .function, "struct_item": .type, "union_item": .type,
+        "enum_item": .enumeration, "trait_item": .trait, "impl_item": .impl, "mod_item": .module, "const_item": .constant,
+        "static_item": .constant, "type_item": .type, "macro_definition": .macro,
+        "class_declaration": .type, "record_declaration": .type, "interface_declaration": .trait, "enum_declaration": .enumeration,
+        "annotation_type_declaration": .trait, "method_declaration": .function, "constructor_declaration": .function,
+    ]
+
+    /// A file's items in source order: top-level ones, and the members of an impl, trait or class under them.
+    /// Empty when the language isn't covered or the text doesn't parse.
+    public static func outline(_ text: String, path: String) -> [Symbol] {
+        guard let config = config(for: path), let root = parse(text, config)?.rootNode else { return [] }
+        let ns = text as NSString
+        func name(_ n: Node, _ kind: Symbol.Kind) -> String? {
+            if kind == .impl {
+                guard let ty = n.child(byFieldName: "type") else { return nil }
+                let t = ns.substring(with: ty.range)
+                return n.child(byFieldName: "trait").map { ns.substring(with: $0.range) + " for " + t } ?? t
+            }
+            return n.child(byFieldName: "name").map { ns.substring(with: $0.range) }
+        }
+        var out: [Symbol] = []
+        func walk(_ node: Node, depth: Int) {
+            for i in 0..<node.namedChildCount {
+                guard let c = node.namedChild(at: i), let type = c.nodeType else { continue }
+                guard let kind = symbolKinds[type] else {
+                    // Containers that only wrap items: Java's enum body, Rust's declaration list.
+                    if depth > 0, type == "enum_body_declarations" { walk(c, depth: depth) }
+                    continue
+                }
+                if let n = name(c, kind) { out.append(Symbol(name: n, kind: kind, line: Int(c.pointRange.lowerBound.row), depth: depth)) }
+                if depth == 0, let body = c.child(byFieldName: "body") { walk(body, depth: 1) }
+            }
+        }
+        walk(root, depth: 0)
+        return out
+    }
+
+    /// The symbol a 0-based line is in: the last one that starts at or above it (a member before its container's next sibling).
+    public static func enclosing(line: Int, in symbols: [Symbol]) -> Symbol? {
+        symbols.last { $0.line <= line }
+    }
+
     /// Widens each range (1-based lines) until it no longer cuts a syntax node in half. A node that starts on the
     /// range's first line and runs past it is a container whose header the range shares: the range stays inside it.
     /// Nil when the language isn't covered or the text doesn't parse.
