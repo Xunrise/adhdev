@@ -118,7 +118,6 @@ public enum Tuning {
         public static let switcherLimit = 6
     }
 
-    /// The pomodoro widget.
     /// ⌃Tab, the pins and the editor header's tiles and dots.
     public enum Spots {
         public static let pins = 4
@@ -132,6 +131,7 @@ public enum Tuning {
         public static let previewLines = 12
     }
 
+    /// The pomodoro widget.
     public enum Focus {
         public static let presets = [15, 25, 50]
         public static let initial = 25
