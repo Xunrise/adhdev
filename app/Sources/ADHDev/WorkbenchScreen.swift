@@ -59,7 +59,10 @@ struct WorkbenchScreen: View {
                     case .route: UnitRouteView(ladder: ladder)
                     case .shape: ShapeView(shape: shape, project: model.project ?? model.repoName, repo: model.repoName) { ladder.center = .editor }
                     case .editor:
-                        CodeEditor(model: model, skin: skin)
+                        HStack(spacing: 0) {
+                            CodeEditor(model: model, skin: skin)
+                            if model.projection == nil { MinimapBar(model: model) }
+                        }
                         hoverStrip
                         if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
                     }
@@ -106,7 +109,8 @@ struct WorkbenchScreen: View {
         HStack(spacing: 14) {
             Text(ticket).font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.primary)
             Text(model.repoName).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
-            Text(model.openPath + (model.dirty ? " ●" : "")).font(skin.font(.code, 12, .semibold)).lineLimit(1)
+            Text(model.openPath).font(skin.font(.code, 12, .semibold)).lineLimit(1)
+            if model.dirty { Text("● unsaved · ⌘S").font(skin.font(.label, 11)).opacity(skin.dim(0.6)) }
             Spacer()
             toolbar
             Text(model.languageState).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1)

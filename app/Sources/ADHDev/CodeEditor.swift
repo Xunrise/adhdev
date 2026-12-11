@@ -40,13 +40,24 @@ struct CodeEditor: NSViewRepresentable {
         scroll.rulersVisible = true
         context.coordinator.ruler = ruler
         scroll.contentView.postsBoundsChangedNotifications = true
-        context.coordinator.scrollObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { _ in ruler.needsDisplay = true }
+        tv.postsFrameChangedNotifications = true
+        let model = model
+        let report: (Notification) -> Void = { [weak scroll, weak tv] _ in
+            ruler.needsDisplay = true
+            guard let scroll, let tv else { return }
+            MainActor.assumeIsolated {
+                model.scrolled(.init(offset: scroll.contentView.bounds.minY, height: scroll.contentView.bounds.height, content: tv.frame.height))
+            }
+        }
+        context.coordinator.scrollObservers = [
+            NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main, using: report),
+            NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: tv, queue: .main, using: report),
+        ]
         return scroll
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-        if let o = coordinator.scrollObserver { NotificationCenter.default.removeObserver(o) }
+        coordinator.scrollObservers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     func updateNSView(_ scroll: NSScrollView, context: NSViewRepresentableContext<CodeEditor>) {
@@ -58,6 +69,8 @@ struct CodeEditor: NSViewRepresentable {
         tv.bracketColor = NSColor(skin.ink.ink).withAlphaComponent(0.18)
         tv.selectedTextAttributes = [.backgroundColor: NSColor(skin.ink.primary).withAlphaComponent(0.3)]
         context.coordinator.ruler?.skin = skin
+        tv.ghostColor = NSColor(skin.ink.muted)
+        _ = model.changes  // the gutter and the ghost blame redraw when the daemon's answer arrives
 
         let projection = model.projection
         tv.isEditable = projection == nil
@@ -76,7 +89,14 @@ struct CodeEditor: NSViewRepresentable {
             tv.scrollRangeToVisible(sel)
             tv.showFindIndicator(for: NSRange(location: sel.location, length: min(1, storage.length - sel.location)))
         }
+        if let target = model.scrollTarget {
+            model.scrollTarget = nil
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: target))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        scroll.hasVerticalScroller = projection != nil  // the minimap is the scrollbar in the Code view
         context.coordinator.ruler?.needsDisplay = true
+        tv.needsDisplay = true
     }
 
     /// Token colours and diagnostic underlines, as attributes over the plain text.
@@ -153,7 +173,7 @@ struct CodeEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         let model: WorkbenchModel
         weak var ruler: LineRuler?
-        var scrollObserver: Any?
+        var scrollObservers: [Any] = []
         init(model: WorkbenchModel) { self.model = model }
 
         func textDidChange(_ n: Notification) {
@@ -178,6 +198,7 @@ final class CodeTextView: NSTextView {
     weak var model: WorkbenchModel?
     var currentLineColor = NSColor.clear
     var bracketColor = NSColor.clear
+    var ghostColor = NSColor.clear
     /// UTF-16 offset of each line's start; the gutter reads it on every scroll.
     private(set) var lineStarts = [0]
 
@@ -203,6 +224,31 @@ final class CodeTextView: NSTextView {
             currentLineColor.setFill()
             r.fill()
         }
+    }
+
+    /// The blame of the caret's line, drawn after its text.
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard selectedRange().length == 0, let text = model?.blameLine, let lm = layoutManager else { return }
+        let ns = string as NSString
+        let line = ns.lineRange(for: NSRange(location: min(selectedRange().location, ns.length), length: 0))
+        let used = NSRange(location: line.location, length: max(0, line.length - (ns.substring(with: line).hasSuffix("\n") ? 1 : 0)))
+        let origin = textContainerOrigin
+        let rect: NSRect
+        if used.length > 0 {
+            rect = lm.lineFragmentUsedRect(forGlyphAt: lm.glyphIndexForCharacter(at: NSMaxRange(used) - 1), effectiveRange: nil)
+        } else {
+            rect = lm.extraLineFragmentRect.height > 0 && line.location >= ns.length
+                ? lm.extraLineFragmentRect
+                : lm.lineFragmentUsedRect(forGlyphAt: min(lm.glyphIndexForCharacter(at: line.location), max(0, lm.numberOfGlyphs - 1)), effectiveRange: nil)
+        }
+        let x = rect.maxX + origin.x + 24
+        guard x < bounds.width - 40 else { return }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: ghostColor, .paragraphStyle: style]
+        let h = NSAttributedString(string: text, attributes: attrs).size().height
+        NSAttributedString(string: text, attributes: attrs).draw(in: NSRect(x: x, y: rect.minY + origin.y + (rect.height - h) / 2, width: bounds.width - x - 12, height: h))
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
@@ -338,6 +384,14 @@ final class LineRuler: NSRulerView {
             let label = NSAttributedString(string: "\(g.number)", attributes: [.font: font, .foregroundColor: ink])
             let size = label.size()
             label.draw(at: NSPoint(x: width - 18 - size.width, y: l.y + (l.height - size.height) / 2))
+            if let change = g.change {
+                NSColor(change == .added ? skin.ink.good : skin.ink.warn).setFill()
+                NSRect(x: width - Tuning.Editor.changeBarWidth, y: l.y, width: Tuning.Editor.changeBarWidth, height: l.height).fill()
+            }
+            if g.deleted {
+                NSColor(skin.ink.danger).setFill()
+                NSRect(x: width - 7, y: l.y - 1, width: 7, height: 2).fill()
+            }
             if g.test != nil {
                 NSAttributedString(string: "▶", attributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor(skin.ink.good)])
                     .draw(at: NSPoint(x: width - 13, y: l.y + (l.height - 11) / 2))

@@ -14,6 +14,7 @@ import SwiftUI
 /// - the ladder (read by `LadderModel`): `ADHDEV_WB_MODE=<auto|manual>`, `ADHDEV_WB_AUTOPLAY=<0|1>`, `ADHDEV_WB_SELECT=<unit idx>`,
 ///   `ADHDEV_WB_START=1` (run), `ADHDEV_WB_ROUTE=1`, `ADHDEV_WB_SHAPE=<first message>`, `ADHDEV_WB_SHAPE_FILE=1`; and
 ///   `ADHDEV_WB_REPLACE=<old>=><new>` edits the open buffer (read by `WorkbenchModel`);
+/// - `ADHDEV_HEADLESS=1` makes every window invisible and deaf to the mouse, so nothing takes the screen;
 /// - `ADHDEV_PHASE=<proto|spec|plan|build|ship>` draws every boss in that workflow form;
 /// - `ADHDEV_KEYS=<keys>` types them, 0.4 s apart: `^x` is ⌃x, `@x` is ⌘x, `~r` ⏎, `~e` esc, `~t` tab, a space waits 1.5 s.
 @MainActor
@@ -30,6 +31,9 @@ enum DebugHooks {
             // A fixed origin as well: a restored fractional frame shifts text by half a point between launches.
             w.setContentSize(size)
             w.setFrameTopLeftPoint(NSPoint(x: 40, y: (NSScreen.main?.visibleFrame.maxY ?? 900) - 40))
+        }
+        if env["ADHDEV_HEADLESS"] == "1" {
+            DispatchQueue.main.async { for w in NSApp.windows { w.alphaValue = 0; w.ignoresMouseEvents = true } }
         }
         if let keys = env["ADHDEV_KEYS"] { feed(keys) }
         guard let path = env["ADHDEV_SNAP"], timer == nil else { return }

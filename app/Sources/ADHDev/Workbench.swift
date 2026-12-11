@@ -55,6 +55,45 @@ final class WorkbenchModel {
     /// The unit test of the last run, for ⌘R when the caret isn't in one.
     private(set) var lastTest: String?
 
+    // MARK: Changes and the minimap
+
+    /// The buffer against HEAD, from the daemon; nil until the first answer and for a file outside git.
+    private(set) var changes: LineChanges?
+    /// Top-level items of the open file, for the minimap.
+    private(set) var items: [CodeItem] = []
+    /// The editor's scroll position, reported by the editor for the minimap.
+    private(set) var viewport = EditorViewport()
+    /// Where the minimap asks the editor to scroll to (points); the editor clears it.
+    var scrollTarget: Double?
+    @ObservationIgnored private var linesTask: Task<Void, Never>?
+
+    struct EditorViewport: Equatable {
+        var offset = 0.0
+        var height = 0.0
+        var content = 0.0
+    }
+
+    func scrolled(_ v: EditorViewport) { if v != viewport { viewport = v } }
+
+    /// The blame line for the caret's line, shown as a ghost after it. Not in the pseudo view, whose lines are rows.
+    var blameLine: String? { projection == nil ? changes?.blameText(line: caretLine - 1) : nil }
+
+    /// Asks the daemon again once the edits pause; what comes back for a buffer that has moved on is dropped.
+    private func refreshLines(delay: Double = Tuning.Editor.linesDelay) {
+        linesTask?.cancel()
+        guard !openPath.isEmpty else { return }
+        let path = openPath, buffer = text, ticket = ticket
+        items = Syntax.items(buffer, path: path)
+        struct Args: Encodable { let ticket: String; let path: String; let text: String }
+        linesTask = Task {
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            let got = try? await api.tool("code.lines", Args(ticket: ticket, path: path, text: buffer), as: LineChanges.self)
+            guard !Task.isCancelled, path == openPath, buffer == text else { return }
+            changes = got
+        }
+    }
+
     // MARK: Pseudocode view
 
     /// Sections by default: pseudocode is how any text is read. Only Code is editable.
@@ -129,6 +168,7 @@ final class WorkbenchModel {
         lspStatus = "no language server"
         hoverTask?.cancel()
         tokenTask?.cancel()
+        linesTask?.cancel()
     }
 
     func uri(_ path: String) -> String { root!.appendingPathComponent(path).absoluteString }
@@ -150,6 +190,8 @@ final class WorkbenchModel {
         semanticTokens = []
         syntaxTokens = Syntax.highlights(text, path: path)
         mergeTokens()
+        changes = nil
+        refreshLines(delay: 0)
         ensureLSP(for: path)
         if lspReady { didOpen(path) }
         refreshTokens()
@@ -175,6 +217,7 @@ final class WorkbenchModel {
         mergeTokens()
         if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didChange(uri(openPath), text: text) }
         refreshTokens()
+        refreshLines()
         textEdited()
     }
 
@@ -372,14 +415,14 @@ final class WorkbenchModel {
     }
 
     /// What a gutter row shows: the source line it stands for (a summary row shows where its range starts), and its marks.
-    func gutter(displayLine n: Int) -> (number: Int, summary: Bool, test: String?, error: Bool)? {
-        guard let projection else { return (n, false, testLines[n], errorLines.contains(n)) }
+    func gutter(displayLine n: Int) -> (number: Int, summary: Bool, test: String?, error: Bool, change: LineChanges.Kind?, deleted: Bool)? {
+        guard let projection else { return (n, false, testLines[n], errorLines.contains(n), changes?.kind(of: n - 1), changes?.deleted.contains(n - 1) == true) }
         guard n - 1 < projection.rows.count else { return nil }
         let row = projection.rows[n - 1]
         let source = row.line + 1
         let summary: Bool = if case .code = row.kind { false } else { true }
         // A summary that starts on `#[test]` stands for the test on the next line.
-        return (source, summary, testLines[source] ?? (summary ? testLines[source + 1] : nil), errorLines.contains(source))
+        return (source, summary, testLines[source] ?? (summary ? testLines[source + 1] : nil), errorLines.contains(source), nil, false)
     }
 
     /// ⌘-click and the like: a display offset as a source offset, nil where no source text is under it.
