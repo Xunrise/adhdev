@@ -43,14 +43,27 @@ struct PseudoLayoutTests {
         let l = layout(.steps)
         #expect(l.bands == [3...3, 4...4, 5...5, 7...7])
         #expect(marks(l) == [
-            "1:0 ── Math ──",  // on the blank line above the section
-            "2:26 // adds one",  // after the signature
+            "1:0 adds one",  // on the blank line above the item; the section's title has no other blank line to go to
             "3:4 x = a + 1", "4:4 if x > 3", "5:12 └ return 0",  // an outcome: one level deeper, with the mark
             "7:4 return x",
-            "10:14 // calls one",  // fewer than two steps: the code stays sharp
+            "9:0 calls one",  // fewer than two steps: the code stays sharp, the outline still shows
         ])
         #expect(l.marks.filter { $0.style == .outline }.map(\.rows) == [1, 1])
         #expect(l.marks.first { $0.text == "x = a + 1" }?.rows == 1)
+    }
+
+    @Test func theTitleMovesUpALineForTheOutlineAndAnItemWithNoBlankLineAboveHasNone() {
+        // A second blank line above `add` takes the title; `tiny` sits right under `add`'s closing brace.
+        var lines = src
+        lines.insert("", at: 1)
+        lines.remove(at: 10)
+        let t = PseudoTree(summary: "", nodes: [PseudoNode(start: 4, end: 13, summary: "Math", children: [
+            PseudoNode(start: 4, end: 10, summary: "adds one", children: [step(5, 5, "a"), step(6, 6, "b")], head: "fn add(a)"),
+            PseudoNode(start: 11, end: 13, summary: "calls one", children: [step(12, 12, "one")], head: "fn tiny()"),
+        ])])
+        let l = PseudoLayout.build(lines: lines, tree: t, zoom: .steps)
+        #expect(marks(l).prefix(2) == ["1:0 ── Math ──", "2:0 adds one"])
+        #expect(!marks(l).contains { $0.hasSuffix("calls one") })
     }
 
     @Test func aLongStepMayWrapOntoTheLinesOfItsRun() {
@@ -101,7 +114,7 @@ struct PseudoLayoutTests {
     @Test func aStatusStandsInForTheItemsOutline() {
         let l = layout(.steps, status: ["s0.i0": "Claude is rewriting…"])
         #expect(l.marks.first { $0.id == "s0.i0" }?.style == .note)
-        #expect(marks(l).contains("2:26 // Claude is rewriting…") && !marks(l).contains("2:26 // adds one"))
+        #expect(marks(l).contains("1:0 // Claude is rewriting…") && !marks(l).contains("1:0 adds one"))
     }
 
     @Test func aStatusStillShowsWhenItsOutlineIsInASharpRun() {

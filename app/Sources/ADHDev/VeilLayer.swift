@@ -107,9 +107,7 @@ final class PseudoInkView: NSView {
             return NSAttributedString(string: m.text, attributes: [.font: Skin.nsMono(12.5, .bold), .foregroundColor: NSColor(Skin.ink)])
         case .note:
             return NSAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.amber)])
-        case .outline:
-            return NSAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.dim)])
-        case .head, .step:
+        case .head, .step, .outline:
             let s = NSMutableAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.soft)])
             for span in PseudoInk.spans(m.text) { s.addAttribute(.foregroundColor, value: color(span.kind), range: span.range) }
             // A head's outline, after the two spaces that part it from the declaration.

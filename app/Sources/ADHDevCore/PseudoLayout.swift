@@ -56,11 +56,11 @@ public struct PseudoLayout: Equatable, Sendable {
     /// What each zoom blurs, with the pseudocode over it:
     /// - File: each section whole, its title on the section's first line, each item's head and outline on its own line.
     /// - Sections: signatures sharp, each body blurred under the item's outline.
-    /// - Steps: signatures sharp with the outline after them as a `//` comment, each step blurred under its one line; an item
-    ///   with fewer than two steps stays code.
+    /// - Steps: signatures sharp with the outline on the blank line above the item (none when the line above is code), each
+    ///   step blurred under its one line; an item with fewer than two steps stays code.
     /// - Code: no Claude runs.
     /// Items still waiting for Claude (no head) and untitled sections draw nothing. A section's title goes on the blank line
-    /// above it (File aside). `firm` runs (pieces, hidden wishlang runs) are always
+    /// above it (File aside; at Steps one blank line higher when the first item's outline has that line, else none). `firm` runs (pieces, hidden wishlang runs) are always
     /// drawn, with their summary as a step, and Claude's runs that touch one give way. `sharp` holds the first lines of runs
     /// the reader turned sharp: their pseudocode goes with the blur. `edited` replaces step texts by id while a rewrite is
     /// pending, and `status` replaces an item's outline by id (a note such as "Claude is rewriting…").
@@ -94,6 +94,11 @@ public struct PseudoLayout: Equatable, Sendable {
             guard s <= e else { return s }
             return (s...e).first { !blank(lines[$0]) && !decoration(lines[$0]) } ?? s
         }
+        /// The blank line directly above an item (its doc comments and attributes are part of it); nil when there is none.
+        func above(_ it: PseudoNode) -> Int? {
+            let l = it.start - 2
+            return l >= 0 && l < n && blank(lines[l]) ? l : nil
+        }
         /// The item's outline, or the status that stands in for it.
         func outline(_ iid: String, line: Int, col: Int, text: String, comment: Bool, rows: Int = 1) -> Mark {
             if let note = status[iid] { return Mark(line: line, col: col, text: "// " + note, style: .note, id: iid, rows: rows) }
@@ -120,7 +125,10 @@ public struct PseudoLayout: Equatable, Sendable {
                 run(s0...s1, marks)
                 continue
             }
-            if !s.summary.isEmpty, s0 > 0, blank(lines[s0 - 1]) { plain(Mark(line: s0 - 1, col: 0, text: title, style: .section, id: "s\(si)")) }
+            // At Steps the first item's outline takes the blank line above the section; the title then goes one blank line up.
+            var titleLine = s0 > 0 && blank(lines[s0 - 1]) ? s0 - 1 : nil
+            if zoom == .steps, let t = titleLine, items.contains(where: { above($0.element) == t }) { titleLine = t > 0 && blank(lines[t - 1]) ? t - 1 : nil }
+            if !s.summary.isEmpty, let t = titleLine { plain(Mark(line: t, col: 0, text: title, style: .section, id: "s\(si)")) }
             for (ii, it) in items {
                 let iid = "s\(si).i\(ii)"
                 let g = sig(it)
@@ -128,15 +136,15 @@ public struct PseudoLayout: Equatable, Sendable {
                 var last = min(n, it.end) - 1
                 while last > g, closer(lines[last]) || blank(lines[last]) { last -= 1 }
                 guard last > g else { continue }
-                let afterSig = { plain(outline(iid, line: g, col: columns(lines[g]) + 3, text: it.summary, comment: true)) }
+                let overSig = { if let l = above(it) { plain(outline(iid, line: l, col: indent(lines[g]), text: it.summary, comment: false)) } }
                 if zoom == .sections {
                     let r = (g + 1)...last
                     guard free(r) else { continue }
                     run(r, [outline(iid, line: g + 1, col: indent(lines[firstText(r)]), text: it.summary, comment: false, rows: r.count)])
                 } else if it.children.count < 2 {
-                    afterSig()
+                    overSig()
                 } else {
-                    afterSig()
+                    overSig()
                     for (ti, st) in it.children.enumerated() {
                         let a = max(g + 1, st.start - 1), b = min(last, st.end - 1)
                         guard a <= b, free(a...b) else { continue }
