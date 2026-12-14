@@ -7,16 +7,14 @@ struct SettingsScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Settings").font(Skin.mono(26, .black)).textCase(.uppercase)
+                PlanHeader("Settings")
                 SoundPanel()
                 MotionPanel()
                 FocusPanel()
                 BattlePanel()
                 NavigationPanel()
             }
-            .padding(24)
-            .frame(maxWidth: 760, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .planColumn(width: 760)
         }
     }
 }
@@ -40,7 +38,7 @@ private struct SettingsPanel<C: View>: View {
 private struct SoundPanel: View {
     var body: some View {
         SettingsPanel(title: "Sound", section: .sound) {
-            LevelRow(base: Prefs.masterKey, label: ("Master").uppercased(), color: Skin.ink, big: true) { Sound.click() }
+            LevelRow(base: Prefs.masterKey, label: "Master", color: Skin.ink, big: true) { Sound.click() }
             ForEach(SoundGroup.allCases, id: \.self) { GroupSection(group: $0) }
         }
     }
@@ -61,8 +59,8 @@ private struct GroupSection: View {
     var body: some View {
         let sounds = SoundID.allCases.filter { $0.group == group }
         VStack(spacing: 10) {
-            Divider().overlay(Skin.ink.opacity(0.08))
-            LevelRow(base: group.key, label: (Skin.wording.soundGroup(group)).uppercased(), color: group.color, open: $open) { sounds.first.map(Sound.preview) }
+            Divider().overlay(Skin.line)
+            LevelRow(base: group.key, label: Skin.wording.soundGroup(group), color: group.color, open: $open) { sounds.first.map(Sound.preview) }
             if open {
                 ForEach(sounds, id: \.self) { s in
                     LevelRow(base: s.key, label: Skin.wording.sound(s), color: group.color, max: 1.5) { Sound.preview(s) }
@@ -97,13 +95,13 @@ private struct FocusPanel: View {
         SettingsPanel(title: "Focus timer", section: .focus) {
             row("Default length") {
                 Chip(label: "−5", on: false, color: Skin.green) { set(length - Tuning.Focus.step) }
-                Text("\(length) min").font(Skin.sans(11, .heavy)).frame(width: 64)
+                Text("\(length) min").font(Skin.caption).foregroundStyle(Skin.ink).frame(width: 64)
                 Chip(label: "+5", on: false, color: Skin.green) { set(length + Tuning.Focus.step) }
             }
             row("Presets") {
                 ForEach(Array(Prefs.presets(presets).enumerated()), id: \.offset) { i, m in
                     Chip(label: "−", on: false, color: Skin.green) { setPreset(i, m - Tuning.Focus.step) }
-                    Text("\(m)").font(Skin.sans(11, .heavy)).frame(width: 30)
+                    Text("\(m)").font(Skin.caption).foregroundStyle(Skin.ink).frame(width: 30)
                     Chip(label: "+", on: false, color: Skin.green) { setPreset(i, m + Tuning.Focus.step) }
                 }
             }
@@ -123,7 +121,7 @@ private struct FocusPanel: View {
 
     private func row(_ label: String, @ViewBuilder _ controls: () -> some View) -> some View {
         HStack(spacing: 6) {
-            Text(label).font(Skin.sans(12))
+            RowLabel(label)
             Spacer()
             controls()
         }
@@ -167,7 +165,7 @@ private extension SoundGroup {
 private struct RowLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(Skin.sans(12)) }
+    var body: some View { Text(text).font(Skin.ui).foregroundStyle(Skin.soft) }
 }
 
 private struct ToggleRow: View {
@@ -202,7 +200,7 @@ private struct SliderRow: View {
             RowLabel(label)
             Spacer()
             Slider(value: $value, in: range, step: step).tint(color).frame(width: 200)
-            Text(format(value)).font(Skin.sans(11)).frame(width: 56, alignment: .trailing).opacity(0.7)
+            Text(format(value)).font(Skin.caption).foregroundStyle(Skin.soft).frame(width: 56, alignment: .trailing)
         }
     }
 }
@@ -227,18 +225,18 @@ private struct LevelRow: View {
     var body: some View {
         HStack(spacing: 12) {
             if let open {
-                Button { withAnimation(.spring(response: 0.3)) { open.wrappedValue.toggle() } } label: {
-                    Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right").frame(width: 16)
+                Button { open.wrappedValue.toggle() } label: {
+                    Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right").foregroundStyle(Skin.dim).frame(width: 16)
                 }
                 .buttonStyle(.plain)
             }
-            Text(label).font(Skin.sans(big ? 14 : 12, big ? .black : open != nil ? .heavy : .regular))
-                .foregroundColor(on ? Skin.ink : Skin.ink.opacity(0.35))
+            Text(label).font(Skin.sans(big ? 14 : 12, big ? .bold : open != nil ? .semibold : .regular))
+                .foregroundStyle(on ? Skin.ink : Skin.faint)
             Spacer()
             Chip(label: on ? "On" : "Off", on: on, color: color) { on.toggle() }
             Slider(value: $vol, in: 0...max) { editing in if !editing { preview() } }
                 .tint(color).frame(width: big ? 240 : 180).disabled(!on).opacity(on ? 1 : 0.35)
-            Text("\(Int((vol * 100).rounded()))%").font(Skin.sans(11)).frame(width: 42, alignment: .trailing).opacity(0.7)
+            Text("\(Int((vol * 100).rounded()))%").font(Skin.caption).foregroundStyle(Skin.soft).frame(width: 42, alignment: .trailing)
             Button(action: preview) { Image(systemName: "play.fill").foregroundColor(color) }.buttonStyle(.plain)
         }
     }

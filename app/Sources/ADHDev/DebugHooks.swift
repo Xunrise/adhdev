@@ -4,7 +4,7 @@ import ADHDevCore
 import SwiftUI
 
 /// Debug builds only, for checking screens without screen-recording permission (`screencapture` needs it):
-/// - `ADHDEV_SCREEN=<home|day|day:YYYY-MM-DD|history|focus|now|prep|settings|client:<name>|project:<account>/<project>|task:<ref>|battle:<id>|workbench[:<ticket>]>`
+/// - `ADHDEV_SCREEN=<home|day|day:YYYY-MM-DD|history|focus|now|prep|settings|chat|client:<name>|project:<account>/<project>|task:<ref>|battle:<id>|workbench[:<ticket>]>`
 ///   opens that screen on launch, and `ADHDEV_MANAGE=1` opens its Manage overlay;
 /// - `ADHDEV_SELECT=<n>` ticks the first n open rows of a project screen;
 /// - `ADHDEV_SIZE=<w>x<h>` sizes the window's content and pins its origin;
@@ -72,6 +72,7 @@ enum DebugHooks {
         case "tickets": return .tickets
         case "prep": return .prep
         case "settings": return .settings
+        case "chat": return .chat(nil)
         case "day": return .day(arg ?? Self.today)
         case "client": return arg.map(Screen.client)
         case "project":
