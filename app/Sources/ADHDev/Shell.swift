@@ -128,22 +128,23 @@ struct ShellUnit {
 struct ShellTopBar: View {
     let unit: ShellUnit
     @Environment(Navigator.self) private var nav
-    @Environment(WorkspaceStore.self) private var ws
 
     var body: some View {
-        ZStack {
+        // Chip, pill, ⌘K: the two sides share what the pill leaves, so a long title truncates instead of covering it.
+        HStack(spacing: 16) {
             HStack(spacing: 16) {
                 Color.clear.frame(width: 62)  // traffic lights
                 UnitChip(unit: unit)
-                Spacer()
-                Button { nav.picking = true } label: {
-                    HStack(spacing: 6) { Kbd("⌘K"); Text("anything") }.font(Skin.caption).foregroundStyle(Skin.dim)
-                }
-                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
             ModePill()
+            Button { nav.picking = true } label: {
+                HStack(spacing: 6) { Kbd("⌘K"); Text("anything") }.font(Skin.caption).foregroundStyle(Skin.dim)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .padding(.horizontal, 14)
         .frame(height: Skin.topbarH)
         .background(Skin.bar)
         .overlay(alignment: .bottom) { Rectangle().fill(Skin.line).frame(height: 1) }
@@ -289,35 +290,76 @@ struct CodeRow: View {
 
 // MARK: ⌥Tab switcher
 
-/// The ⌥Tab HUD: one tile per ticket, most recent first, each previewing where it was left. Letting go of ⌥ switches.
+/// The ⌥Tab HUD: one tile per ticket, most recent first, each previewing where it was left; when the tiles do not fit the
+/// window it is a list, one row per unit. Letting go of ⌥ switches.
 struct SwitcherHUD: View {
     @Environment(WorkspaceStore.self) private var ws
     @Environment(BoardStore.self) private var store
 
     var body: some View {
-        ZStack {
-            Skin.scrim
-            if let s = ws.switcher {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top, spacing: 10) {
-                        ForEach(Array(s.items.enumerated()), id: \.element) { i, key in
-                            SwitcherTile(key: key, unit: ShellUnit.of(key == NoTask.unit ? nil : key, store: store), selected: i == s.index, current: key == ws.active)
+        GeometryReader { geo in
+            ZStack {
+                Skin.scrim
+                if let s = ws.switcher {
+                    let tiles = Switcher.tilesFit(count: s.items.count, width: geo.size.width)
+                    VStack(alignment: .leading, spacing: 14) {
+                        if tiles {
+                            HStack(alignment: .top, spacing: Tuning.Shell.switcherGap) {
+                                ForEach(Array(s.items.enumerated()), id: \.element) { i, key in
+                                    SwitcherTile(key: key, unit: ShellUnit.of(key == NoTask.unit ? nil : key, store: store), selected: i == s.index, current: key == ws.active)
+                                }
+                            }
+                        } else {
+                            VStack(spacing: 2) {
+                                ForEach(Array(s.items.enumerated()), id: \.element) { i, key in
+                                    SwitcherRow(key: key, unit: ShellUnit.of(key == NoTask.unit ? nil : key, store: store), selected: i == s.index, current: key == ws.active)
+                                }
+                            }
+                            .frame(maxWidth: Skin.editorW)
                         }
+                        keyLegend
                     }
-                    HStack(spacing: 18) {
-                        HStack(spacing: 6) { Text("release"); Kbd("⌥"); Text("to switch") }
-                        HStack(spacing: 6) { Kbd("⌥Tab"); Text("flick to the last unit") }
-                        HStack(spacing: 6) { Kbd("⌘1–3"); Text("modes inside a unit") }
-                        HStack(spacing: 6) { Kbd("Esc"); Text("stay") }
-                    }
-                    .font(Skin.sans(11)).foregroundStyle(Skin.dim)
+                    .padding(Tuning.Shell.switcherPad)
+                    .background(Skin.hud, in: RoundedRectangle(cornerRadius: Skin.radiusHud))
+                    .overlay(RoundedRectangle(cornerRadius: Skin.radiusHud).stroke(Skin.hairline, lineWidth: 1))
+                    .shadow(color: Skin.shadow.opacity(0.6), radius: 40, y: 30)
                 }
-                .padding(18)
-                .background(Skin.hud, in: RoundedRectangle(cornerRadius: Skin.radiusHud))
-                .overlay(RoundedRectangle(cornerRadius: Skin.radiusHud).stroke(Skin.hairline, lineWidth: 1))
-                .shadow(color: Skin.shadow.opacity(0.6), radius: 40, y: 30)
             }
         }
+    }
+
+    private var keyLegend: some View {
+        HStack(spacing: 18) {
+            HStack(spacing: 6) { Text("release"); Kbd("⌥"); Text("to switch") }
+            HStack(spacing: 6) { Kbd("⌥Tab"); Text("flick to the last unit") }
+            HStack(spacing: 6) { Kbd("⌘1–3"); Text("modes inside a unit") }
+            HStack(spacing: 6) { Kbd("Esc"); Text("stay") }
+        }
+        .font(Skin.sans(11)).foregroundStyle(Skin.dim)
+    }
+}
+
+/// A unit as one row of the list switcher: its badge, key, title and where it was left.
+struct SwitcherRow: View {
+    let key: String
+    let unit: ShellUnit
+    let selected: Bool
+    let current: Bool
+    @Environment(WorkspaceStore.self) private var ws
+
+    var body: some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 2).fill(unit.role.color).frame(width: 3, height: 26)
+            SourceBadge(source: unit.source)
+            if unit.source != .none { Text(unit.key).font(Skin.mono(10.5)).foregroundStyle(Skin.dim) }
+            Text(unit.title).font(Skin.heading).foregroundStyle(Skin.ink).lineLimit(1)
+            Spacer(minLength: 12)
+            Text(current ? "here now" : ws.workspace.lastFocus(key)).font(Skin.caption).foregroundStyle(Skin.soft).lineLimit(1)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(selected ? Skin.tileSelected : .clear, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+        .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(selected ? Skin.ink.opacity(0.85) : .clear, lineWidth: 2))
+        .opacity(selected ? 1 : 0.85)
     }
 }
 
@@ -351,7 +393,7 @@ struct SwitcherTile: View {
             }
         }
         .padding(10)
-        .frame(width: selected ? 320 : 290)
+        .frame(width: selected ? Tuning.Shell.switcherTileSelected : Tuning.Shell.switcherTile)
         .background(selected ? Skin.tileSelected : .clear, in: RoundedRectangle(cornerRadius: Skin.radius2xl))
         .overlay(RoundedRectangle(cornerRadius: Skin.radius2xl).stroke(selected ? Skin.ink.opacity(0.85) : .clear, lineWidth: 2))
         .opacity(selected ? 1 : 0.85)

@@ -112,4 +112,13 @@ struct WorkShellTests {
         let s = try #require(Switcher.open(current: "A-1", mru: ["A-1"], recent: ["A-2", NoTask.unit]))
         #expect(s.items == ["A-1", "A-2", NoTask.unit])
     }
+
+    @Test func tilesFitOnlyWhenTheWindowIsWideEnough() {
+        // 6 tiles: 5 × 290 + 320 + 5 × 10 gaps = 1820, plus 36 padding and 48 margin.
+        #expect(Switcher.tilesFit(count: 6, width: 1904))
+        #expect(!Switcher.tilesFit(count: 6, width: 1903))
+        #expect(Switcher.tilesFit(count: 2, width: 704))
+        #expect(!Switcher.tilesFit(count: 3, width: 1003))
+        #expect(Switcher.tilesFit(count: 0, width: 0))
+    }
 }

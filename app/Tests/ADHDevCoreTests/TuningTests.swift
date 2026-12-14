@@ -105,6 +105,7 @@ struct TuningTests {
     @Test func shell() {
         typealias T = Tuning.Shell
         #expect(T.switcherLimit == 6)
+        #expect([T.switcherTile, T.switcherTileSelected, T.switcherGap, T.switcherPad, T.switcherMargin] == [290, 320, 10, 18, 24])
     }
 
     @Test func tree() {

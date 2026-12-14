@@ -111,6 +111,14 @@ public struct Switcher: Equatable, Sendable {
         return items.count > (current == nil ? 0 : 1) ? Switcher(items: items, index: current == nil ? 0 : 1) : nil
     }
 
+    /// Whether `count` tiles (one of them selected) fit a window `width` wide; if not, the HUD is a vertical list.
+    public static func tilesFit(count: Int, width: Double) -> Bool {
+        typealias T = Tuning.Shell
+        guard count > 0 else { return true }
+        let tiles = Double(count - 1) * T.switcherTile + T.switcherTileSelected + Double(count - 1) * T.switcherGap
+        return tiles + 2 * T.switcherPad + 2 * T.switcherMargin <= width
+    }
+
     private init(items: [String], index: Int) { self.items = items; self.index = index }
 
     public var selected: String { items[index] }
