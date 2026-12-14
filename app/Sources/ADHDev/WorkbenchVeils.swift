@@ -2,51 +2,39 @@ import ADHDevCore
 import Foundation
 import SwiftUI
 
-/// Summaries over code: what the editor blurs, what the reader did about it, and the pieces they blurred themselves.
-/// The pure rules are in `Veils`, `VeilState` and `Pieces` (ADHDevCore); this wires them to the open buffer and the daemon.
+/// Pseudocode over code: what the editor blurs, what the reader did about it, and the pieces they blurred themselves.
+/// The pure rules are in `PseudoLayout`, `VeilState` and `Pieces` (ADHDevCore); this wires them to the open buffer and the daemon.
 extension WorkbenchModel {
-    /// Pieces first, then the runs a wishlang view hides, then Claude's blocks that touch neither. Nothing of Claude's until its summary is in (and none
-    /// while the buffer has edits it has not seen); pieces find their lines again by their first line's text.
-    func refreshVeils() {
-        guard projection == nil, !openPath.isEmpty else { veils = []; return }
+    /// The zoom, Claude's tree, the reader's sharp runs, pieces and hidden wishlang runs, or the text changed: lay the runs
+    /// out again. Pieces find their lines again by their first line's text.
+    func refreshLayout() {
+        guard !openPath.isEmpty else { layout = PseudoLayout(); return }
         let lines = self.lines
-        let hidden = wishFile?.veils(wish.view) ?? []
-        veils = Veils.compute(tree: pseudo, lines: lines, firm: Veils.firm(pieces: Pieces.veils(pieces, lines: lines), wish: hidden))
+        let firm = Veils.firm(pieces: Pieces.veils(pieces, lines: lines), wish: wishFile?.veils(wish.view) ?? [])
+        layout = PseudoLayout.build(lines: lines, tree: pseudo, zoom: zoom, sharp: veilState.sharp, firm: firm)
     }
 
     var veilState: VeilState { veilStates[openPath] ?? VeilState() }
 
-    /// Blurred right now: the cursor inside a block keeps it sharp, as do the eye, za and zR.
-    func isBlurred(_ v: Veil) -> Bool { veilState.isBlurred(v, caretLine: caretLine - 1) }
-
-    /// The veil that blurs this line (the first blurred line to the last).
-    func veil(covering line: Int) -> Veil? { veils.first { $0.from <= line && line <= $0.to } }
-
-    /// What the editor draws: the veils that are blurred, with their cards.
-    var blurredVeils: [Veil] { veils.filter(isBlurred) }
-
-    /// The gutter eye and "Blur" / "Unblur" in the right-click menu: a blurred block turns sharp and stays so.
-    func toggle(_ v: Veil) {
+    /// The gutter eye, za and "Blur" / "Unblur" in the right-click menu: the run over this line (0-based) turns sharp, or
+    /// blurred again. The caret never does it.
+    func toggleRun(at line: Int) {
+        guard let r = layout.run(at: line) else { return }
         var st = veilState
-        st.toggle(v, caretLine: caretLine - 1)
+        st.toggle(start: r.lines.lowerBound)
         veilStates[openPath] = st
     }
 
     /// What the keys and the mouse ask; the cursor's line is where za, zd and the pieces act.
     func perform(_ c: VeilCommand) {
-        let at = caretLine - 1
-        var st = veilState
         switch c {
-        case .toggleAtCaret:
-            guard let v = veils.at(line: at) else { return }
-            st.toggle(v, caretLine: at)
-        case .showAll: st.showAll()
-        case .hideAll: st.reset()
-        case .blurAsOne(let r): blurAsOne(r); return
-        case .removePiece: removePiece(at: at); return
+        case .toggleAtCaret: toggleRun(at: caretLine - 1)
+        case .blurAsOne(let r): blurAsOne(r)
+        case .removePiece: removePiece(at: caretLine - 1)
         }
-        veilStates[openPath] = st
     }
+
+    func hasPiece(at line: Int) -> Bool { pieces.contains { $0.placed(in: lines)?.contains(line) ?? false } }
 
     // MARK: Pieces
 
@@ -71,10 +59,10 @@ extension WorkbenchModel {
         let replaced = Pieces.overlapping(pieces, lines: lines, range: r)
         let fresh = Pieces.new(r, lines: lines)
         pieces = pieces.filter { p in !replaced.contains(p) } + [fresh]
-        // Sharp for zR and the eye is not what a reader who has just made a piece wants to see.
+        // Sharp from the eye is not what a reader who has just made a piece wants to see.
         if let v = Pieces.veils([fresh], lines: lines).first {
             var st = veilState
-            st.blur(v)
+            st.blur(start: v.from)
             veilStates[openPath] = st
         }
         let args = PieceArgs(ticket: ticket, path: openPath, start: r.lowerBound, end: r.upperBound, text: lines[r].joined(separator: "\n"))
@@ -104,14 +92,13 @@ extension WorkbenchModel {
     }
 }
 
-/// The gutter eye on each block's first line: slashed while the block is blurred. Nothing after zR.
+/// The gutter eye on each run's first line: slashed while the run is blurred.
 final class VeilEyes: MarkSource {
     private weak var model: WorkbenchModel?
     init(model: WorkbenchModel) { self.model = model }
 
     func gutter(line: Int) -> [GutterMark] {
-        guard let model, !model.veilState.all, let v = model.veils.first(where: { $0.sig == line }) else { return [] }
-        let blurred = model.isBlurred(v)
-        return [GutterMark(line: line, shape: .eye(blurred: blurred), color: blurred ? Skin.purple.opacity(Tuning.Veil.eyeBlurred) : Skin.faint)]
+        guard let r = model?.layout.runs.first(where: { $0.lines.lowerBound == line }) else { return [] }
+        return [GutterMark(line: line, shape: .eye(blurred: r.blurred), color: r.blurred ? Skin.purple.opacity(Tuning.Veil.eyeBlurred) : Skin.faint)]
     }
 }

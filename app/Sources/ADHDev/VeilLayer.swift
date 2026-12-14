@@ -2,47 +2,6 @@ import ADHDevCore
 import AppKit
 import SwiftUI
 
-/// The summary card over a blurred block: an annotation, not a code line. Accent bar, italic sans, a lead glyph, and the
-/// hint ("rename?", "comment stale?") as an amber outline. Your pieces are purple, Claude's blocks blue.
-struct VeilCard: View {
-    let kind: Veil.Kind
-    let summary: String
-    let hint: String?
-
-    /// Your pieces purple, Claude's own blocks blue, and what a wishlang view hides: generated blue, prototype amber.
-    private var tint: Color {
-        switch kind {
-        case .piece: Skin.purple
-        case .claude, .generated: Skin.blue
-        case .prototype: Skin.amber
-        }
-    }
-
-    private var glyph: String {
-        switch kind {
-        case .piece: "◆"
-        case .claude: "≈"
-        case .generated, .prototype: "⚙"
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Text(glyph).font(Skin.sans(kind == .piece ? 9 : 13, .semibold)).foregroundStyle(tint)
-            Text(summary).font(Skin.sans(Tuning.Veil.cardFontSize).italic()).foregroundStyle(tint.opacity(0.9)).lineLimit(1)
-            if let hint {
-                Text(hint).font(Skin.micro).foregroundStyle(Skin.amber)
-                    .padding(.horizontal, 5).padding(.vertical, 1)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Skin.amber.opacity(0.6), lineWidth: 1))
-            }
-        }
-        .padding(.leading, 9).padding(.trailing, 11).padding(.vertical, 3)
-        .background(Skin.bg.opacity(Tuning.Veil.cardCover))
-        .overlay(alignment: .leading) { Rectangle().fill(tint).frame(width: Tuning.Veil.cardBarWidth) }
-        .clipShape(RoundedRectangle(cornerRadius: Tuning.Veil.cardRadius))
-    }
-}
-
 /// What a dragged or V selection offers: its lines become one piece.
 struct BlurPill: View {
     var body: some View {
@@ -84,75 +43,126 @@ final class OverlayHost<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The views the editor lays over its text for the veils: a band and a card per blurred block near the visible rect, and
-/// the pill. A long file has dozens of blocks, and each band costs the window server a blur pass and each card a hosting
-/// view, so only the blocks within a screen of what shows get theirs; scrolling brings in the rest.
+/// Draws the pseudocode marks at their line and column, in the code's font and coloured like code. Lets every click through.
+final class PseudoInkView: NSView {
+    var marks: [PseudoLayout.Mark] = [] { didSet { needsDisplay = true } }
+    weak var textView: CodeTextView?
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let tv = textView else { return }
+        let x0 = tv.textContainerOrigin.x + (tv.textContainer?.lineFragmentPadding ?? 0)
+        for m in marks {
+            let row = tv.rowRect(line: m.line)
+            guard row.intersects(dirtyRect) else { continue }
+            let s = Self.attributed(m)
+            let x = x0 + CGFloat(m.col) * Skin.codeCharW
+            let size = s.size()
+            // A backing as wide as the text, so the blurred code does not show through the letters.
+            if m.style != .note, m.style != .outline {
+                NSColor(Skin.bg).withAlphaComponent(Tuning.Veil.markCover).setFill()
+                NSRect(x: x - 3, y: row.minY + 1, width: min(size.width + 6, bounds.width - x), height: row.height - 2).fill()
+            }
+            s.draw(at: NSPoint(x: x, y: row.minY + (row.height - size.height) / 2))
+        }
+    }
+
+    private static func color(_ k: PseudoInk.Kind) -> NSColor {
+        let c: Color = switch k {
+        case .keyword: Skin.purple
+        case .code: Skin.blue
+        case .string: Skin.green
+        case .number: Skin.amber
+        case .quiet: Skin.faint
+        }
+        return NSColor(c)
+    }
+
+    static func attributed(_ m: PseudoLayout.Mark) -> NSAttributedString {
+        let font = Skin.codeNS
+        switch m.style {
+        case .section:
+            return NSAttributedString(string: m.text, attributes: [.font: Skin.nsMono(12.5, .bold), .foregroundColor: NSColor(Skin.ink)])
+        case .outline:
+            return NSAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.dim)])
+        case .note:
+            return NSAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.amber)])
+        case .head, .step:
+            let s = NSMutableAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.soft)])
+            for span in PseudoInk.spans(m.text) { s.addAttribute(.foregroundColor, value: color(span.kind), range: span.range) }
+            // A head's outline, after the two spaces that part it from the declaration.
+            if m.style == .head, let sp = m.text.range(of: "  ") {
+                s.addAttribute(.foregroundColor, value: NSColor(Skin.dim), range: NSRange(sp.lowerBound..., in: m.text))
+            }
+            return s
+        }
+    }
+}
+
+/// The views the editor lays over its text for the pseudocode: a blur band per blurred run near the visible rect, one ink
+/// view for every mark, the caret and the pill. A long file has dozens of runs and each band costs the window server a
+/// blur pass, so only the runs within a screen of what shows get theirs; scrolling brings in the rest.
 @MainActor
 final class VeilOverlay {
     private unowned let textView: CodeTextView
-    private var shown: [Veil] = []
+    private var shown = PseudoLayout()
     private var pill: ClosedRange<Int>?
     private var onPill: (() -> Void)?
-    /// The band and card of each veil in `shown` that is near the visible rect, by its index there.
-    private var placed: [Int: [NSView]] = [:]
+    /// The band of each blurred run in `shown` that is near the visible rect, by its index in `shown.bands`.
+    private var placed: [Int: BlurBand] = [:]
+    private lazy var ink: PseudoInkView = {
+        let v = PseudoInkView(frame: textView.bounds)
+        v.textView = textView
+        v.autoresizingMask = [.width, .height]
+        return v
+    }()
     private var pillView: NSView?
     private var caretView: NSView?
     private var width: CGFloat = 0
 
     init(textView: CodeTextView) { self.textView = textView }
 
-    /// The blurred veils to show. Unchanged veils leave the views alone, but those that came near the visible rect get theirs.
-    func show(_ veils: [Veil]) {
+    /// The layout to show. An unchanged one leaves the views alone, but runs that came near the visible rect get their bands.
+    func show(_ layout: PseudoLayout) {
         let width = textView.bounds.width
-        guard veils != shown || width != self.width else { return place() }
-        shown = veils
+        guard layout != shown || width != self.width else { return place() }
+        shown = layout
         self.width = width
-        placed.values.joined().forEach { $0.removeFromSuperview() }
+        placed.values.forEach { $0.removeFromSuperview() }
         placed = [:]
+        if ink.superview == nil { textView.addSubview(ink) }
+        ink.marks = layout.marks
         place()
         placePill()
         textView.redraw()
     }
 
-    /// The text scrolled: blocks coming near the visible rect get their views, those far from it lose them.
+    /// The text scrolled: runs coming near the visible rect get their bands, those far from it lose them.
     func scrolled() { place() }
 
     private func place() {
         let visible = textView.visibleRect
         let near = visible.insetBy(dx: 0, dy: -visible.height)
-        for (i, v) in shown.enumerated() {
-            let first = textView.rowRect(line: v.from), last = textView.rowRect(line: v.to)
+        for (i, r) in shown.bands.enumerated() {
+            let first = textView.rowRect(line: r.lowerBound), last = textView.rowRect(line: r.upperBound)
             let rect = NSRect(x: 0, y: first.minY, width: width, height: last.maxY - first.minY)
             if !rect.intersects(near) {
-                placed.removeValue(forKey: i)?.forEach { $0.removeFromSuperview() }
+                placed.removeValue(forKey: i)?.removeFromSuperview()
             } else if placed[i] == nil {
-                placed[i] = views(v, band: rect)
+                let band = BlurBand(frame: rect)
+                // Below every other overlay: the pseudocode, the caret and the pill stay sharp over the blur.
+                textView.addSubview(band, positioned: .below, relativeTo: nil)
+                placed[i] = band
             }
         }
     }
 
-    private func views(_ v: Veil, band rect: NSRect) -> [NSView] {
-        let band = BlurBand(frame: rect)
-        // Below every other overlay: the cards, the caret and the pill stay sharp over the blur.
-        textView.addSubview(band, positioned: .below, relativeTo: nil)
-        guard let summary = v.summary else { return [band] }
-        let rowH = Skin.codeLineH
-        let inset = CGFloat(Tuning.Veil.cardInset), trail = CGFloat(Tuning.Veil.cardTrail)
-        // The card is as tall as its text, centred on the row, so the host is taller than the row to hold it.
-        let pad: CGFloat = 4
-        let host = OverlayHost(rootView: VeilCard(kind: v.kind, summary: summary, hint: v.hint)
-            .frame(width: max(0, width - inset - trail), height: rowH + 2 * pad, alignment: .leading))
-        host.frame = NSRect(x: inset, y: rect.minY - pad, width: max(0, width - inset - trail), height: rowH + 2 * pad)
-        // Over the bands, under the caret and the pill.
-        if let top = caretView ?? pillView { textView.addSubview(host, positioned: .below, relativeTo: top) } else { textView.addSubview(host) }
-        return [band, host]
-    }
-
-    /// The caret in a block that is blurred by hand stays sharp, over the blur and the card, as the design draws it.
+    /// The caret in a blurred run stays sharp, over the blur and the pseudocode.
     func showCaret(_ rect: NSRect?, line: Int, color: NSColor) {
         caretView?.removeFromSuperview()
         caretView = nil
-        guard let rect, shown.contains(where: { $0.from <= line && line <= $0.to }) else { return }
+        guard let rect, shown.bands.contains(where: { $0.contains(line) }) else { return }
         let v = NSView(frame: rect)
         v.wantsLayer = true
         v.layer?.backgroundColor = color.cgColor

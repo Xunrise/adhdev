@@ -118,7 +118,7 @@ final class WorkbenchModel {
     /// The caret line's trailing text: the blame, unless another source has something to say there. Not while inserting or
     /// selecting lines, as in the design.
     var caretText: String? {
-        projection == nil && vimMode == .normal ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil
+        vimMode == .normal ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil
     }
 
     // MARK: Who wrote it
@@ -163,26 +163,24 @@ final class WorkbenchModel {
         }
     }
 
-    // MARK: Pseudocode view
+    // MARK: Pseudocode view (see WorkbenchVeils.swift for the runs and PseudoEdit.swift for editing it)
 
-    /// Code: the shell has no zoom control (summaries return as blur in a later story), so the editor is always the code.
-    var zoom: Zoom = .code { didSet { if zoom != oldValue { toggled = []; reproject() } } }
-    /// Rows the reader opened or closed against the zoom, until the zoom changes.
-    private(set) var toggled: Set<String> = []
-    private(set) var pseudo: PseudoTree? { didSet { refreshVeils() } }
-    /// Where the pseudocode came from, for the zoom bar.
+    /// One zoom for the whole editor. A zoom has its own runs, so what the reader turned sharp is dropped with it.
+    var zoom: Zoom = .steps { didSet { if zoom != oldValue { veilStates = [:] } } }
+    /// Claude's sections, items and steps for the open file; nil until they are in, and again after a manual edit.
+    var pseudo: PseudoTree? { didSet { veilStates[openPath] = nil } }
+    /// Where the pseudocode came from, for the status line.
     private(set) var pseudoSource = ""
-    private(set) var projection: Projection?
     @ObservationIgnored private var pseudoTask: Task<Void, Never>?
+    /// What the editor draws: runs and their pseudocode, laid out again whenever one of their inputs changes.
+    var layout = PseudoLayout()
 
     // MARK: Blur (see WorkbenchVeils.swift)
 
     /// The reader's pieces of the open file, as the daemon keeps them.
-    var pieces: [Piece] = [] { didSet { refreshVeils() } }
-    /// What the reader did to each file's veils: the eye, za, zR, zM.
-    var veilStates: [String: VeilState] = [:]
-    /// The open file's veils: pieces first, then Claude's blocks that do not touch one.
-    var veils: [Veil] = []
+    var pieces: [Piece] = [] { didSet { refreshLayout() } }
+    /// The runs the reader turned sharp, per file: the eye and za.
+    var veilStates: [String: VeilState] = [:] { didSet { refreshLayout() } }
 
     /// wishlang writing (see WishSession.swift and WorkbenchWish.swift); inactive unless the repo has a `wish.toml`.
     let wish = WishSession()
@@ -428,8 +426,6 @@ final class WorkbenchModel {
     }
 
     func caretMoved(to offset: Int) {
-        // In the pseudo view the editor's offsets are display offsets: keep the last source caret and show no hover.
-        guard projection == nil else { hoverTask?.cancel(); hover = nil; return }
         caret = offset
         intel.caretMoved(to: offset)
         hoverTask?.cancel()
@@ -573,82 +569,45 @@ final class WorkbenchModel {
 
     // MARK: Seams for the pseudo view
 
-    private func fileOpened() { toggled = []; requestPseudo() }
-    private func fileSaved() { requestPseudo() }
+    private func fileOpened() { requestPseudo() }
+    /// A tree that is still there matches the buffer (an edit drops it), so only a missing one is asked for again.
+    private func fileSaved() { if pseudo == nil { requestPseudo() } }
     private func textEdited() {
         // An edit moves the line numbers Claude's ranges rest on, so they go; saving asks again.
-        if pseudo != nil { pseudo = nil; pseudoSource = "indentation · edited, :w to re-summarise" }
+        guard pseudo != nil else { return }
+        pseudo = nil
+        pseudoSource = "edited, :w to re-summarise"
     }
 
     var lines: [String] { text.components(separatedBy: "\n") }
 
-    private func reproject() {
-        guard zoom != .code else { projection = nil; return }
-        let tree = pseudo ?? PseudoRanges.indentation(lines, summary: (openPath as NSString).lastPathComponent)
-        projection = Projection.build(lines: lines, tree: tree, zoom: zoom, toggled: toggled)
-    }
-
-    func toggle(_ id: String) {
-        if toggled.contains(id) { toggled.remove(id) } else { toggled.insert(id) }
-        reproject()
-    }
-
-    /// `summarised by Claude`'s answer, or indentation blocks standing in while it is awaited or when it can't be used.
-    /// The daemon reads the saved file, so a buffer edited meanwhile makes the answer stale and it is dropped.
+    /// Claude's pseudocode for the saved file: plain code shows until it arrives. The daemon reads the saved file, so a
+    /// buffer edited meanwhile makes the answer stale and it is dropped.
     private func requestPseudo() {
         pseudoTask?.cancel()
         pseudo = nil
-        pseudoSource = "indentation · waiting for Claude"
-        reproject()
+        pseudoSource = "waiting for Claude"
         let path = openPath
         struct Summary: Decodable { let summary: String; let nodes: [PseudoNode]; let secs: Double?; let cached: Bool? }
         pseudoTask = Task {
             do {
                 let r = try await api.tool("pseudo.summarise", ["path": path, "ticket": ticket], as: Summary.self)
                 guard !Task.isCancelled, path == openPath, !dirty else { return }
-                // Snapping parses the whole file again: off the main thread, as `refreshSyntax` does.
-                let buffer = text
-                let snapped = await Task.detached(priority: .userInitiated) { Syntax.snap(r.nodes, text: buffer, path: path) }.value
-                guard !Task.isCancelled, path == openPath, !dirty, buffer == text else { return }
-                let nodes = PseudoRanges.validate(snapped ?? r.nodes, within: 1, lines.count)
-                guard !nodes.isEmpty else { pseudoSource = "indentation · Claude's ranges didn't fit"; reproject(); return }
+                let nodes = PseudoRanges.validate(r.nodes, within: 1, lines.count)
+                guard !nodes.isEmpty else { pseudoSource = "Claude's ranges didn't fit"; return }
                 pseudo = PseudoTree(summary: r.summary, nodes: nodes)
                 pseudoSource = "Claude · " + (r.cached == true ? "cached" : String(format: "%.0fs", r.secs ?? 0))
             } catch {
                 guard !Task.isCancelled, path == openPath else { return }
-                pseudoSource = "indentation · Claude failed: \(String(error.localizedDescription.prefix(80)))"
+                pseudoSource = "Claude failed: \(String(error.localizedDescription.prefix(80)))"
             }
-            reproject()
         }
-    }
-
-    /// What a gutter row shows: the source line it stands for (a summary row shows where its range starts), and its marks.
-    func gutter(displayLine n: Int) -> (number: Int, summary: Bool, test: String?, error: Bool)? {
-        guard let projection else { return (n, false, testLines[n], errorLines.contains(n)) }
-        guard n - 1 < projection.rows.count else { return nil }
-        let row = projection.rows[n - 1]
-        let source = row.line + 1
-        let summary: Bool = if case .code = row.kind { false } else { true }
-        // A summary that starts on `#[test]` stands for the test on the next line.
-        return (source, summary, testLines[source] ?? (summary ? testLines[source + 1] : nil), errorLines.contains(source))
-    }
-
-    /// ⌘-click and the like: a display offset as a source offset, nil where no source text is under it.
-    func sourceOffset(forDisplay offset: Int) -> Int? {
-        guard let projection else { return offset }
-        return projection.sourceOffset(forDisplay: offset, lineStarts: lineStarts)
-    }
-
-    /// Double-click on a code row: edit it at Code zoom, at the same spot.
-    func showCode(at sourceOffset: Int) {
-        zoom = .code
-        pendingSelection = NSRange(location: sourceOffset, length: 0)
     }
 
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<file[:line]>,…` opens those one second apart (what the spots remember), or `ADHDEV_WB_OPEN_GAP=<seconds>` apart.
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (File, Sections, Steps, Code); `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<file[:line]>,…` opens those one second apart (what the spots remember), or `ADHDEV_WB_OPEN_GAP=<seconds>` apart.
     private func applyDebug(_ env: [String: String]) {
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
@@ -657,18 +616,7 @@ final class WorkbenchModel {
         if env["ADHDEV_WB_DEFINE"] == "1" {
             Task { try? await Task.sleep(for: .seconds(6)); await definition(at: caret) }
         }
-        if let z = env["ADHDEV_WB_ZOOM"].flatMap(Int.init).flatMap({ Zoom(rawValue: $0 - 1) }) { zoom = z; if z != .code { pendingSelection = nil } }
-        // Once the summary (or its fallback) is in: `TOGGLE` clicks those display rows (1-based, comma-separated),
-        // `EDIT` double-clicks that display row.
-        let toggles = env["ADHDEV_WB_TOGGLE"]?.split(separator: ",").compactMap { Int($0) } ?? []
-        let edit = env["ADHDEV_WB_EDIT"].flatMap(Int.init)
-        if !toggles.isEmpty || edit != nil {
-            Task {
-                for _ in 0..<120 where pseudoSource.hasPrefix("indentation · waiting") { try? await Task.sleep(for: .milliseconds(500)) }
-                for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
-                if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
-            }
-        }
+        if let z = env["ADHDEV_WB_ZOOM"].flatMap(Int.init).flatMap({ Zoom(rawValue: $0 - 1) }) { zoom = z }
         if let list = env["ADHDEV_WB_OPEN"]?.split(separator: ",") {
             Task {
                 for f in list {
@@ -690,8 +638,4 @@ final class WorkbenchModel {
         }
     }
     #endif
-}
-
-private extension Array {
-    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }

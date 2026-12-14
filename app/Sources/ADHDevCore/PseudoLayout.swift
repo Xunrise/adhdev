@@ -80,7 +80,7 @@ public struct PseudoLayout: Equatable, Sendable {
 
         for v in firm where v.from <= v.to && v.to < n {
             let first = firstText(v.lines)
-            run(v.lines, [Mark(line: v.from, col: indent(lines[first]), text: v.summary ?? "", style: .step, id: nil)])
+            run(v.lines, [Mark(line: v.from, col: indent(lines[first]), text: v.summary, style: .step, id: nil)])
         }
         guard zoom != .code, let tree else { return out }
 

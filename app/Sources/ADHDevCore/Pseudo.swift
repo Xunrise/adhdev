@@ -52,36 +52,6 @@ public enum PseudoRanges {
         }
         return out
     }
-
-    /// Fallback used while Claude hasn't answered, or when its ranges don't fit: indentation blocks.
-    /// A line followed by deeper-indented lines opens a block (nested up to three levels); a closing bracket line joins it.
-    public static func indentation(_ lines: [String], summary: String) -> PseudoTree {
-        func indentOf(_ l: String) -> Int? {
-            l.allSatisfy(\.isWhitespace) ? nil : l.prefix(while: { $0 == " " || $0 == "\t" }).count
-        }
-        func blocks(_ lo: Int, _ hi: Int, depth: Int) -> [PseudoNode] {
-            var out: [PseudoNode] = []
-            var i = lo
-            while i <= hi {
-                guard let base = indentOf(lines[i]) else { i += 1; continue }
-                var last = i
-                var j = i + 1
-                while j <= hi, indentOf(lines[j]).map({ $0 > base }) ?? true {
-                    if indentOf(lines[j]) != nil { last = j }
-                    j += 1
-                }
-                guard last > i else { i += 1; continue }
-                if last + 1 <= hi, indentOf(lines[last + 1]) == base,
-                   let first = lines[last + 1].first(where: { !$0.isWhitespace }), "})]".contains(first) { last += 1 }
-                let kids = depth < 3 ? blocks(i + 1, last, depth: depth + 1) : []
-                let title = lines[i].trimmingCharacters(in: .whitespaces)
-                out.append(PseudoNode(start: i + 1, end: last + 1, summary: title, children: kids))
-                i = last + 1
-            }
-            return out
-        }
-        return PseudoTree(summary: summary, nodes: blocks(0, lines.count - 1, depth: 1))
-    }
 }
 
 /// A step as `pseudo.rewrite` returns it: lines counted in the rewritten code, 1 being its first line.

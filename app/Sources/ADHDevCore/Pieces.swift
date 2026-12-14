@@ -37,10 +37,10 @@ public struct Piece: Equatable, Sendable, Decodable {
 }
 
 public enum Pieces {
-    /// A veil per piece that can still be found, blurred whole (first line too) under its summary.
+    /// A firm run per piece that can still be found, blurred whole (first line too) under its summary.
     public static func veils(_ pieces: [Piece], lines: [String]) -> [Veil] {
         pieces.compactMap { p in
-            p.placed(in: lines).map { Veil(kind: .piece, sig: $0.lowerBound, from: $0.lowerBound, to: $0.upperBound, summary: p.card) }
+            p.placed(in: lines).map { Veil(kind: .piece, from: $0.lowerBound, to: $0.upperBound, summary: p.card) }
         }
     }
 

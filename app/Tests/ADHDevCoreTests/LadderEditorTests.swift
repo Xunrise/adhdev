@@ -17,108 +17,6 @@ private func node(_ s: Int, _ e: Int, _ kids: [PseudoNode] = []) -> PseudoNode {
     PseudoNode(start: s, end: e, summary: "n\(s)", children: kids)
 }
 
-struct ProjectionTests {
-    let java = lines((try? fixture("PaymentService", "java")) ?? "")
-
-    private func project(_ zoom: Zoom, _ toggled: Set<String> = []) throws -> Projection {
-        let t = try tree("payment-service-pseudo")
-        return Projection.build(lines: lines(try fixture("PaymentService", "java")), tree: t, zoom: zoom, toggled: toggled)
-    }
-
-    @Test func fileZoomShowsOnlyTheFileLine() throws {
-        let p = try project(.file)
-        #expect(p.rows.count == 1)
-        #expect(p.text == "▸ Payment service: validates, fraud-checks and books payments; totals and settles held ones.")
-    }
-
-    @Test func nodeIsOpenWhenDepthIsBelowZoom() throws {
-        let sections = try project(.sections)
-        // File line, then the four sections, closed; the lines between sections are bare blanks or brackets or imports.
-        let summaries = sections.rows.filter { if case .summary = $0.kind { return true } else { return false } }
-        #expect(summaries.map(\.depth) == [0, 1, 1, 1, 1])
-        #expect(summaries.dropFirst().allSatisfy { $0.kind == .summary(open: false) })
-        let steps = try project(.steps)
-        #expect(steps.rows.contains { $0.depth == 2 && $0.kind == .summary(open: false) || $0.depth == 2 && $0.kind == .summary(open: true) })
-    }
-
-    @Test func aCodeRowMapsBackToTheSourceAndSummaryRowsDoNot() throws {
-        let src = "a {\n  x\n}\n"
-        let starts = TextLines.starts(src)
-        let p = Projection.build(lines: lines(src), tree: PseudoTree(summary: "f", nodes: [node(1, 3)]), zoom: .steps, toggled: [])
-        let code = try #require(p.rows.first { $0.kind == .code && $0.line == 1 })
-        #expect(p.sourceOffset(forDisplay: code.range.location + 1, lineStarts: starts) == 4 + 1)
-        #expect(p.sourceOffset(forDisplay: 0, lineStarts: starts) == nil)
-    }
-
-    @Test func clickingFlipsOneNodeAndTheFlipSurvivesOtherToggles() throws {
-        let base = try project(.sections)
-        let first = try #require(base.rows.first { $0.depth == 1 && $0.id != nil && $0.kind == .summary(open: false) })
-        let id = try #require(first.id)
-        let opened = try project(.sections, [id])
-        #expect(opened.rows.count > base.rows.count)
-        #expect(opened.rows.first { $0.id == id }?.kind == .summary(open: true))
-        // The rest keeps its ids when this one is open: toggling a later node still hits that node.
-        let later = try #require(base.rows.last { $0.depth == 1 && $0.id != nil })
-        let both = try project(.sections, [id, try #require(later.id)])
-        #expect(both.rows.first { $0.id == later.id }?.kind == .summary(open: true))
-        // At a higher zoom a toggle closes an open node.
-        let closed = try project(.steps, [id])
-        #expect(closed.rows.first { $0.id == id }?.kind == .summary(open: false))
-    }
-
-    @Test func uncoveredLinesBecomeOneClosedGapRowThatOpensOnClick() throws {
-        // Section 18..31 has children 21..25 and 27..31; lines 18-20 are uncovered, line 26 is blank.
-        let p = try project(.sections, ["r.0"])
-        let gap = try #require(p.rows.first { $0.id?.hasPrefix("r.0.g") == true })
-        #expect(gap.kind == .gap(open: false))
-        #expect(gap.line == 17)
-        #expect((p.text as NSString).substring(with: gap.range).hasSuffix("⋯ 3 lines"))
-        let opened = try project(.sections, ["r.0", try #require(gap.id)])
-        let code = opened.rows.filter { $0.kind == .code }
-        #expect(code.map(\.line) == [17, 18, 19])
-        #expect((opened.text as NSString).substring(with: code[1].range) == java[18])
-    }
-
-    @Test func gapsOfBlanksAndBracketsAreDropped() {
-        let src = ["a {", "", "    }", "", "b {", "  x = 1", "}"]
-        let t = PseudoTree(summary: "f", nodes: [node(1, 2), node(5, 7)])
-        let rows = Projection.build(lines: src, tree: t, zoom: .sections, toggled: []).rows
-        // Line 3-4 sit between the two sections: a blank and a bracket, so no gap row.
-        #expect(rows.allSatisfy { if case .gap = $0.kind { return false } else { return true } })
-        let withCode = Projection.build(lines: ["a {", "x", "b {", "  y", "}"], tree: PseudoTree(summary: "f", nodes: [node(1, 1), node(3, 5)]), zoom: .sections, toggled: [])
-        #expect(withCode.rows.filter { if case .gap = $0.kind { return true } else { return false } }.count == 1)
-    }
-
-    @Test func rangesAreUTF16WithNonASCIIText() {
-        let src = ["let s = \"héllo 😀\"", "let t = 1"]
-        let t = PseudoTree(summary: "naïve 😀 file", nodes: [PseudoNode(start: 1, end: 2, summary: "ünïcode 😀")])
-        let p = Projection.build(lines: src, tree: t, zoom: .code, toggled: [])
-        let ns = p.text as NSString
-        #expect(p.rows.map { ns.substring(with: $0.range) } == ["▾ naïve 😀 file", "  ▾ ünïcode 😀", src[0], src[1]])
-        // 😀 is two UTF-16 units: the mark length counts units, not characters.
-        #expect(p.rows[0].markLength == 2)
-        #expect(p.rows[1].range.length == ("  ▾ ünïcode 😀" as NSString).length)
-        #expect(p.rows[3].range.location + p.rows[3].range.length == ns.length)
-    }
-
-    @Test func rowAtFindsTheRowAnOffsetFallsOn() throws {
-        let p = try project(.sections)
-        for (i, r) in p.rows.enumerated() {
-            #expect(p.row(at: r.range.location) == r)
-            #expect(p.row(at: r.range.location + r.range.length) == r)   // the newline belongs to its row
-            #expect(p.rows.firstIndex(of: p.row(at: r.range.location)!) == i)
-        }
-        #expect(p.row(at: -1) == nil)
-    }
-
-    @Test func summaryRowsCarryTheirStartLine() throws {
-        let p = try project(.sections)
-        let t = try tree("payment-service-pseudo")
-        let summaries = p.rows.filter { if case .summary = $0.kind { return $0.depth == 1 } else { return false } }
-        #expect(summaries.map(\.line) == t.nodes.map { $0.start - 1 })
-    }
-}
-
 struct PseudoRangesTests {
     @Test func claudesRealRangesValidateAsTheyAre() throws {
         let t = try tree("payment-service-pseudo")
@@ -139,23 +37,6 @@ struct PseudoRangesTests {
     @Test func rangesLeavingTheirParentAreDroppedWithTheirChildren() {
         let parent = node(3, 6, [node(4, 5), node(5, 9, [node(6, 7)]), node(2, 4)])
         #expect(PseudoRanges.validate([parent], within: 1, 10) == [node(3, 6, [node(4, 5)])])
-    }
-
-    @Test func indentationFallbackNestsBlocksAndKeepsTheClosingBracket() {
-        let src = lines("""
-        fn a() {
-            if x {
-                y();
-            }
-            z();
-        }
-        let b = 1;
-        """)
-        let t = PseudoRanges.indentation(src, summary: "file")
-        #expect(t.summary == "file")
-        #expect(t.nodes == [PseudoNode(start: 1, end: 6, summary: "fn a() {", children: [
-            PseudoNode(start: 2, end: 4, summary: "if x {"),
-        ])])
     }
 }
 

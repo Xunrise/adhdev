@@ -97,8 +97,7 @@ struct TuningTests {
 
     @Test func veil() {
         typealias T = Tuning.Veil
-        #expect([T.blurRadius, T.opacity] == [3.5, 0.42] && T.shortBlock == 3)
-        #expect([T.cardBarWidth, T.cardFontSize, T.cardInset, T.cardTrail, T.cardCover, T.cardRadius] == [2, 12.5, 4, 16, 0.94, 3])
+        #expect([T.blurRadius, T.opacity, T.markCover] == [3.5, 0.42, 0.55])
         #expect([T.eyeSize, T.eyeBlurred, T.pillFontSize, T.pillTrail] == [9, 0.8, 11.5, 16])
     }
 

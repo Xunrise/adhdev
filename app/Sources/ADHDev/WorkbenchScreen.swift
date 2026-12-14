@@ -51,7 +51,7 @@ struct WorkbenchScreen: View {
         .task(id: ticket + "|" + (ws.repoChoice[ticket] ?? "")) {
             ws.enter(ticket)
             shownMode = ws.mode(ticket)
-            ws.keys.bindBlur(allSharp: false)
+            ws.keys.bindBlur()
             await model.load(ticket: ticket, recentProjects: store.recent.map(\.project), choice: ws.repoChoice[ticket])
             ws.keys.bindWish(model.wish.active ? model.wish : nil)
             ws.keys.bindLanguages(model)
@@ -72,7 +72,6 @@ struct WorkbenchScreen: View {
             applyDebug()
             #endif
         }
-        .onChange(of: model.veilState.all) { _, all in ws.keys.bindBlur(allSharp: all) }
         .onChange(of: ws.mode(ticket)) { _, new in
             guard new != shownMode else { return }
             capture(shownMode)
@@ -229,8 +228,8 @@ struct WorkbenchScreen: View {
                     Text("· \(w.view)").foregroundStyle(Skin.faint)
                 }
                 .font(Skin.caption).lineLimit(1).frame(maxWidth: Tuning.Wish.statusW, alignment: .trailing)
-            // Where the summaries came from: Claude, its cache, or the indentation standing in.
-            } else if !model.veilState.all, !model.pseudoSource.isEmpty { Text(model.pseudoSource).font(Skin.caption).foregroundStyle(Skin.faint).lineLimit(1) }
+            // The zoom, and where the pseudocode came from: Claude, its cache, or what it is waiting for.
+            } else if !model.pseudoSource.isEmpty { Text("\(model.zoom.label) · \(model.pseudoSource)").font(Skin.caption).foregroundStyle(Skin.faint).lineLimit(1) }
             if model.showWho {
                 HStack(spacing: 8) {
                     HStack(spacing: 3) { Rectangle().fill(Skin.blue).frame(width: 2, height: 10); Text("Claude") }

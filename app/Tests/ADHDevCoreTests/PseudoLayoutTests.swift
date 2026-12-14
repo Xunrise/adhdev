@@ -78,7 +78,7 @@ struct PseudoLayoutTests {
     }
 
     @Test func firmRunsAreDrawnAsStepsAndWinOverClaudesRuns() {
-        let piece = Veil(kind: .piece, sig: 4, from: 4, to: 5, summary: "mine")
+        let piece = Veil(kind: .piece, from: 4, to: 5, summary: "mine")
         let l = layout(.steps, firm: [piece])
         #expect(l.bands == [4...5, 3...3, 7...7])
         #expect(marks(l).contains("4:4 mine") && !marks(l).contains("4:4 if x > 3"))

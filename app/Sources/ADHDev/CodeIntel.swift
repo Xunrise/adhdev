@@ -64,9 +64,9 @@ final class CodeIntel {
 
     // MARK: Plumbing
 
-    /// The open file's server, ready, outside the pseudo view (whose offsets are not the file's).
+    /// The open file's server, ready.
     private var server: LSPHub.Server? {
-        guard let m = model, m.projection == nil, !m.openPath.isEmpty else { return nil }
+        guard let m = model, !m.openPath.isEmpty else { return nil }
         return m.hub.ready(for: m.openPath)
     }
 
@@ -266,7 +266,7 @@ final class CodeIntel {
 
     /// `]d` `[d`: the caret to the next or previous problem of the file, round its end.
     func jumpDiagnostic(forward: Bool, in tv: CodeTextView) {
-        guard let m = model, m.projection == nil else { return }
+        guard let m = model else { return }
         let from = position(tv.caretOffset)
         guard let to = LSP.nextDiagnostic(from: from, in: m.diagnostics.map { .init(line: $0.line, character: $0.character) }, forward: forward) else { return }
         tv.place(caret: offset(to))
@@ -334,7 +334,7 @@ final class CodeIntel {
         for f in edit {
             guard let path = s.path(ofURI: f.uri) else { continue }
             if path == m.openPath {
-                if let tv = m.editor, m.projection == nil { tv.apply(f.edits) } else { m.edited(LSP.apply(f.edits, to: m.text)) }
+                if let tv = m.editor { tv.apply(f.edits) } else { m.edited(LSP.apply(f.edits, to: m.text)) }
             } else {
                 let url = root.appendingPathComponent(path)
                 guard let old = try? String(contentsOf: url, encoding: .utf8) else { continue }

@@ -308,21 +308,13 @@ public enum Tuning {
         public static let deletedTickW = 6.0
     }
 
-    /// Summaries over code: a block Claude summarised is blurred under a one-line card.
+    /// Pseudocode over blurred code: the blur, and how much of the page colour backs each line of pseudocode.
     public enum Veil {
         /// Blur radius in points, and how much of the code's own ink shows through the blur.
         public static let blurRadius = 3.5
         public static let opacity = 0.42
-        /// A body of this many lines or fewer (calls and braces aside) already reads well and stays sharp.
-        public static let shortBlock = 3
-        /// The card, as the design draws it: accent bar width, text size, the inset from the editor's text, the gap to the
-        /// editor's right edge, how much of the page colour it covers the blur with, its corner radius.
-        public static let cardBarWidth = 2.0
-        public static let cardFontSize = 12.5
-        public static let cardInset = 4.0
-        public static let cardTrail = 16.0
-        public static let cardCover = 0.94
-        public static let cardRadius = 3.0
+        /// How much of the page colour backs a pseudocode line, so the blurred code does not show through its letters.
+        public static let markCover = 0.55
         /// The gutter eye: its symbol size, and how much of its colour shows while the block is blurred.
         public static let eyeSize = 9.0
         public static let eyeBlurred = 0.8

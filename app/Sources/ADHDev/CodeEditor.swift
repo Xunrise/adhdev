@@ -82,9 +82,7 @@ struct CodeEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: NSViewRepresentableContext<CodeEditor>) {
         guard let tv = scroll.documentView as? CodeTextView, let storage = tv.textStorage else { return }
-        let projection = model.projection
-        tv.isEditable = projection == nil
-        let display = projection?.text ?? model.text
+        let display = model.text
         // `shown` is what the text view holds, kept as a Swift string: comparing with the view's bridged `string` is slow.
         if display != context.coordinator.shown || (tv.string as NSString).length != display.utf16.count {
             tv.string = display
@@ -96,14 +94,14 @@ struct CodeEditor: NSViewRepresentable {
         }
         // Attributes are laid on again only when what they show changed: a caret move or a keystroke changes neither (the
         // typed text keeps its neighbours' colours until the new tokens are in), and a repaint lays the whole text out.
-        let key = Coordinator.PaintKey(projected: projection?.text, tokens: model.tokens, diagnostics: model.diagnostics)
+        let key = Coordinator.PaintKey(tokens: model.tokens, diagnostics: model.diagnostics)
         if context.coordinator.painted != key {
             context.coordinator.painted = key
             context.coordinator.hinted = nil
-            if let projection { paint(projection, storage) } else { paint(storage) }
+            paint(storage)
         }
         // Inlay hints make room for themselves by kerning the character before them; the text stays the file's.
-        let hints = projection == nil ? model.intel.hints : []
+        let hints = model.intel.hints
         if context.coordinator.hinted != hints {
             context.coordinator.hinted = hints
             tv.showHints(hints)
@@ -111,7 +109,7 @@ struct CodeEditor: NSViewRepresentable {
         // The cards at the caret follow what the server answered.
         _ = (model.intel.completion?.index, model.intel.completion?.shown.count, model.intel.signature, model.intel.list?.index, model.intel.list?.rows.count)
         tv.intelOverlay.place()
-        tv.veilOverlay.show(projection == nil && !model.veilState.all ? model.blurredVeils : [])
+        tv.veilOverlay.show(model.layout)
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
             model.pendingSelection = nil
             tv.window?.makeFirstResponder(tv)
@@ -162,50 +160,12 @@ struct CodeEditor: NSViewRepresentable {
         storage.endEditing()
     }
 
-    /// Pseudo rows: summaries in a reading face with their marks muted, the file's own line in the primary colour,
-    /// gap rows quiet, and code rows with their token colours.
-    private func paint(_ p: Projection, _ storage: NSTextStorage) {
-        let all = NSRange(location: 0, length: storage.length)
-        storage.beginEditing()
-        storage.setAttributes(CodeTextView.base, range: all)
-        let starts = model.lineStarts, tokens = model.tokens
-        let summaryFont = Skin.nsSans(13.5)
-        for row in p.rows where NSMaxRange(row.range) <= storage.length {
-            switch row.kind {
-            case .summary, .gap:
-                let isGap: Bool = if case .gap = row.kind { true } else { false }
-                let ink = isGap ? Skin.dim : row.depth == 0 ? Skin.blue : Skin.ink
-                storage.addAttributes([.foregroundColor: NSColor(ink), .font: isGap ? CodeTextView.font : summaryFont], range: row.range)
-                storage.addAttributes([.foregroundColor: NSColor(Skin.dim), .font: CodeTextView.font],
-                                      range: NSRange(location: row.range.location, length: min(row.markLength, row.range.length)))
-            case .code:
-                storage.addAttribute(.foregroundColor, value: NSColor(Skin.ink).withAlphaComponent(0.75), range: row.range)
-                guard row.line < starts.count else { continue }
-                let src = NSRange(location: starts[row.line], length: row.range.length)
-                // Tokens are sorted by start; the first that can touch this line, by binary search.
-                var lo = 0, hi = tokens.count
-                while lo < hi { let mid = (lo + hi) / 2; if NSMaxRange(tokens[mid].range) <= src.location { lo = mid + 1 } else { hi = mid } }
-                var i = lo
-                while i < tokens.count, tokens[i].range.location < NSMaxRange(src) {
-                    let part = NSIntersectionRange(tokens[i].range, src)
-                    if part.length > 0 {
-                        storage.addAttribute(.foregroundColor, value: NSColor(Skin.token(tokens[i].kind)),
-                                             range: NSRange(location: row.range.location + part.location - src.location, length: part.length))
-                    }
-                    i += 1
-                }
-            }
-        }
-        storage.endEditing()
-    }
-
     final class Coordinator: NSObject, NSTextViewDelegate {
         let model: WorkbenchModel
         weak var ruler: LineRuler?
         var scrollObservers: [Any] = []
         /// What the text storage's attributes were last painted from.
         struct PaintKey: Equatable {
-            let projected: String?
             let tokens: [Syntax.Highlight]
             let diagnostics: [LSPClient.Diagnostic]
         }
@@ -215,7 +175,7 @@ struct CodeEditor: NSViewRepresentable {
         init(model: WorkbenchModel) { self.model = model }
 
         func textDidChange(_ n: Notification) {
-            guard let tv = n.object as? CodeTextView, tv.isEditable else { return }
+            guard let tv = n.object as? CodeTextView else { return }
             tv.refreshLineStarts()
             MainActor.assumeIsolated {
                 model.edited(tv.string)
@@ -287,7 +247,7 @@ final class CodeTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        if let model, model.projection == nil {
+        if let model {
             let sources = model.markSources
             let first = max(0, Int((rect.minY - textContainerOrigin.y) / Skin.codeLineH))
             let last = min(lineStarts.count - 1, Int((rect.maxY - textContainerOrigin.y) / Skin.codeLineH))
@@ -389,7 +349,7 @@ final class CodeTextView: NSTextView {
 
     /// `✦ Name` at the end of a line, right-aligned in blue: the names the next cycle will generate. Not under a blur.
     private func drawEndTexts(in dirty: NSRect) {
-        guard let model, model.projection == nil else { return }
+        guard let model else { return }
         let sources = model.markSources
         let first = max(0, Int((dirty.minY - textContainerOrigin.y) / Skin.codeLineH))
         let last = min(lineStarts.count - 1, Int((dirty.maxY - textContainerOrigin.y) / Skin.codeLineH))
@@ -398,7 +358,7 @@ final class CodeTextView: NSTextView {
         style.lineBreakMode = .byTruncatingTail
         for line in first...last {
             guard let text = sources.lazy.compactMap({ $0.endText(line: line) }).first,
-                  !(model.veil(covering: line).map(model.isBlurred) ?? false) else { continue }
+                  model.layout.run(at: line)?.blurred != true else { continue }
             let label = NSAttributedString(string: text, attributes: [.font: Skin.nsSans(11.5), .paragraphStyle: style, .kern: CGFloat(Tuning.Marks.caretTextKern),
                                                                       .foregroundColor: NSColor(Skin.blue.opacity(Tuning.Wish.pendingAlpha))])
             let size = label.size()
@@ -409,21 +369,21 @@ final class CodeTextView: NSTextView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        // The bands and cards span the text's width.
-        if model != nil { veilOverlay.show(shownVeils) }
+        // The bands span the text's width.
+        if let model { veilOverlay.show(model.layout) }
     }
 
-    /// Right-click: blur the selection as one piece, blur or show the block under the pointer, remove the piece. The usual
+    /// Right-click: blur the selection as one piece, blur or show the run under the pointer, remove the piece. The usual
     /// text menu stays below them.
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
-        guard let model, keys != nil, model.projection == nil else { return menu }
+        guard let model, keys != nil else { return menu }
         let line = Int(max(0, convert(event.locationInWindow, from: nil).y - textContainerOrigin.y) / Skin.codeLineH)
         var items: [NSMenuItem] = []
         if let r = visualLines, r.contains(line) { items.append(BlockItem("Blur selection as one piece") { [weak self] in self?.blurSelection() }) }
-        if let v = model.veil(covering: line) {
-            items.append(BlockItem(model.isBlurred(v) ? "Unblur" : "Blur") { [weak model] in model?.toggle(v) })
-            if v.kind == .piece { items.append(BlockItem("Remove piece") { [weak model] in model?.removePiece(at: line) }) }
+        if let r = model.layout.run(at: line) {
+            items.append(BlockItem(r.blurred ? "Unblur" : "Blur") { [weak model] in model?.toggleRun(at: line) })
+            if model.hasPiece(at: line) { items.append(BlockItem("Remove piece") { [weak model] in model?.removePiece(at: line) }) }
         }
         guard !items.isEmpty else { return menu }
         let out = menu ?? NSMenu()
@@ -453,8 +413,8 @@ final class CodeTextView: NSTextView {
     override func keyDown(with event: NSEvent) {
         defer { syncMode() }
         // An open list or completion takes the keys first.
-        if model?.projection == nil, !hasMarkedText(), model?.intel.key(event, in: self) == true { return }
-        guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else {
+        if !hasMarkedText(), model?.intel.key(event, in: self) == true { return }
+        guard let keys, !hasMarkedText(), keys.handle(event, in: self) else {
             super.keyDown(with: event)
             model?.intel.typed(event, in: self)
             return
@@ -504,20 +464,12 @@ final class CodeTextView: NSTextView {
 
     // MARK: Mouse
 
-    /// In the pseudo view a click on a summary or gap row opens or closes it, and a double-click on a code row edits it at
-    /// Code zoom. Anywhere, ⌘-click goes to the definition.
+    /// ⌘-click goes to the definition.
     override func mouseDown(with event: NSEvent) {
         guard let model else { return super.mouseDown(with: event) }
         let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
-        if let p = model.projection, let row = p.row(at: index) {
-            if let id = row.id { model.toggle(id); return }
-            if event.clickCount == 2, let source = model.sourceOffset(forDisplay: index) {
-                model.showCode(at: source)
-                return
-            }
-        }
-        if event.modifierFlags.contains(.command), let source = model.sourceOffset(forDisplay: index) {
-            Task { @MainActor in await model.definition(at: source) }
+        if event.modifierFlags.contains(.command) {
+            Task { @MainActor in await model.definition(at: index) }
             return
         }
         super.mouseDown(with: event)
@@ -592,29 +544,28 @@ final class LineRuler: NSRulerView {
         bounds.fill()
         guard let tv = textView else { return }
         let caretLine = TextLines.line(containing: tv.selectedRange().location, starts: tv.lineStarts)
-        let sources = model.projection == nil ? model.markSources : []
+        let sources = model.markSources
         // As the prototype: an 18 pt column for marks (the caret ▌, a test ▶, an error ●), the number right-aligned
         // in the next 34 pt, then 14 pt to the code. The caret line is tinted across the gutter too.
         for l in visibleLines() {
-            guard let g = model.gutter(displayLine: l.line + 1) else { continue }
+            let number = l.line + 1, test = model.testLines[number], error = model.errorLines.contains(number)
             let row = NSRect(x: 0, y: l.y, width: width, height: l.height)
-            if let tint = sources.lazy.compactMap({ $0.tint(line: g.number - 1) }).first { NSColor(tint).setFill(); row.fill() }
+            if let tint = sources.lazy.compactMap({ $0.tint(line: l.line) }).first { NSColor(tint).setFill(); row.fill() }
             if l.line != caretLine, tv.visualLines?.contains(l.line) == true { tv.visualColor.setFill(); row.fill() }
             if l.line == caretLine, tv.selectedRange().length == 0 { NSColor(Skin.focusTint).setFill(); row.fill() }
-            let label = NSAttributedString(string: "\(g.number)", attributes: CodeTextView.base.merging(
-                [.foregroundColor: NSColor(Skin.faint).withAlphaComponent(g.summary ? 0.5 : 1)]) { _, new in new })
+            let label = NSAttributedString(string: "\(number)", attributes: CodeTextView.base.merging([.foregroundColor: NSColor(Skin.faint)]) { _, new in new })
             label.draw(with: NSRect(x: 18, y: l.y, width: 34, height: l.height).offsetBy(dx: 34 - label.size().width, dy: 0),
                        options: .usesLineFragmentOrigin)
             let mark = { (s: String, c: Color) in
                 let a = NSAttributedString(string: s, attributes: [.font: Skin.nsSans(10), .foregroundColor: NSColor(c)])
                 a.draw(at: NSPoint(x: (18 - a.size().width) / 2, y: l.y + (l.height - a.size().height) / 2))
             }
-            let marks = sources.flatMap { $0.gutter(line: g.number - 1) }
+            let marks = sources.flatMap { $0.gutter(line: l.line) }
             let eye = marks.contains { if case .eye = $0.shape { true } else { false } }
             // One thing in the first column: a test's ▶, else a source's badge (a problem, the lightbulb), else the eye or
             // the caret's ▌. The pseudo view has no sources, so its errors keep their own ●.
             let first = marks.first { switch $0.shape { case .badge, .symbol: true; default: false } }
-            if g.test != nil { mark("▶", Skin.green) }
+            if test != nil { mark("▶", Skin.green) }
             else if let first {
                 switch first.shape {
                 case .badge(let s): mark(s, first.color)
@@ -622,9 +573,9 @@ final class LineRuler: NSRulerView {
                 default: break
                 }
             }
-            else if g.error, sources.isEmpty { mark("●", Skin.red) }
+            else if error, sources.isEmpty { mark("●", Skin.red) }
             else if l.line == caretLine, !eye { mark("▌", Skin.blue) }
-            for m in marks { draw(m, row: row, hidden: g.test != nil || first != nil) }
+            for m in marks { draw(m, row: row, hidden: test != nil || first != nil) }
         }
     }
 
@@ -669,9 +620,9 @@ final class LineRuler: NSRulerView {
     /// The line under a point of the ruler, when the point is on that line's wishlang mark: 9 pt wide beside the stripe, and
     /// only beside the eye when the line has one.
     private func wishLine(at p: NSPoint) -> Int? {
-        guard model.wish.active, model.projection == nil,
+        guard model.wish.active,
               let hit = visibleLines().first(where: { p.y >= $0.y && p.y < $0.y + $0.height }) else { return nil }
-        let eye = !model.veilState.all && model.veils.contains { $0.sig == hit.line }
+        let eye = model.layout.runs.contains { $0.lines.lowerBound == hit.line }
         let from = eye ? CGFloat(Tuning.Wish.stripeX) : CGFloat(Tuning.Wish.hitFrom)
         return p.x >= from && p.x < CGFloat(Tuning.Wish.hitTo) ? hit.line : nil
     }
@@ -691,10 +642,10 @@ final class LineRuler: NSRulerView {
         let p = convert(event.locationInWindow, from: nil)
         if let line = wishLine(at: p), model.wishTells(line) != nil { model.wishPin(line: line); return }
         guard let hit = visibleLines().first(where: { p.y >= $0.y && p.y < $0.y + $0.height }) else { return }
-        if let name = model.gutter(displayLine: hit.line + 1)?.test {
+        if let name = model.testLines[hit.line + 1] {
             Task { @MainActor in await model.run(.unit, test: name) }
-        } else if p.x < 18, model.projection == nil, !model.veilState.all, let v = model.veils.first(where: { $0.sig == hit.line }), model.gutter(displayLine: hit.line + 1)?.error != true {
-            model.toggle(v)
+        } else if p.x < 18, model.layout.runs.contains(where: { $0.lines.lowerBound == hit.line }), !model.errorLines.contains(hit.line + 1) {
+            model.toggleRun(at: hit.line)
         }
     }
 
