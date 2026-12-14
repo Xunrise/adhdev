@@ -543,6 +543,12 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "review.case",
+        desc: "The ticket's Waypoint case for Review: the linked one, else one Waypoint makes from the ticket and its Claude transcripts (then linked), as {case_id, url}; {error} when Waypoint does not answer",
+        params: &[("key", "ticket key")],
+        run: |c, a| crate::waypoint::case(&c.db()?, &str_arg(&a, "key")?),
+    },
+    Tool {
         name: "session.get",
         desc: "A Claude session: repo, toplevel path, cwd, branch, state, tmux window, ticket",
         params: &[("session", "Claude session id")],
@@ -1192,6 +1198,7 @@ mod tests {
             "ticket.auto_link_meetings",
             "ticket.for_change",
             "ticket.link_case",
+            "review.case",
             "session.get",
             "palaver.projects",
             "palaver.meetings",
