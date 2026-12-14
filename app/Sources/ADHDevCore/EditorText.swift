@@ -125,13 +125,6 @@ public enum TestFunctions {
     }
 }
 
-/// Which language server may see a file: only the one for its own language.
-public enum LanguageServers {
-    public static func languageID(for path: String) -> String? {
-        (path as NSString).pathExtension == "rs" ? "rust" : nil
-    }
-}
-
 /// rust-analyzer's semantic tokens, mapped onto the highlight kinds the skin colours.
 public enum SemanticTokens {
     /// `data` is the LSP flat array of (deltaLine, deltaStart, length, type, modifiers) groups.

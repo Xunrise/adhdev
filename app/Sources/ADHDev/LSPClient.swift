@@ -21,6 +21,12 @@ final class LSPClient {
     private var pending: [Int: CheckedContinuation<Any?, Never>] = [:]
     private var versions: [String: Int] = [:]
     private(set) var tokenLegend: [String] = []
+    /// What the server said it can do: the `capabilities` object of its `initialize` answer (empty before it). Features check
+    /// it before asking (`capabilities["renameProvider"]`, `["completionProvider"]`, …).
+    private(set) var capabilities: [String: Any] = [:]
+    var isRunning: Bool { process.isRunning }
+    /// The server process ended, on its own or through `stop()`.
+    var onExit: (() -> Void)?
     var onDiagnostics: ((String, [Diagnostic]) -> Void)?
     var onProgress: ((String) -> Void)?
     var onTokensStale: (() -> Void)?
@@ -58,6 +64,8 @@ final class LSPClient {
     private func died() {
         for c in pending.values { c.resume(returning: nil) }
         pending = [:]
+        onExit?()
+        onExit = nil
     }
 
     func initialize(root: URL) async {
@@ -83,7 +91,8 @@ final class LSPClient {
                 "workspace": ["semanticTokens": ["refreshSupport": true]],
             ],
         ])
-        let provider = ((result as? [String: Any])?["capabilities"] as? [String: Any])?["semanticTokensProvider"] as? [String: Any]
+        capabilities = (result as? [String: Any])?["capabilities"] as? [String: Any] ?? [:]
+        let provider = capabilities["semanticTokensProvider"] as? [String: Any]
         tokenLegend = (provider?["legend"] as? [String: Any])?["tokenTypes"] as? [String] ?? []
         initialized = true
         notify("initialized", [:])
@@ -103,6 +112,11 @@ final class LSPClient {
     }
 
     func didSave(_ uri: String) { notify("textDocument/didSave", ["textDocument": ["uri": uri]]) }
+
+    func didClose(_ uri: String) {
+        versions[uri] = nil
+        notify("textDocument/didClose", ["textDocument": ["uri": uri]])
+    }
 
     func hover(_ uri: String, line: Int, character: Int) async -> String? {
         let r = await request("textDocument/hover", ["textDocument": ["uri": uri], "position": ["line": line, "character": character]])
@@ -126,8 +140,12 @@ final class LSPClient {
         return Location(uri: target, line: start["line"] ?? 0, character: start["character"] ?? 0)
     }
 
-    /// Any request, for servers with methods of their own (`wish/fileState`).
+    /// Any request, for servers with methods of their own (`wish/fileState`) and for the standard ones this class has no
+    /// wrapper for (`textDocument/references`, `rename`, `completion`…). The raw `result`; nil on error or a dead server.
     func call(_ method: String, _ params: [String: Any]) async -> Any? { await request(method, params) }
+
+    /// Any notification (`workspace/didChangeConfiguration`…); held until `initialize` is answered.
+    func notification(_ method: String, _ params: [String: Any]) { notify(method, params) }
 
     private func request(_ method: String, _ params: [String: Any]) async -> Any? {
         guard process.isRunning else { return nil }

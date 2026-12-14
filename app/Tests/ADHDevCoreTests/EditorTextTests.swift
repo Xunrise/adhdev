@@ -50,12 +50,6 @@ struct EditorTextTests {
         #expect(TestFunctions.find(in: "class A {\n    @Test\n    void pays() {\n    }\n}") == [3: "pays"])
     }
 
-    @Test func onlyRustFilesGoToRustAnalyzer() {
-        #expect(LanguageServers.languageID(for: "src/lib.rs") == "rust")
-        #expect(LanguageServers.languageID(for: "PaymentService.java") == nil)
-        #expect(LanguageServers.languageID(for: "README.md") == nil)
-    }
-
     @Test func semanticTokensDecodeRelativeToThePreviousToken() {
         let text = "fn main() {\n    x\n}"
         let legend = ["keyword", "function", "variable"]
