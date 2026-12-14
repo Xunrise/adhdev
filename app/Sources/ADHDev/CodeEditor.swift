@@ -41,6 +41,15 @@ struct CodeEditor: NSViewRepresentable {
         tv.textContainer?.lineFragmentPadding = 0
         tv.defaultParagraphStyle = CodeTextView.paragraph
         tv.typingAttributes = CodeTextView.base
+        // Set once: `textColor` recolours every character and the skin's colours are constants.
+        tv.textColor = NSColor(Skin.ink)
+        tv.caretBar = NSColor(Skin.blue)
+        tv.caretBlock = NSColor(Skin.blue).withAlphaComponent(0.45)
+        tv.visualColor = NSColor(Skin.selection)
+        tv.backgroundColor = NSColor(Skin.bg)
+        tv.currentLineColor = NSColor(Skin.focusTint)
+        tv.bracketColor = NSColor(Skin.ink).withAlphaComponent(0.18)
+        tv.selectedTextAttributes = [.backgroundColor: NSColor(Skin.selection)]
         scroll.documentView = tv
 
         let ruler = LineRuler(textView: tv, model: model)
@@ -71,25 +80,25 @@ struct CodeEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: NSViewRepresentableContext<CodeEditor>) {
         guard let tv = scroll.documentView as? CodeTextView, let storage = tv.textStorage else { return }
-        tv.textColor = NSColor(Skin.ink)
-        tv.caretBar = NSColor(Skin.blue)
-        tv.caretBlock = NSColor(Skin.blue).withAlphaComponent(0.45)
-        tv.visualColor = NSColor(Skin.selection)
-        tv.backgroundColor = NSColor(Skin.bg)
-        tv.currentLineColor = NSColor(Skin.focusTint)
-        tv.bracketColor = NSColor(Skin.ink).withAlphaComponent(0.18)
-        tv.selectedTextAttributes = [.backgroundColor: NSColor(Skin.selection)]
-
         let projection = model.projection
         tv.isEditable = projection == nil
         let display = projection?.text ?? model.text
-        if tv.string != display {
+        // `shown` is what the text view holds, kept as a Swift string: comparing with the view's bridged `string` is slow.
+        if display != context.coordinator.shown || (tv.string as NSString).length != display.utf16.count {
             tv.string = display
             tv.undoManager?.removeAllActions()
             tv.setSelectedRange(NSRange(location: 0, length: 0))
+            tv.refreshLineStarts()
+            context.coordinator.shown = display
+            context.coordinator.painted = nil
         }
-        tv.refreshLineStarts()
-        if let projection { paint(projection, storage) } else { paint(storage) }
+        // Attributes are laid on again only when what they show changed: a caret move or a keystroke changes neither (the
+        // typed text keeps its neighbours' colours until the new tokens are in), and a repaint lays the whole text out.
+        let key = Coordinator.PaintKey(projected: projection?.text, tokens: model.tokens, diagnostics: model.diagnostics)
+        if context.coordinator.painted != key {
+            context.coordinator.painted = key
+            if let projection { paint(projection, storage) } else { paint(storage) }
+        }
         tv.veilOverlay.show(projection == nil && !model.veilState.all ? model.blurredVeils : [])
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
             model.pendingSelection = nil
@@ -116,7 +125,8 @@ struct CodeEditor: NSViewRepresentable {
         _ = model.markSources
         _ = model.caretText
         context.coordinator.ruler?.needsDisplay = true
-        tv.needsDisplay = true
+        // Only what shows: marking the whole view dirty lays out the whole text.
+        tv.setNeedsDisplay(tv.visibleRect)
     }
 
     /// Token colours and diagnostic underlines, as attributes over the plain text.
@@ -181,12 +191,23 @@ struct CodeEditor: NSViewRepresentable {
         let model: WorkbenchModel
         weak var ruler: LineRuler?
         var scrollObservers: [Any] = []
+        /// What the text storage's attributes were last painted from.
+        struct PaintKey: Equatable {
+            let projected: String?
+            let tokens: [Syntax.Highlight]
+            let diagnostics: [LSPClient.Diagnostic]
+        }
+        var painted: PaintKey?
+        var shown = ""
         init(model: WorkbenchModel) { self.model = model }
 
         func textDidChange(_ n: Notification) {
             guard let tv = n.object as? CodeTextView, tv.isEditable else { return }
             tv.refreshLineStarts()
-            MainActor.assumeIsolated { model.edited(tv.string) }
+            MainActor.assumeIsolated {
+                model.edited(tv.string)
+                shown = model.text
+            }
             ruler?.needsDisplay = true
         }
 
@@ -348,7 +369,7 @@ final class CodeTextView: NSTextView {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         goalColumn = nil
-        needsDisplay = true
+        setNeedsDisplay(visibleRect)
     }
 
     /// The editor owns the keyboard in Code and Review.
@@ -439,7 +460,7 @@ final class CodeTextView: NSTextView {
     private func syncMode() {
         guard let mode = keys?.vim.mode, model?.vimMode != mode else { return }
         model?.vimMode = mode
-        needsDisplay = true
+        setNeedsDisplay(visibleRect)
     }
 
     /// Marks the bracket next to the caret and its partner.
