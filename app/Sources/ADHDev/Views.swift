@@ -2,47 +2,25 @@ import AppKit
 import ADHDevCore
 import SwiftUI
 
-struct Dash: View {
+/// The screens from before the shell, shown under it until they move into the units (story 10): a back row and the
+/// old top bar (level, fights, round and focus controls) above the screen itself. Reached from the board's Screens list.
+struct LegacyScreen: View {
     @Environment(Navigator.self) private var nav
     @Environment(BoardStore.self) private var store
 
     var body: some View {
-        Group {
-            // The battle fills the window; everything else lives under the top bar and beside the sidebar.
-            if case .battle(let id) = nav.screen {
-                BattleScreen(fightID: id)
-                    .transition(.asymmetric(insertion: .scale(scale: 1.08).combined(with: .opacity), removal: .opacity))
-            } else {
-                shell
-            }
-        }
-        .background(Skin.bg)
-        .foregroundColor(Skin.ink)
-        .overlay(LevelUpBanner())
-        .overlay(RoundSummaryOverlay())
-        .overlay(alignment: .bottom) { UndoToast().padding(20) }
-        .overlay(KeysOverlay())
-        .overlay(QuickPicker())
-        .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
-    }
-
-    private var shell: some View {
         VStack(spacing: 0) {
-            TopBar().padding(.horizontal, 20).padding(.vertical, 14)
-            Divider().overlay(Skin.ink.opacity(0.1))
-            HStack(spacing: 0) {
-                Sidebar().frame(width: 220)
-                Divider().overlay(Skin.ink.opacity(0.1))
-                // Hand-off: the new view springs up into place while the old one fades out.
-                content
-                    .compositingGroup()  // fade/scale one flattened layer instead of every glow inside it
-                    .id(nav.screen)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.96, anchor: .top).combined(with: .opacity).combined(with: .offset(y: 14)),
-                        removal: .scale(scale: 1.015).combined(with: .opacity)))
+            HStack(spacing: 14) {
+                Button { nav.go(.workbench(nil)) } label: {
+                    HStack(spacing: 6) { Kbd("⌘1"); Text("Board") }.font(Skin.caption).foregroundStyle(Skin.dim)
+                }
+                .buttonStyle(.plain)
+                TopBar()
             }
+            .padding(.horizontal, 20).padding(.vertical, 10)
+            Rectangle().fill(Skin.line).frame(height: 1)
+            content.id(nav.screen).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .transition(.opacity)
     }
 
     /// A single-project account is one entity: its click opens the project.
@@ -56,7 +34,6 @@ struct Dash: View {
 
     @ViewBuilder private var content: some View {
         switch nav.screen {
-        case .home: HomeView()
         case .history: HistoryScreen()
         case .day(let d): DayScreen(day: d)
         case .focus: FocusPage()
@@ -66,162 +43,11 @@ struct Dash: View {
         case .project(let a, let p): ProjectScreen(account: a, project: p, flat: false)
         case .task(let ref): TaskScreen(ref: ref)
         case .tickets: TicketsScreen()
-        case .workbench(let t): WorkbenchScreen(ticket: t)
         case .settings: SettingsScreen()
-        case .battle: EmptyView()  // shown by `body`
         case .chat(let id): ChatScreen(fight: id)
+        case .home: HomeView()
+        case .workbench, .battle: EmptyView()  // shown by `Shell`
         }
-    }
-}
-
-struct Sidebar: View {
-    @Environment(BoardStore.self) private var store
-    @Environment(Navigator.self) private var nav
-    @Namespace private var selection
-    /// The account being renamed inline, and the name typed so far.
-    @State private var renaming: String?
-    @State private var nameDraft = ""
-    @FocusState private var renameFocus: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            entry(.home, ("Home").uppercased(), Skin.blue, symbol: "square.grid.2x2.fill")
-            entry(.chat(nil), ("Chat").uppercased(), Skin.blue, symbol: "bubble.left.fill")
-            entry(.focus, ("Focus").uppercased(), Skin.green, symbol: "timer")
-            entry(.now, ("Now").uppercased(), Skin.ink, open: store.nowOpen, late: store.nowOverdue)
-            entry(.tickets, ("Tickets").uppercased(), Skin.ink, symbol: "rectangle.split.3x1.fill")
-            entry(.workbench(nil), ("Workbench").uppercased(), Skin.ink, symbol: "chevron.left.forwardslash.chevron.right")
-            Divider().overlay(Skin.ink.opacity(0.1)).padding(.vertical, 6)
-            ForEach(store.board?.accounts ?? []) { accountRow($0) }
-            if !store.recent.isEmpty { recent }
-            Spacer()
-            entry(.settings, ("Settings").uppercased(), Skin.ink, symbol: "gearshape.fill")
-            NavButton(label: "+ New task") { nav.composing = true }.frame(maxWidth: .infinity)
-        }
-        .padding(10)
-        .background(Skin.card.opacity(0.3))
-    }
-
-    /// Tasks opened or worked on lately; up to `recentVisible` rows (fewer when the window is short), then it scrolls.
-    private var recent: some View {
-        let rowHeight = 34.0
-        return VStack(alignment: .leading, spacing: 2) {
-            Divider().overlay(Skin.ink.opacity(0.1)).padding(.vertical, 6)
-            Text(("Recent").uppercased()).font(Skin.sans(10, .bold)).opacity(0.5).padding(.horizontal, 10).padding(.bottom, 2)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(store.recent) { e in
-                            entry(.task(e.id), e.item.title, Skin.account(store.hex(account: e.account)), symbol: "clock.arrow.circlepath")
-                                .id(e.id)
-                        }
-                    }
-                }
-                .frame(maxHeight: rowHeight * Double(min(store.recent.count, Tuning.Feedback.recentVisible)))
-                .onChange(of: nav.sidebarPick) { _, pick in
-                    if case .task(let ref)? = pick { withAnimation { proxy.scrollTo(ref) } }
-                }
-            }
-        }
-    }
-
-    // MARK: Accounts
-
-    @ViewBuilder private func accountRow(_ a: Account) -> some View {
-        if renaming == a.name {
-            renameField(a)
-        } else {
-            entry(.client(a.name), a.title, Skin.account(a.color), open: a.counts.open, late: a.counts.overdue)
-                .simultaneousGesture(TapGesture(count: 2).onEnded { startRename(a) })
-                .contextMenu { menu(a) }
-        }
-    }
-
-    @ViewBuilder private func menu(_ a: Account) -> some View {
-        Button("Open") { nav.go(.client(a.name)) }
-        Button("Manage…") { nav.manageOnOpen = true; nav.go(.client(a.name)) }
-        Divider()
-        Button("Rename") { startRename(a) }
-        Menu("Colour") {
-            ForEach(Array(zip(SettingKey.palette, SettingKey.paletteNames)), id: \.0) { hex, name in
-                let on = a.color?.lowercased() == hex
-                Button { Task { _ = await store.updateAccount(a.name, ["color": .string(hex)]) } } label: {
-                    Label { Text((on ? "✓ " : "") + name) } icon: { Image(nsImage: Self.swatch(hex)) }
-                }
-            }
-        }
-        Divider()
-        Button("New task in account…") { nav.composeAccount = a.name; nav.composing = true }
-        Button("Copy name") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(a.title, forType: .string) }
-    }
-
-    /// A small round swatch of an account colour for the menu (not a template, so the menu keeps its colour).
-    private static func swatch(_ hex: String) -> NSImage {
-        let img = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
-            (NSColor(Skin.account(hex))).setFill()
-            NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)).fill()
-            return true
-        }
-        img.isTemplate = false
-        return img
-    }
-
-    private func startRename(_ a: Account) {
-        nameDraft = a.title
-        renaming = a.name
-        Task { renameFocus = true }
-    }
-
-    /// Enter or losing focus commits; esc cancels. Empty (or the original name) clears the display name.
-    private func commitRename(_ a: Account) {
-        guard renaming == a.name else { return }
-        renaming = nil
-        let v = nameDraft.trimmingCharacters(in: .whitespaces)
-        let new: String? = v.isEmpty || v == a.name ? nil : v
-        guard new != (a.displayName.flatMap { $0.isEmpty ? nil : $0 }) else { return }
-        Task { _ = await store.updateAccount(a.name, ["display_name": new.map(JSONValue.string) ?? .null]) }
-    }
-
-    private func renameField(_ a: Account) -> some View {
-        HStack(spacing: 8) {
-            Circle().fill(Skin.account(a.color)).frame(width: 8, height: 8)
-            TextField("Name", text: $nameDraft).textFieldStyle(.plain).font(Skin.sans(12, .heavy)).focused($renameFocus)
-                .onSubmit { commitRename(a) }
-                .onKeyPress(.escape) { renaming = nil; return .handled }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.blue.opacity(0.6))))
-        .onChange(of: renameFocus) { _, f in if !f { commitRename(a) } }
-    }
-
-    private func entry(_ target: Screen, _ label: String, _ color: Color, symbol: String? = nil, open: Int? = nil, late: Int = 0) -> some View {
-        // HOME stays lit on its Day and History pages.
-        var on = nav.screen == target
-        if target == .home, case .day = nav.screen { on = true }
-        if target == .home, nav.screen == .history { on = true }
-        if case .client(let a) = target, case .project(let b, _) = nav.screen, a == b { on = true }
-        if case .workbench = target, case .workbench = nav.screen { on = true }
-        return JuicyButton(color: color, lift: 1.04, radius: 8, fireOnPress: true, action: { nav.go(target) }) {
-            HStack {
-                if let symbol {
-                    Image(systemName: symbol).font(Skin.sans(10)).foregroundColor(color).glow(color, on ? 6 : 0)
-                } else {
-                    Circle().fill(color).frame(width: 8, height: 8).glow(color, on ? 6 : 0)
-                }
-                Text(label).font(Skin.sans(12, on ? .heavy : .medium)).lineLimit(1)
-                Spacer()
-                if late > 0 { Text("\(late)").font(Skin.sans(10, .bold)).foregroundColor(Skin.red) }
-                if let open { Text("\(open)").font(Skin.sans(10)).opacity(0.5) }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background {
-                // One highlight that springs from the old entry to the new one.
-                if on { RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.15)).matchedGeometryEffect(id: "selection", in: selection) }
-            }
-            .animation(.spring(response: Tuning.Juice.selectionResponse, dampingFraction: Tuning.Juice.selectionDamping), value: on)
-            .contentShape(Rectangle())
-        }
-        .keySelected(nav.pane == .sidebar && nav.sidebarPick == target, radius: 8)
     }
 }
 

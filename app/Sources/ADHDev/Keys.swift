@@ -25,7 +25,6 @@ enum Keys {
 
     /// True when the key was used up.
     private static func handle(_ e: NSEvent, nav: Navigator, store: BoardStore, fights: FightStore) -> Bool {
-        let clients = { store.board?.accounts.map(\.name) ?? [] }
         let flags = e.modifierFlags.intersection([.command, .option, .control])
         let ch = e.charactersIgnoringModifiers ?? ""
         if nav.picking { return picker(e, flags: flags, ch: ch, nav: nav) }
@@ -34,17 +33,13 @@ enum Keys {
             return false
         }
 
-        if e.keyCode == Code.tab, flags.isEmpty {
-            if case .battle = nav.screen { return false }  // no sidebar there
+        if e.keyCode == Code.tab, flags.isEmpty, nav.screen == .prep {
             tab(back: e.modifierFlags.contains(.shift), nav: nav)
             return true
         }
-        if nav.pane == .sidebar, sidebarKey(e, flags: flags, ch: ch, nav: nav, list: sidebar(clients(), recent: store.recent.map { Screen.task($0.id) })) { return true }
 
         if flags == .control {
             switch ch {
-            case "h": focus(.sidebar, nav: nav)
-            case "l": focus(.main, nav: nav)
             case "d": nav.list(.move(.by(Tuning.Keys.page)))
             case "u": nav.list(.move(.by(-Tuning.Keys.page)))
             case "o": nav.swipe(1)
@@ -81,11 +76,11 @@ enum Keys {
         }
 
         // Off the Pick column, arrows / ⏎ / space must not reach Prep's own Pick handler.
-        if nav.screen == .prep, nav.pane == .main, nav.prepColumn != .pick, e.keyCode == Code.down || e.keyCode == Code.up {
+        if nav.screen == .prep, nav.prepColumn != .pick, e.keyCode == Code.down || e.keyCode == Code.up {
             nav.list(.move(.by(e.keyCode == Code.down ? 1 : -1)))
             return true
         }
-        if nav.screen == .prep, nav.pane == .main, prepLocal(nav.prepColumn, ch: ch, isReturn: isReturn(e)) {
+        if nav.screen == .prep, prepLocal(nav.prepColumn, ch: ch, isReturn: isReturn(e)) {
             nav.list(.local(isReturn(e) ? "⏎" : ch))
             return true
         }
@@ -112,14 +107,9 @@ enum Keys {
         case "g": pendingG = true
         case "H": nav.swipe(1)
         case "L": nav.swipe(-1)
-        case "J", "K": cycle(ch == "J" ? 1 : -1, nav: nav, clients: clients())
         case "o": nav.composing = true
         case "/": nav.list(.search); return false  // Prep focuses its own search from the same press
         case "?": nav.showKeys.toggle()
-        case "1"..."9":
-            let list = sidebar(clients()), i = Int(ch)! - 1
-            guard i < list.count else { return false }
-            nav.go(list[i])
         default: return false
         }
         return true
@@ -139,15 +129,11 @@ enum Keys {
 
     private static func isReturn(_ e: NSEvent) -> Bool { e.keyCode == Code.returnKey || e.keyCode == Code.enter }
 
-    /// Tab: sidebar ↔ main, and on Prep through its three columns. ⇧Tab goes the other way.
+    /// Tab on Prep: through its three columns. ⇧Tab goes the other way.
     private static func tab(back: Bool, nav: Navigator) {
-        let stops: [(Pane, PrepColumn)] = nav.screen == .prep
-            ? [(.sidebar, .pick)] + PrepColumn.allCases.map { (.main, $0) }
-            : [(.sidebar, .pick), (.main, .pick)]
-        let here = stops.firstIndex { $0.0 == nav.pane && ($0.0 == .sidebar || $0.1 == nav.prepColumn) } ?? 0
-        let next = stops[(here + (back ? -1 : 1) + stops.count) % stops.count]
-        nav.prepColumn = next.1
-        if nav.pane != next.0 { focus(next.0, nav: nav) } else { Sound.hover(0) }
+        let all = PrepColumn.allCases, here = all.firstIndex(of: nav.prepColumn) ?? 0
+        nav.prepColumn = all[(here + (back ? -1 : 1) + all.count) % all.count]
+        Sound.hover(0)
     }
 
     /// The keys each Prep column keeps for itself (j/k and ⏎ in Pick stay with the list and Prep's own handler).
@@ -192,55 +178,6 @@ enum Keys {
         if let f = needs ?? fights.fights.first { nav.go(.battle(f.id)) }
     }
 
-    private static func focus(_ p: Pane, nav: Navigator) {
-        guard nav.pane != p else { return }
-        nav.pane = p
-        if p == .sidebar { nav.sidebarPick = sidebarHome(nav.screen) }
-        Sound.hover(p == .sidebar ? -3 : 0)
-    }
-
-    /// While the sidebar has the keyboard: movement walks its entries, ⏎ opens one and hands back to the main
-    /// panel, esc hands back without moving. True when the key was used up.
-    private static func sidebarKey(_ e: NSEvent, flags: NSEvent.ModifierFlags, ch: String, nav: Navigator, list: [Screen]) -> Bool {
-        let ids = list.indices.map(String.init)
-        let at = nav.sidebarPick.flatMap(list.firstIndex(of:)).map(String.init)
-        func move(_ m: ListNav.Move) { nav.sidebarPick = ListNav.apply(m, from: at, in: ids).flatMap(Int.init).map { list[$0] }; Sound.hover(0) }
-        switch (flags, ch) {
-        case ([], "j"): move(.by(1))
-        case ([], "k"): move(.by(-1))
-        case ([], "G"): move(.last)
-        case (.control, "d"): move(.by(Tuning.Keys.page))
-        case (.control, "u"): move(.by(-Tuning.Keys.page))
-        case ([], _) where e.keyCode == Code.down: move(.by(1))
-        case ([], _) where e.keyCode == Code.up: move(.by(-1))
-        case ([], _) where isReturn(e):
-            if let s = nav.sidebarPick { Sound.press(); nav.go(s) }
-            nav.pane = .main
-        case ([], _) where e.keyCode == Code.escape: nav.pane = .main
-        default: return false
-        }
-        return true
-    }
-
-    /// The sidebar entry that is lit for a screen (Day and History light Home).
-    private static func sidebarHome(_ s: Screen) -> Screen {
-        switch s {
-        case .day, .history: .home
-        default: s
-        }
-    }
-
-    /// The sidebar's order: `1`…`9` and `J`/`K` walk it without the Recent tasks; the sidebar pane's j/k walk them too.
-    private static func sidebar(_ clients: [String], recent: [Screen] = []) -> [Screen] {
-        [.home, .focus, .now, .tickets] + clients.map(Screen.client) + recent + [.settings]
-    }
-
-    private static func cycle(_ by: Int, nav: Navigator, clients: [String]) {
-        let list = sidebar(clients)
-        let here = sidebarHome(nav.screen)
-        let i = list.firstIndex(of: here) ?? 0
-        nav.go(list[(i + by + list.count) % list.count])
-    }
 }
 
 /// `?`: every key on one card. Also shows the short toast that confirms ⌘M.
@@ -249,7 +186,8 @@ struct KeysOverlay: View {
 
     private static let rows: [(String, String)] = [
         ("j  k", "down, up"), ("gg  G", "first, last"), ("⌃d  ⌃u", "10 rows down, up"), ("⏎", "open"),
-        ("H  L   ⌃o  ⌃i", "back, forward"), ("tab   ⌃h  ⌃l", "sidebar, main panel"), ("/", "filter the list"), ("J  K", "next, previous sidebar entry"), ("1 … 9", "sidebar entry"),
+        ("H  L   ⌃o  ⌃i", "back, forward"), ("/", "filter the list"),
+        ("⌘1  ⌘2  ⌘3", "Plan, Code, Review"), ("⌥Tab", "switch unit"), ("⌘\\  ⌘L", "files, ladder"),
         ("gh gf gn gt gp gy gd gs", "home, focus, now, tickets, prep, history, today, settings"),
         ("o", "new task"), ("⌘K", "jump to anything"), ("⌘M", "mute, unmute"),
         ("s   +  −   B   X", "focus: start/done, ±5 min, break, abandon"),

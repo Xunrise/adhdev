@@ -38,7 +38,7 @@ struct PrepLineupColumn: View {
         }
         .frame(minWidth: 250)
         .onChange(of: nav.listCommand) { _, c in
-            guard !nav.picking, nav.pane == .main, nav.prepColumn == .lineup else { return }
+            guard !nav.picking, nav.prepColumn == .lineup else { return }
             key(c.action)
         }
     }

@@ -8,6 +8,9 @@ struct LadderColumn: View {
     let ladder: LadderModel
     let wb: WorkbenchModel
     let shape: ShapeModel
+    /// Plan and Code are the workbench's modes: Shape lives in the first, tests and the editor in the second.
+    let toPlan: () -> Void
+    let toCode: () -> Void
 
     var body: some View {
         @Bindable var ladder = ladder
@@ -16,7 +19,7 @@ struct LadderColumn: View {
                 HStack {
                     Text(("Ladder").uppercased()).font(Skin.sans(11, .heavy)).opacity(0.6)
                     Spacer()
-                    Chip(label: "＋ Shape", on: ladder.center == .shape, color: Skin.blue) { ladder.center = ladder.center == .shape ? .editor : .shape }
+                    Chip(label: "＋ Shape", on: false, color: Skin.blue) { toPlan() }
                 }
                 modeRow
                 if let e = ladder.error { Text(e).font(Skin.sans(11)).foregroundColor(Skin.red) }
@@ -67,7 +70,7 @@ struct LadderColumn: View {
             if ladder.units.isEmpty { Text("No units yet. ＋ Shape one, or add them with unit.add.").font(Skin.sans(11)).opacity(0.6) }
             ForEach(ladder.units) { u in
                 let current = u.id == ladder.current?.id
-                Button { ladder.select(u, in: wb) } label: {
+                Button { ladder.select(u, in: wb); if u.runnable, !ladder.liveRun { toCode() } } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         marker(u, current: current).frame(width: 18)
                         VStack(alignment: .leading, spacing: 1) {
@@ -149,6 +152,7 @@ struct LadderColumn: View {
     private func jumpToTest(_ u: LadderUnit) {
         wb.open(u.testFile)
         ladder.center = .editor
+        toCode()
         if let line = wb.testLines.first(where: { $0.value == u.testName })?.key { wb.jump(to: u.testFile, line: line - 1, character: 0) }
     }
 

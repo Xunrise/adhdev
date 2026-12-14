@@ -14,7 +14,7 @@ struct PrepRoundColumn: View {
             startBar
         }
         .onChange(of: nav.listCommand) { _, c in
-            guard !nav.picking, nav.pane == .main, nav.prepColumn == .round, case .local(let k) = c.action else { return }
+            guard !nav.picking, nav.prepColumn == .round, case .local(let k) = c.action else { return }
             key(k)
         }
     }

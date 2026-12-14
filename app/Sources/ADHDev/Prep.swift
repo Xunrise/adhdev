@@ -30,8 +30,8 @@ struct PrepScreen: View {
                 HStack(alignment: .top, spacing: 14) {
                     PrepPickColumn(groups: groups, project: project, query: $query, account: $account, lateOnly: $lateOnly, selected: $selected, focus: $focus,
                                    onStep: { step($0, list) }, onAdd: { add($0, list) }, onLook: { look = $0; focus = .keys })
-                    PrepLineupColumn(project: $project).keySelected(nav.prepColumn == .lineup && nav.pane == .main, radius: 14)
-                    PrepRoundColumn().frame(width: 250).keySelected(nav.prepColumn == .round && nav.pane == .main, radius: 14)
+                    PrepLineupColumn(project: $project).keySelected(nav.prepColumn == .lineup, radius: 14)
+                    PrepRoundColumn().frame(width: 250).keySelected(nav.prepColumn == .round, radius: 14)
                 }
             }
             .padding(20)
@@ -48,7 +48,7 @@ struct PrepScreen: View {
         .onKeyPress(phases: .down) { key($0, list) }
         .onChange(of: nav.listCommand) { _, c in
             // ⏎ reaches `key` itself; j/k/gg/G/⌃d/⌃u arrive here.
-            guard !nav.picking, nav.pane == .main, nav.prepColumn == .pick else { return }
+            guard !nav.picking, nav.prepColumn == .pick else { return }
             switch c.action {
             case .move(.by(let n)): step(n, list)
             case .move(let m): selected = ListNav.apply(m, from: selected, in: list.map(\.id)); if look != nil { look = selected }
