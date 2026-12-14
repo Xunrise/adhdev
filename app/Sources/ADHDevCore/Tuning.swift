@@ -118,6 +118,19 @@ public enum Tuning {
         public static let switcherLimit = 6
     }
 
+    /// ⌃Tab, the pins and the editor header's tiles and dots.
+    public enum Spots {
+        public static let pins = 4
+        /// Spots remembered per ticket.
+        public static let recent = 12
+        /// Dots shown in the editor header.
+        public static let dots = 4
+        /// A ⌃Tab flick jumps back without the panel; holding ⌃ past this long shows it.
+        public static let hudDelay: TimeInterval = 0.18
+        /// Lines of code in the panel's preview.
+        public static let previewLines = 12
+    }
+
     /// The editor's vim layer.
     public enum Vim {
         /// Lines ⌃f and ⌃b keep from the page they leave.
@@ -266,6 +279,12 @@ public enum Tuning {
     public enum Marks {
         /// How long the buffer rests before the daemon is asked what changed against HEAD.
         public static let linesDelay = 0.4
+        /// The who-wrote-it stripe: left edge in the gutter (right of the eye column) and width; yours is this opaque, and
+        /// the row Claude wrote is tinted this much.
+        public static let whoX = 18.0
+        public static let whoW = 2.0
+        public static let youOpacity = 0.7
+        public static let claudeTint = 0.07
         /// The change bar's left edge in the gutter, and its width.
         public static let changeBarX = 57.0
         public static let changeBarW = 3.0

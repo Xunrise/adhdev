@@ -19,6 +19,7 @@ pub mod paths;
 pub mod pieces;
 pub mod projects;
 pub mod prompt;
+pub mod provenance;
 pub mod pseudo;
 pub mod quest;
 pub mod review;

@@ -8,7 +8,7 @@ struct FightCards: View {
     var body: some View {
         if !fights.fights.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) { ForEach(fights.fights) { FightCard(fight: $0) } }.padding(6)
+                HStack(spacing: 8) { ForEach(fights.fights) { FightCard(fight: $0) } }
             }
             .frame(maxWidth: 560).fixedSize(horizontal: true, vertical: false)
         }
@@ -24,18 +24,16 @@ struct FightCard: View {
     var body: some View {
         let models = fight.keys.compactMap { fights.boss($0) }
         let needs = models.contains { $0.boss.session.state == .needs }
-        let tint = needs ? Skin.red : Skin.amber
-        JuicyButton(color: tint, lift: 1.06, radius: 10, action: { nav.go(.battle(fight.id)) }) {
+                Button { nav.go(.battle(fight.id)) } label: {
             HStack(spacing: 10) {
-                Image(systemName: "bolt.shield.fill").font(Skin.sans(11)).foregroundColor(tint)
                 ForEach(models) { BossMini(model: $0) }
             }
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(0.1))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(tint.opacity(needs ? 0.9 : 0.4), lineWidth: needs ? 1.5 : 1)))
-            .glow(needs ? Skin.red.opacity(0.7) : .clear, 10)
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(needs ? Skin.red.opacity(0.1) : Skin.card, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+            .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(needs ? Skin.red : Skin.line, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: Skin.radiusLg))
         }
+        .buttonStyle(.plain)
         .help(models.map { "\($0.key) · \($0.boss.title)" }.joined(separator: "\n"))
     }
 }
@@ -46,11 +44,13 @@ private struct BossMini: View {
 
     var body: some View {
         let b = model.boss
-        VStack(spacing: 2) {
-            MiniBoss(state: b.session.state, phase: b.phase).frame(width: 32, height: 22)
-            Text(b.key).font(Skin.mono(8, .heavy))
-            HPBar(objectives: b.objectives, width: 30)
-            ManaBar(context: b.session.context, width: 30)
+        HStack(spacing: 6) {
+            MiniBoss(state: b.session.state, phase: b.phase).frame(width: 26, height: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(b.key).font(Skin.mono(9, .semibold)).foregroundStyle(Skin.soft)
+                HPBar(objectives: b.objectives, width: 30)
+                ManaBar(context: b.session.context, width: 30)
+            }
         }
     }
 }

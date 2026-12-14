@@ -90,12 +90,9 @@ struct TuningTests {
         typealias T = Tuning.Marks
         #expect(T.linesDelay == 0.4)
         #expect([T.changeBarX, T.changeBarW, T.caretTextW, T.tickW, T.deletedTickW] == [57, 3, 380, 4, 6])
+        #expect([T.whoX, T.whoW, T.youOpacity, T.claudeTint] == [18, 2, 0.7, 0.07])
+        #expect(T.whoX + T.whoW <= T.changeBarX, "the stripe sits left of the change bar")
         #expect(T.changeBarX + T.changeBarW < Tuning.Look.gutterW, "the bar sits inside the gutter, left of the code")
-    }
-
-    @Test func shell() {
-        typealias T = Tuning.Shell
-        #expect(T.switcherLimit == 6)
     }
 
     @Test func veil() {
@@ -105,10 +102,20 @@ struct TuningTests {
         #expect([T.eyeSize, T.eyeBlurred, T.pillFontSize, T.pillTrail] == [9, 0.8, 11.5, 16])
     }
 
+    @Test func shell() {
+        typealias T = Tuning.Shell
+        #expect(T.switcherLimit == 6)
+    }
+
     @Test func tree() {
         typealias T = Tuning.Tree
         #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [216, 22, 12, 12])
         #expect(T.pathSteps == 14)
         #expect(T.filterLimit == 200)
+    }
+
+    @Test func spots() {
+        typealias T = Tuning.Spots
+        #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
     }
 }
