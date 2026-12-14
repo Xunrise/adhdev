@@ -34,13 +34,16 @@ final class TreeModel {
 
     private(set) var layout = TreeLayout.empty
     private(set) var changes: [String: Change] = [:] { didSet { relayout() } }
-    private(set) var visits = VisitPath() { didSet { relayout() } }
+    private var paths = VisitPaths() { didSet { relayout() } }
+    /// My path: the steps taken in Review. Visits in Code are kept apart and never drawn.
+    var visits: VisitPath { paths[.review] }
     private(set) var rootName = ""
 
     @ObservationIgnored private(set) weak var wb: WorkbenchModel?
     @ObservationIgnored private var nodes: [FileTree.Node] = []
     @ObservationIgnored private var root: URL?
     @ObservationIgnored private var reviewing = false
+    @ObservationIgnored private var mode = WorkMode.code
     @ObservationIgnored private var relaying = false
     /// Where the kept file's editor was while another file is previewed.
     @ObservationIgnored private(set) var keptPlace: WorkState?
@@ -93,7 +96,7 @@ final class TreeModel {
     /// The caret is on `line` (0-based) of the open file: one more step of My path, unless a preview is showing.
     func visit(path: String, line: Int, text: String) {
         guard browser.preview == nil, !path.isEmpty else { return }
-        visits.record(path: path, line: line, symbols: Syntax.outline(text, path: path))
+        paths.record(mode: mode, path: path, line: line, symbols: Syntax.outline(text, path: path))
         if reviewing { seedPath() }
     }
 
@@ -106,6 +109,7 @@ final class TreeModel {
     func modeChanged(to mode: WorkMode) {
         let entering = mode == .review && !reviewing
         reviewing = mode == .review
+        self.mode = mode
         if reviewing { seedPath() }
         if entering { browser.cursor = current.isEmpty ? browser.cursor : current }
         if mode == .plan { focused = false }
