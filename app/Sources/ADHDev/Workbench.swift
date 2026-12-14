@@ -207,6 +207,8 @@ final class WorkbenchModel {
     @ObservationIgnored let hub = LSPHub()
     /// What the language servers offer in the editor.
     let intel = CodeIntel()
+    /// The text view showing the buffer, for its keys.
+    @ObservationIgnored weak var editor: CodeTextView?
     @ObservationIgnored private var syntaxTokens: [Syntax.Highlight] = []
     @ObservationIgnored private var semanticTokens: [Syntax.Highlight] = []
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
@@ -367,6 +369,7 @@ final class WorkbenchModel {
         hub.open(path, text: text)
         refreshTokens()
         fileOpened()
+        intel.fileOpened()
     }
 
     /// `:e!`: the buffer goes back to what is on disk, edits and all.

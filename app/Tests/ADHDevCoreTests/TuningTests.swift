@@ -119,6 +119,7 @@ struct TuningTests {
     @Test func intel() {
         typealias T = Tuning.Intel
         #expect(T.messageLimit == 120)
+        #expect(T.listW == 340)
     }
 
     @Test func spots() {

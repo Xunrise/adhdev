@@ -8,9 +8,40 @@ import SwiftUI
 /// for a buffer that has moved on is dropped. Nothing here waits on the server on the main thread.
 @MainActor @Observable
 final class CodeIntel {
+    struct Row: Identifiable, Equatable {
+        let id: Int
+        let tag: String
+        let title: String
+        let detail: String
+        var dim = false
+    }
+
+    enum ListKind { case references }
+
+    /// A list the keys go to, over the left margin.
+    struct List {
+        var kind: ListKind
+        var title: String
+        var rows: [Row] = []
+        var index = 0
+        var note: String?
+    }
+
+    private(set) var list: List? { didSet { syncHints() } }
+
     @ObservationIgnored weak var model: WorkbenchModel?
+    private enum Target { case place(String, Int, Int) }
+    @ObservationIgnored private var targets: [Target] = []
 
     // MARK: Plumbing
+
+    /// The open file's server, ready, outside the pseudo view (whose offsets are not the file's).
+    private var server: LSPHub.Server? {
+        guard let m = model, m.projection == nil, !m.openPath.isEmpty else { return nil }
+        return m.hub.ready(for: m.openPath)
+    }
+
+    private var keys: EditorKeys? { model?.editor?.keys }
 
     private func position(_ offset: Int) -> LSP.Position {
         let p = TextLines.position(of: offset, starts: model?.lineStarts ?? [0])
@@ -22,6 +53,73 @@ final class CodeIntel {
         return TextLines.offset(line: p.line, character: p.character, starts: m.lineStarts, length: m.text.utf16.count)
     }
 
+    private static func json(_ p: LSP.Position) -> [String: Any] { ["line": p.line, "character": p.character] }
+
+    private func at(_ s: LSPHub.Server, _ offset: Int) -> [String: Any] {
+        ["textDocument": ["uri": s.uri(model?.openPath ?? "")], "position": Self.json(position(offset))]
+    }
+
+    /// The hint bar shows the keys of what has them.
+    private func syncHints() {
+        keys?.popupHints = switch list?.kind {
+        case .references: [("j k", "move"), ("↵", "jump"), ("Esc", "close")]
+        case nil: nil
+        }
+    }
+
+    // MARK: The model's events
+
+    func fileOpened() {
+        list = nil
+    }
+
+    // MARK: Keys
+
+    /// A key while a list has the keys; false lets the editor have it.
+    func key(_ e: NSEvent, in tv: CodeTextView) -> Bool {
+        let flags = e.modifierFlags.intersection([.command, .control, .option])
+        guard !flags.contains(.command), list != nil else { return false }
+        let ctrl = flags == .control
+        let ch = (ctrl ? e.charactersIgnoringModifiers : e.characters) ?? ""
+        let down = e.keyCode == 125 || (ctrl && ch == "n"), up = e.keyCode == 126 || (ctrl && ch == "p")
+        let enter = e.keyCode == 36 || e.keyCode == 76, esc = e.keyCode == 53 || (ctrl && ch == "[")
+        if list != nil {
+            if esc || ch == "q" { list = nil }
+            else if enter { choose(in: tv) }
+            else if down || ch == "j" { move(by: 1) }
+            else if up || ch == "k" { move(by: -1) }
+            return true
+        }
+        return false
+    }
+
+    private func move(by step: Int) {
+        guard var l = list, !l.rows.isEmpty else { return }
+        l.index = min(max(0, l.index + step), l.rows.count - 1)
+        list = l
+    }
+
+    /// A click on a row of a list over the margin.
+    func pick(_ index: Int) {
+        guard var l = list, l.rows.indices.contains(index) else { return }
+        l.index = index
+        list = l
+        choose(in: nil)
+    }
+
+    private func choose(in tv: CodeTextView?) {
+        guard let l = list, l.rows.indices.contains(l.index), targets.indices.contains(l.index) else { list = nil; return }
+        list = nil
+        switch targets[l.index] {
+        case .place(let path, let line, let character): model?.jump(to: path, line: line, character: character)
+        }
+    }
+
+    private func open(_ kind: ListKind, _ title: String, rows: [Row], targets: [Target], note: String? = nil) {
+        self.targets = targets
+        list = List(kind: kind, title: title, rows: rows, note: note)
+    }
+
     // MARK: Diagnostics
 
     /// `]d` `[d`: the caret to the next or previous problem of the file, round its end.
@@ -31,6 +129,38 @@ final class CodeIntel {
         guard let to = LSP.nextDiagnostic(from: from, in: m.diagnostics.map { .init(line: $0.line, character: $0.character) }, forward: forward) else { return }
         tv.place(caret: offset(to))
     }
+
+    // MARK: References
+
+    /// `gr`: every use of the symbol under the caret, in a list over the left margin, this file's first.
+    func references(in tv: CodeTextView) {
+        guard let m = model, let s = server, s.supports("referencesProvider") else { return }
+        var params = at(s, tv.caretOffset)
+        params["context"] = ["includeDeclaration": true]
+        let path = m.openPath, buffer = m.text, root = s.root
+        Task {
+            let found = LSP.locations(await s.request("textDocument/references", params))
+                .compactMap { l in s.path(ofURI: l.uri).map { (path: $0, span: l.span) } }
+                .sorted { ($0.path == path ? 0 : 1, $0.path, $0.span.start) < ($1.path == path ? 0 : 1, $1.path, $1.span.start) }
+            guard path == m.openPath else { return }
+            guard !found.isEmpty else { keys?.say("no references"); return }
+            // Other files' lines are read off the main thread.
+            let others = Set(found.map(\.path)).subtracting([path])
+            let lines = await Task.detached {
+                var out: [String: [String]] = [:]
+                for p in others { out[p] = (try? String(contentsOf: root.appendingPathComponent(p), encoding: .utf8))?.components(separatedBy: "\n") ?? [] }
+                return out
+            }.value.merging([path: buffer.components(separatedBy: "\n")]) { a, _ in a }
+            let rows = found.enumerated().map { i, f in
+                Row(id: i, tag: "\(f.span.start.line + 1)", title: (lines[f.path]?[safe: f.span.start.line] ?? "").trimmingCharacters(in: .whitespaces),
+                    detail: f.path)
+            }
+            let files = Set(found.map(\.path)).count
+            open(.references, "References · \(found.count) in \(files) file\(files == 1 ? "" : "s")", rows: rows,
+                 targets: found.map { .place($0.path, $0.span.start.line, $0.span.start.character) })
+        }
+    }
+
 }
 
 /// The marks of the language server: a dot per line with a problem (red error, amber warning, blue note), ticks for them
@@ -67,4 +197,8 @@ struct IntelMarks: MarkSource {
         let first = d.message.components(separatedBy: "\n").first ?? d.message
         return String(first.prefix(Tuning.Intel.messageLimit))
     }
+}
+
+private extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }

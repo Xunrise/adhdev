@@ -16,6 +16,7 @@ struct CodeEditor: NSViewRepresentable {
         scroll.drawsBackground = false
         let tv = CodeTextView(usingTextLayoutManager: false)
         tv.model = model
+        model.editor = tv
         tv.keys = keys
         keys.reset()
         tv.autoresizingMask = [.width]
@@ -386,6 +387,8 @@ final class CodeTextView: NSTextView {
     /// Normal and visual mode take every key; insert mode hands typing back to the text view.
     override func keyDown(with event: NSEvent) {
         defer { syncMode() }
+        // An open list takes the keys first.
+        if model?.projection == nil, !hasMarkedText(), model?.intel.key(event, in: self) == true { return }
         guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else { return super.keyDown(with: event) }
     }
 

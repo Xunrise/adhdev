@@ -346,5 +346,7 @@ public enum Tuning {
     public enum Intel {
         /// A diagnostic's caret text is cut to this many characters (the line's end has room for one line of it).
         public static let messageLimit = 120
+        /// The width of the lists over the left margin.
+        public static let listW = 340.0
     }
 }

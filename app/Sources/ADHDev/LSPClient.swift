@@ -79,6 +79,7 @@ final class LSPClient {
                     "hover": ["contentFormat": ["plaintext", "markdown"]],
                     "synchronization": ["didSave": true],
                     "definition": [:] as [String: Any],
+                    "references": [:] as [String: Any],
                     "semanticTokens": [
                         "requests": ["full": true],
                         "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter",

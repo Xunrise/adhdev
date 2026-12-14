@@ -25,6 +25,8 @@ final class EditorKeys {
     @ObservationIgnored private var actions: [KeyMap.Spec: Action] = [:]
     /// What `:q`, `:q!`, `:wq` and `:x` do after the write or revert: close the file. The spots story sets it.
     @ObservationIgnored var closeFile: (@MainActor () -> Void)?
+    /// The keys of a list or card over the editor while it has them, in place of the editor's own.
+    var popupHints: [(String, String)]?
 
     // MARK: Binding
 
@@ -96,6 +98,7 @@ final class EditorKeys {
     var hints: [(String, String)] {
         if vim.prompt != nil { return [] }
         if let path = vim.leaderPath { return map.whichKey(after: path).map { ($0.key, $0.label) } }
+        if let popupHints { return popupHints }
         switch vim.mode {
         case .insert: return [("type", "edit"), ("⌫", "delete"), ("↵", "new line"), ("Esc ⌃[", "normal mode")]
         case .visualLine: return map.hints(visual: true).map { ($0.key, $0.label) }

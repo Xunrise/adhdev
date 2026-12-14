@@ -39,7 +39,8 @@ final class LSPHub {
         /// The path inside the repo of a `file://` URI of this server, nil outside it.
         func path(ofURI uri: String) -> String? {
             guard uri.hasPrefix(root.absoluteString) else { return nil }
-            return String(uri.dropFirst(root.absoluteString.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let path = String(uri.dropFirst(root.absoluteString.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            return path.removingPercentEncoding ?? path
         }
 
         var capabilities: [String: Any] { client.capabilities }

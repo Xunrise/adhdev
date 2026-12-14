@@ -1,6 +1,6 @@
 import Foundation
 
-/// The language server protocol's positions, decoded from the untyped JSON the client works with
+/// The language server protocol's positions and locations, decoded from the untyped JSON the client works with
 /// (`JSONSerialization`). Lines and characters are 0-based, characters UTF-16, as in `TextLines`.
 public enum LSP {
     public struct Position: Equatable, Comparable, Sendable {
@@ -17,6 +17,12 @@ public enum LSP {
         public init(start: Position, end: Position) { (self.start, self.end) = (start, end) }
     }
 
+    public struct Location: Equatable, Sendable {
+        public var uri: String
+        public var span: Span
+        public init(uri: String, span: Span) { (self.uri, self.span) = (uri, span) }
+    }
+
     // MARK: Decoding
 
     public static func position(_ any: Any?) -> Position? {
@@ -29,4 +35,13 @@ public enum LSP {
         return Span(start: s, end: e)
     }
 
+    /// `Location`, `Location[]` or `LocationLink[]`; anything else is none.
+    public static func locations(_ any: Any?) -> [Location] {
+        let list = any as? [[String: Any]] ?? (any as? [String: Any]).map { [$0] } ?? []
+        return list.compactMap { l in
+            guard let uri = (l["uri"] ?? l["targetUri"]) as? String,
+                  let range = span(l["range"] ?? l["targetSelectionRange"] ?? l["targetRange"]) else { return nil }
+            return Location(uri: uri, span: range)
+        }
+    }
 }
