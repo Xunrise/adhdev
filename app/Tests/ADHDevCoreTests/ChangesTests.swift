@@ -85,6 +85,23 @@ struct MinimapTests {
         #expect(Minimap.cards(items, changes: nil).map(\.edge) == [.unchanged, .unchanged, .unchanged])
     }
 
+    @Test func tilesCoverTheFileWithoutGaps() {
+        let items = [CodeItem(name: "a", start: 2, end: 3, doc: "A."), CodeItem(name: "b", start: 6, end: 7)]
+        let tiles = Minimap.tiles(items, lineCount: 10)
+        #expect(tiles.map(\.name) == ["use …", "a", "b"])
+        #expect(tiles.map(\.start) == [0, 2, 6] && tiles.map(\.end) == [1, 5, 9], "each runs to the next start, the last to the end")
+        #expect(tiles[0].doc == "Imports" && tiles[1].doc == "A.")
+        #expect(Minimap.tiles(Array(items.dropFirst()), lineCount: 8).map(\.name) == ["use …", "b"])
+        #expect(Minimap.tiles([CodeItem(name: "a", start: 0, end: 1)], lineCount: 4).map(\.name) == ["a"], "no imports card when the first item starts the file")
+        #expect(Minimap.tiles([], lineCount: 5).isEmpty)
+    }
+
+    @Test func consecutiveLinesBecomeOneRun() {
+        let runs = Minimap.runs([1, 2, 3, 7, 9, 10])
+        #expect(runs.map(\.start) == [1, 7, 9] && runs.map(\.count) == [3, 1, 2])
+        #expect(Minimap.runs([]).isEmpty)
+    }
+
     @Test func framesScaleToTheFileButAShortFileIsNotStretched() {
         let long = Minimap.frame(start: 50, length: 10, lineCount: 100, lineHeight: 10, height: 500)
         #expect(long.y == 250 && long.height == 50)

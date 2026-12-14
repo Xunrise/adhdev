@@ -86,6 +86,13 @@ struct TuningTests {
         #expect([T.gutterW, T.editorW, T.fileTreeW, T.minimapW] == [66, 760, 250, 176])
     }
 
+    @Test func marks() {
+        typealias T = Tuning.Marks
+        #expect(T.linesDelay == 0.4)
+        #expect([T.changeBarX, T.changeBarW, T.caretTextW, T.tickW, T.deletedTickW] == [57, 3, 380, 4, 6])
+        #expect(T.changeBarX + T.changeBarW < Tuning.Look.gutterW, "the bar sits inside the gutter, left of the code")
+    }
+
     @Test func veil() {
         typealias T = Tuning.Veil
         #expect([T.blurRadius, T.opacity] == [3.5, 0.42] && T.shortBlock == 3)

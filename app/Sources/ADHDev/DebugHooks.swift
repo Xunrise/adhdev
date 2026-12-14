@@ -13,7 +13,9 @@ import SwiftUI
 ///   `ADHDEV_WB_RUN=<unit|check|test|lint>` runs it once, `ADHDEV_WB_DEFINE=1` goes to the definition at the caret (read by `WorkbenchModel`);
 /// - the ladder (read by `LadderModel`): `ADHDEV_WB_MODE=<auto|manual>`, `ADHDEV_WB_AUTOPLAY=<0|1>`, `ADHDEV_WB_SELECT=<unit idx>`,
 ///   `ADHDEV_WB_START=1` (run), `ADHDEV_WB_ROUTE=1`, `ADHDEV_WB_SHAPE=<first message>`, `ADHDEV_WB_SHAPE_FILE=1`; and
-///   `ADHDEV_WB_REPLACE=<old>=><new>` edits the open buffer (read by `WorkbenchModel`);
+///   `ADHDEV_WB_REPLACE=<old>=><new>` edits the open buffer, `ADHDEV_WB_ITEMS=<json>` stands in for the ticket's items
+///   (`{"file":…,"related":[…],"notes":{…}}`: ★, dimming and descriptions on the minimap) and `ADHDEV_WB_MAP_CLICK=<0…1>`
+///   clicks the minimap that far down (all read by `WorkbenchModel`);
 /// - `ADHDEV_PHASE=<proto|spec|plan|build|ship>` draws every boss in that workflow form;
 /// - `ADHDEV_HEADLESS=1` makes every window invisible and click-through and never activates the app, so nothing is taken from the
 ///   user's screen; drive it with `ADHDEV_KEYS` and read it with `ADHDEV_SNAP`;

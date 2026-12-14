@@ -152,10 +152,7 @@ struct WorkbenchScreen: View {
                     .frame(width: Skin.editorW)
                     ZStack(alignment: .topLeading) {
                         Color.clear
-                        // The minimap's place; story 6 draws it.
-                        Skin.win.frame(width: Skin.minimapW)
-                            .overlay(alignment: .leading) { Rectangle().fill(Skin.line).frame(width: 1) }
-                            .padding(.top, Self.headerH)
+                        MinimapBar(model: model).frame(width: Skin.minimapW).padding(.top, Self.headerH)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
