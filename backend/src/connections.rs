@@ -17,7 +17,8 @@ impl Default for Endpoints {
     fn default() -> Self {
         Endpoints {
             cogitator: "127.0.0.1:7777".into(),
-            waypoint: "127.0.0.1:5174".into(),
+            // `ADHD_WAYPOINT` points at another Waypoint (a scratch one for tests).
+            waypoint: std::env::var("ADHD_WAYPOINT").unwrap_or_else(|_| "127.0.0.1:5174".into()),
             ollama: "127.0.0.1:11434".into(),
             palaver_sock: crate::paths::palaver_sock(),
         }
