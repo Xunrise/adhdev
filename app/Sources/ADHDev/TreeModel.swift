@@ -102,10 +102,9 @@ final class TreeModel {
         if reviewing { seedPath() }
     }
 
-    /// Review: unfolds the folders of every file on the path and shows the symbols of those visited by function.
+    /// Review: unfolds the folders of every file on the path, so the path is visible. Symbols stay folded until s or S asks.
     func seedPath() {
         browser.expanded.formUnion(visits.visits.flatMap { FileTree.parents(of: $0.path) })
-        browser.showSymbols(of: visits.visits.filter { $0.symbolLine != nil }.map(\.path))
     }
 
     func modeChanged(to mode: WorkMode) {
