@@ -179,6 +179,8 @@ extension CodeTextView {
         case .lineEnd: setSelectedRange(NSRange(location: end, length: 0))
         case .below:
             insertText("\n" + indent, replacementRange: NSRange(location: end, length: 0))
+            // Inserting at another place than the caret leaves the caret where it was.
+            setSelectedRange(NSRange(location: end + 1 + indent.utf16.count, length: 0))
         case .above:
             insertText(indent + "\n", replacementRange: NSRange(location: line.location, length: 0))
             setSelectedRange(NSRange(location: line.location + indent.utf16.count, length: 0))
