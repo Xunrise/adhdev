@@ -9,12 +9,15 @@ use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// Bump when the prompt or schema changes, so old cache entries stop matching.
 const PROMPT_VERSION: &str = "2";
 const MODEL: &str = "haiku";
 const TIMEOUT: Duration = Duration::from_secs(180);
+/// At most this many `claude -p` processes at once, whoever asks (pseudocode, lanes, pieces); the rest wait their turn.
+pub(crate) const CLAUDE_PARALLEL: usize = 4;
 
 const PROMPT: &str = r#"You turn a source file into pseudocode for a reader who wants to understand what it does without reading the code. The file is on stdin with line numbers (`N| `).
 
@@ -151,8 +154,43 @@ fn claude(bin: &str, stdin: &str, cwd: Option<&Path>, timeout: Duration) -> Resu
     run_claude(MODEL, bin, &args, stdin, cwd, timeout)
 }
 
+/// A counting semaphore: `acquire` waits until fewer than `cap` permits are out.
+pub(crate) struct Limiter {
+    out: Mutex<usize>,
+    freed: Condvar,
+    cap: usize,
+}
+
+pub(crate) struct Permit<'a>(&'a Limiter);
+
+impl Limiter {
+    pub(crate) const fn new(cap: usize) -> Self {
+        Self { out: Mutex::new(0), freed: Condvar::new(), cap }
+    }
+
+    pub(crate) fn acquire(&self) -> Permit<'_> {
+        let mut out = self.out.lock().unwrap_or_else(|e| e.into_inner());
+        while *out >= self.cap {
+            out = self.freed.wait(out).unwrap_or_else(|e| e.into_inner());
+        }
+        *out += 1;
+        Permit(self)
+    }
+}
+
+impl Drop for Permit<'_> {
+    fn drop(&mut self) {
+        *self.0.out.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        self.0.freed.notify_one();
+    }
+}
+
+/// Every `claude -p` the daemon starts holds one of these permits while it runs.
+static CLAUDE: Limiter = Limiter::new(CLAUDE_PARALLEL);
+
 /// Runs `claude -p` (no tools, no session) on `model` with `args` after those and `stdin` as input; returns its stdout
-/// and kills it after `timeout`. `args` ends with the prompt.
+/// and kills it after `timeout`. `args` ends with the prompt. Waits for one of `CLAUDE_PARALLEL` slots first; the
+/// timeout counts from the start of the process, not from the wait.
 pub(crate) fn run_claude(
     model: &str,
     bin: &str,
@@ -161,6 +199,7 @@ pub(crate) fn run_claude(
     cwd: Option<&Path>,
     timeout: Duration,
 ) -> Result<String> {
+    let _slot = CLAUDE.acquire();
     let mut cmd = Command::new(bin);
     cmd.args(["-p", "--model", model, "--tools", "", "--no-session-persistence"])
         .args(args)
@@ -282,6 +321,27 @@ mod tests {
         let t = Instant::now();
         let e = summarise_with(&c, &bin, &file, Duration::from_millis(300)).unwrap_err();
         assert!(e.to_string().contains("timed out") && t.elapsed() < Duration::from_secs(4), "{e}");
+    }
+
+    #[test]
+    fn the_limiter_lets_at_most_cap_through_and_the_rest_wait() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        static L: Limiter = Limiter::new(2);
+        static NOW: AtomicUsize = AtomicUsize::new(0);
+        static MAX: AtomicUsize = AtomicUsize::new(0);
+        let threads: Vec<_> = (0..6)
+            .map(|_| {
+                std::thread::spawn(|| {
+                    let _p = L.acquire();
+                    MAX.fetch_max(NOW.fetch_add(1, SeqCst) + 1, SeqCst);
+                    std::thread::sleep(Duration::from_millis(30));
+                    NOW.fetch_sub(1, SeqCst);
+                })
+            })
+            .collect();
+        threads.into_iter().for_each(|t| t.join().unwrap());
+        assert_eq!(MAX.load(SeqCst), 2);
+        assert_eq!(*L.out.lock().unwrap(), 0, "every permit is given back");
     }
 
     #[test]
