@@ -1,0 +1,332 @@
+[
+ {
+  "from": {
+   "detail": "pub fn add(conn: &Connection, a: &Value) -> Result<Value>",
+   "kind": 12,
+   "name": "add",
+   "range": {
+    "end": {
+     "character": 1,
+     "line": 32
+    },
+    "start": {
+     "character": 0,
+     "line": 30
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 10,
+     "line": 30
+    },
+    "start": {
+     "character": 7,
+     "line": 30
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  },
+  "fromRanges": [
+   {
+    "end": {
+     "character": 12,
+     "line": 31
+    },
+    "start": {
+     "character": 4,
+     "line": 31
+    }
+   }
+  ]
+ },
+ {
+  "from": {
+   "detail": "fn add_stores_the_piece_with_the_summary_and_sends_the_lines_to_claude()",
+   "kind": 12,
+   "name": "add_stores_the_piece_with_the_summary_and_sends_the_lines_to_claude",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 135
+    },
+    "start": {
+     "character": 4,
+     "line": 122
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 74,
+     "line": 123
+    },
+    "start": {
+     "character": 7,
+     "line": 123
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  },
+  "fromRanges": [
+   {
+    "end": {
+     "character": 24,
+     "line": 127
+    },
+    "start": {
+     "character": 16,
+     "line": 127
+    }
+   }
+  ]
+ },
+ {
+  "from": {
+   "detail": "fn no_task_pieces_belong_to_the_repo_and_are_listed_with_its_tickets()",
+   "kind": 12,
+   "name": "no_task_pieces_belong_to_the_repo_and_are_listed_with_its_tickets",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 146
+    },
+    "start": {
+     "character": 4,
+     "line": 137
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 72,
+     "line": 138
+    },
+    "start": {
+     "character": 7,
+     "line": 138
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  },
+  "fromRanges": [
+   {
+    "end": {
+     "character": 24,
+     "line": 142
+    },
+    "start": {
+     "character": 16,
+     "line": 142
+    }
+   }
+  ]
+ },
+ {
+  "from": {
+   "detail": "fn a_failing_claude_keeps_the_piece_with_an_empty_summary()",
+   "kind": 12,
+   "name": "a_failing_claude_keeps_the_piece_with_an_empty_summary",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 160
+    },
+    "start": {
+     "character": 4,
+     "line": 148
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 61,
+     "line": 149
+    },
+    "start": {
+     "character": 7,
+     "line": 149
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  },
+  "fromRanges": [
+   {
+    "end": {
+     "character": 24,
+     "line": 153
+    },
+    "start": {
+     "character": 16,
+     "line": 153
+    }
+   },
+   {
+    "end": {
+     "character": 24,
+     "line": 159
+    },
+    "start": {
+     "character": 16,
+     "line": 159
+    }
+   }
+  ]
+ },
+ {
+  "from": {
+   "detail": "fn a_long_summary_is_cut_to_one_line()",
+   "kind": 12,
+   "name": "a_long_summary_is_cut_to_one_line",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 171
+    },
+    "start": {
+     "character": 4,
+     "line": 162
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 40,
+     "line": 163
+    },
+    "start": {
+     "character": 7,
+     "line": 163
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  },
+  "fromRanges": [
+   {
+    "end": {
+     "character": 27,
+     "line": 167
+    },
+    "start": {
+     "character": 19,
+     "line": 167
+    }
+   },
+   {
+    "end": {
+     "character": 24,
+     "line": 169
+    },
+    "start": {
+     "character": 16,
+     "line": 169
+    }
+   }
+  ]
+ },
+ {
+  "from": {
+   "detail": "fn list_is_per_repo_and_path_in_order_and_delete_removes()",
+   "kind": 12,
+   "name": "list_is_per_repo_and_path_in_order_and_delete_removes",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 188
+    },
+    "start": {
+     "character": 4,
+     "line": 173
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 60,
+     "line": 174
+    },
+    "start": {
+     "character": 7,
+     "line": 174
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  },
+  "fromRanges": [
+   {
+    "end": {
+     "character": 56,
+     "line": 178
+    },
+    "start": {
+     "character": 48,
+     "line": 178
+    }
+   }
+  ]
+ },
+ {
+  "from": {
+   "detail": "fn a_range_must_run_forwards_and_a_ticket_must_exist()",
+   "kind": 12,
+   "name": "a_range_must_run_forwards_and_a_ticket_must_exist",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 199
+    },
+    "start": {
+     "character": 4,
+     "line": 190
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 56,
+     "line": 191
+    },
+    "start": {
+     "character": 7,
+     "line": 191
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  },
+  "fromRanges": [
+   {
+    "end": {
+     "character": 24,
+     "line": 195
+    },
+    "start": {
+     "character": 16,
+     "line": 195
+    }
+   },
+   {
+    "end": {
+     "character": 24,
+     "line": 196
+    },
+    "start": {
+     "character": 16,
+     "line": 196
+    }
+   },
+   {
+    "end": {
+     "character": 24,
+     "line": 197
+    },
+    "start": {
+     "character": 16,
+     "line": 197
+    }
+   },
+   {
+    "end": {
+     "character": 24,
+     "line": 198
+    },
+    "start": {
+     "character": 16,
+     "line": 198
+    }
+   }
+  ]
+ }
+]

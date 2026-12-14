@@ -1,0 +1,52 @@
+[
+ {
+  "from": {
+   "detail": "fn recent_orders_open_tickets_by_their_latest_activity()",
+   "kind": 12,
+   "name": "recent_orders_open_tickets_by_their_latest_activity",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 459
+    },
+    "start": {
+     "character": 4,
+     "line": 441
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 58,
+     "line": 442
+    },
+    "start": {
+     "character": 7,
+     "line": 442
+    }
+   },
+   "uri": "file:///repo/backend/src/tickets.rs"
+  },
+  "fromRanges": [
+   {
+    "end": {
+     "character": 38,
+     "line": 456
+    },
+    "start": {
+     "character": 32,
+     "line": 456
+    }
+   },
+   {
+    "end": {
+     "character": 25,
+     "line": 458
+    },
+    "start": {
+     "character": 19,
+     "line": 458
+    }
+   }
+  ]
+ }
+]

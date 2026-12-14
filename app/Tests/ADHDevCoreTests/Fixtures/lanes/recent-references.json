@@ -1,0 +1,41 @@
+[
+ {
+  "range": {
+   "end": {
+    "character": 38,
+    "line": 456
+   },
+   "start": {
+    "character": 32,
+    "line": 456
+   }
+  },
+  "uri": "file:///repo/backend/src/tickets.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 25,
+    "line": 458
+   },
+   "start": {
+    "character": 19,
+    "line": 458
+   }
+  },
+  "uri": "file:///repo/backend/src/tickets.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 51,
+    "line": 157
+   },
+   "start": {
+    "character": 45,
+    "line": 157
+   }
+  },
+  "uri": "file:///repo/backend/src/tools.rs"
+ }
+]

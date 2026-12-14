@@ -1,0 +1,28 @@
+[
+ {
+  "detail": "pub fn recent(conn: &Connection, limit: usize) -> Result<Vec<Recent>>",
+  "kind": 12,
+  "name": "recent",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 145
+   },
+   "start": {
+    "character": 0,
+    "line": 131
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 13,
+    "line": 133
+   },
+   "start": {
+    "character": 7,
+    "line": 133
+   }
+  },
+  "uri": "file:///repo/backend/src/tickets.rs"
+ }
+]
