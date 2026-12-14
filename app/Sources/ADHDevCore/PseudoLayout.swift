@@ -40,12 +40,12 @@ public struct PseudoLayout: Equatable, Sendable {
 
     static func columns(_ l: String) -> Int { l.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) } }
     public static func indent(_ l: String) -> Int { columns(String(l.prefix { $0 == " " || $0 == "\t" })) }
-    static func blank(_ l: String) -> Bool { l.allSatisfy(\.isWhitespace) }
+    public static func blank(_ l: String) -> Bool { l.allSatisfy(\.isWhitespace) }
     static func closer(_ l: String) -> Bool {
         let t = l.trimmingCharacters(in: .whitespaces)
         return !t.isEmpty && t.allSatisfy { "})];,".contains($0) }
     }
-    static func decoration(_ l: String) -> Bool {
+    public static func decoration(_ l: String) -> Bool {
         let t = l.trimmingCharacters(in: .whitespaces)
         return ["///", "//", "#[", "@", "/*", "*"].contains { t.hasPrefix($0) }
     }
@@ -56,7 +56,8 @@ public struct PseudoLayout: Equatable, Sendable {
     /// - Steps: signatures sharp with the outline after them as a `//` comment, each step blurred under its one line; an item
     ///   with fewer than two steps stays code.
     /// - Code: no Claude runs.
-    /// A section's title goes on the blank line above it (File aside). `firm` runs (pieces, hidden wishlang runs) are always
+    /// Items still waiting for Claude (no head) and untitled sections draw nothing. A section's title goes on the blank line
+    /// above it (File aside). `firm` runs (pieces, hidden wishlang runs) are always
     /// drawn, with their summary as a step, and Claude's runs that touch one give way. `sharp` holds the first lines of runs
     /// the reader turned sharp: their pseudocode goes with the blur. `edited` replaces step texts by id while a rewrite is
     /// pending, and `status` replaces an item's outline by id (a note such as "Claude is rewriting…").
@@ -100,11 +101,12 @@ public struct PseudoLayout: Equatable, Sendable {
             let s0 = max(0, s.start - 1), s1 = min(n, s.end) - 1
             guard s0 <= s1 else { continue }
             let title = "── " + s.summary + " ──"
+            let items = s.children.enumerated().filter { PseudoUnits.answered($0.element) }
             if zoom == .file {
-                guard free(s0...s1) else { continue }
+                guard !s.summary.isEmpty, free(s0...s1) else { continue }
                 var used: Set<Int> = [s0]
                 var marks = [Mark(line: s0, col: 0, text: title, style: .section, id: "s\(si)")]
-                for (ii, it) in s.children.enumerated() {
+                for (ii, it) in items {
                     var l = sig(it)
                     sigOf["s\(si).i\(ii)"] = l
                     while used.contains(l), l < min(n, it.end) - 1 { l += 1 }
@@ -115,8 +117,8 @@ public struct PseudoLayout: Equatable, Sendable {
                 run(s0...s1, marks)
                 continue
             }
-            if s0 > 0, blank(lines[s0 - 1]) { plain(Mark(line: s0 - 1, col: 0, text: title, style: .section, id: "s\(si)")) }
-            for (ii, it) in s.children.enumerated() {
+            if !s.summary.isEmpty, s0 > 0, blank(lines[s0 - 1]) { plain(Mark(line: s0 - 1, col: 0, text: title, style: .section, id: "s\(si)")) }
+            for (ii, it) in items {
                 let iid = "s\(si).i\(ii)"
                 let g = sig(it)
                 sigOf[iid] = g

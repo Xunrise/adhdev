@@ -29,6 +29,10 @@ struct TuningTests {
         #expect(T.barFillSteps == 8)
     }
 
+    @Test func pseudo() {
+        #expect([Tuning.Pseudo.parallel, Tuning.Pseudo.minLines] == [4, 3])
+    }
+
     @Test func vim() {
         #expect(Tuning.Vim.pageOverlap == 2)
     }

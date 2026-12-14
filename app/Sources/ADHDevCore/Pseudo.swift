@@ -54,7 +54,7 @@ public enum PseudoRanges {
     }
 }
 
-/// A step as `pseudo.rewrite` returns it: lines counted in the rewritten code, 1 being its first line.
+/// A step as `pseudo.summarise` and `pseudo.rewrite` return it: lines counted in the item's code, 1 being its first line.
 public struct PseudoStep: Decodable, Sendable, Equatable {
     public let start, end: Int
     public let text: String
@@ -65,27 +65,6 @@ public struct PseudoStep: Decodable, Sendable, Equatable {
         self.end = end
         self.text = text
         self.depth = depth
-    }
-}
-
-public extension PseudoTree {
-    /// The tree after item `item` of section `section` was rewritten to `lineCount` lines with `steps`: the item's steps are
-    /// the new ones, and every range below it moves by the change in line count, so no new summary is needed.
-    func splicing(section: Int, item: Int, lineCount: Int, steps: [PseudoStep]) -> PseudoTree {
-        guard nodes.indices.contains(section), nodes[section].children.indices.contains(item) else { return self }
-        var t = self
-        let old = nodes[section].children[item]
-        let delta = lineCount - (old.end - old.start + 1)
-        func shift(_ n: inout PseudoNode) {
-            if n.start > old.end { n.start += delta }
-            if n.end >= old.end { n.end += delta }
-            for i in n.children.indices { shift(&n.children[i]) }
-        }
-        for i in t.nodes.indices { shift(&t.nodes[i]) }
-        t.nodes[section].children[item].children = steps.map {
-            PseudoNode(start: old.start + $0.start - 1, end: old.start + $0.end - 1, summary: $0.text, depth: $0.depth)
-        }
-        return t
     }
 }
 
@@ -116,4 +95,101 @@ public enum LineDiff {
         }
         return out
     }
+}
+
+/// One item of a file that Claude outlines on its own: a function, method or type, with the doc comments and attributes
+/// above it. Its text is the cache key, so an unchanged item is never asked about twice.
+public struct PseudoUnit: Equatable, Sendable {
+    /// 0-based lines, inclusive.
+    public let start: Int
+    public let end: Int
+    public let code: String
+
+    public init(start: Int, end: Int, code: String) {
+        self.start = start
+        self.end = end
+        self.code = code
+    }
+
+    public var lines: ClosedRange<Int> { start...end }
+}
+
+/// Claude's answer for one item (`pseudo.summarise`): steps count lines of the item's text, 1 being its first line.
+public struct ItemPseudo: Decodable, Sendable, Equatable {
+    public let head: String
+    public let outline: String
+    public let steps: [PseudoStep]
+
+    public init(head: String, outline: String, steps: [PseudoStep]) {
+        self.head = head
+        self.outline = outline
+        self.steps = steps
+    }
+}
+
+/// Claude's sections for a file (`pseudo.sections`): each starts at the first line (1-based) of its first item.
+public struct FileSections: Decodable, Sendable, Equatable {
+    public struct Section: Decodable, Sendable, Equatable {
+        public let start: Int
+        public let title: String
+        public init(start: Int, title: String) { self.start = start; self.title = title }
+    }
+    public let summary: String
+    public let sections: [Section]
+    public init(summary: String, sections: [Section]) { self.summary = summary; self.sections = sections }
+}
+
+public enum PseudoUnits {
+    /// The items Claude is asked about (functions and methods, types, everything but a container that has members; none
+    /// shorter than `Tuning.Pseudo.minLines`), and the item list the sections are asked from: `N| declaration`, members
+    /// indented under their container.
+    public static func of(_ text: String, path: String) -> (units: [PseudoUnit], listing: String) {
+        let items = Syntax.items(text, path: path, nested: true)
+        let lines = text.components(separatedBy: "\n")
+        var units: [PseudoUnit] = []
+        var listing = ""
+        for (i, it) in items.enumerated() where it.start <= it.end && it.end < lines.count {
+            let range = it.start...it.end
+            let decl = range.first { !PseudoLayout.blank(lines[$0]) && !PseudoLayout.decoration(lines[$0]) } ?? it.start
+            listing += "\(it.start + 1)| \(String(repeating: "  ", count: it.depth))\(lines[decl].trimmingCharacters(in: .whitespaces))\n"
+            let container = i + 1 < items.count && items[i + 1].depth > it.depth
+            guard !container, it.length >= Tuning.Pseudo.minLines else { continue }
+            units.append(PseudoUnit(start: it.start, end: it.end, code: lines[range].joined(separator: "\n")))
+        }
+        return (units, listing)
+    }
+
+    /// The order to ask in: the items on screen (0-based lines) first, top to bottom, then the rest nearest first.
+    public static func ordered(_ units: [PseudoUnit], visible: ClosedRange<Int>) -> [PseudoUnit] {
+        func gap(_ u: PseudoUnit) -> Int {
+            u.lines.overlaps(visible) ? 0 : u.start > visible.upperBound ? u.start - visible.upperBound : visible.lowerBound - u.end
+        }
+        return units.enumerated().sorted { (gap($0.element), $0.offset) < (gap($1.element), $1.offset) }.map(\.element)
+    }
+
+    /// The file's tree from what is in: sections (one untitled section for the whole file until Claude's are in), each
+    /// holding its items. An item still waiting for Claude is a placeholder (no head, no outline, no steps) so the tree
+    /// ids of the others stay put as answers come in.
+    public static func tree(_ units: [PseudoUnit], results: [String: ItemPseudo], sections: FileSections?, lineCount: Int) -> PseudoTree {
+        let items = units.map { u -> PseudoNode in
+            let line = u.start + 1
+            guard let r = results[u.code] else { return PseudoNode(start: line, end: u.end + 1, summary: "") }
+            let steps = r.steps.map { PseudoNode(start: line + $0.start - 1, end: line + $0.end - 1, summary: $0.text, depth: $0.depth) }
+            return PseudoNode(start: line, end: u.end + 1, summary: r.outline, children: steps, head: r.head)
+        }
+        // A start inside an item would cut it in two: it is dropped. The first section reaches up to the file's top.
+        let inside = { (s: Int) in units.contains { $0.start + 1 < s && s <= $0.end + 1 } }
+        var titles = Dictionary((sections?.sections ?? []).map { ($0.start, $0.title) }, uniquingKeysWith: { a, _ in a })
+        var starts = titles.keys.filter { $0 >= 1 && $0 <= lineCount && !inside($0) }.sorted()
+        if let first = starts.first, first != 1 { titles[1] = titles[first]; starts[0] = 1 }
+        if starts.isEmpty { starts = [1] }
+        let nodes = starts.enumerated().map { i, s in
+            let e = i + 1 < starts.count ? starts[i + 1] - 1 : lineCount
+            return PseudoNode(start: s, end: e, summary: titles[s] ?? "", children: items.filter { s <= $0.start && $0.end <= e })
+        }
+        return PseudoTree(summary: sections?.summary ?? "", nodes: nodes.filter { !$0.children.isEmpty })
+    }
+
+    /// Whether the item has Claude's answer (a placeholder has no head).
+    public static func answered(_ item: PseudoNode) -> Bool { item.head != nil }
 }

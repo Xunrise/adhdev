@@ -1,5 +1,7 @@
-//! Pseudocode view of a file: Claude (`claude -p`, haiku, no tools) returns nested line ranges with one-line
-//! summaries. Results are cached by a hash of the prompt version and the file content.
+//! Pseudocode view of a file, one item at a time: the app cuts the file into its functions and types (tree-sitter) and
+//! asks Claude (`claude -p`, haiku, no tools) for each one's head, outline and steps, then once for the file's sections.
+//! Every answer is cached by a hash of the prompt version, the model, the question and its input, so an unchanged
+//! function is never asked twice. All `claude -p` calls of the daemon share one limiter (see `run_claude`).
 use crate::util::now_iso;
 use crate::panes;
 use anyhow::{anyhow, bail, Result};
@@ -12,23 +14,25 @@ use std::process::{Command, Stdio};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-/// Bump when the prompt or schema changes, so old cache entries stop matching.
-const PROMPT_VERSION: &str = "2";
+/// Bump when a prompt or schema changes, so old cache entries stop matching.
+const PROMPT_VERSION: &str = "3";
 const MODEL: &str = "haiku";
-const TIMEOUT: Duration = Duration::from_secs(180);
+const TIMEOUT: Duration = Duration::from_secs(120);
 /// At most this many `claude -p` processes at once, whoever asks (pseudocode, lanes, pieces); the rest wait their turn.
 pub(crate) const CLAUDE_PARALLEL: usize = 4;
 
-const PROMPT: &str = r#"You turn a source file into pseudocode for a reader who wants to understand what it does without reading the code. The file is on stdin with line numbers (`N| `).
+const ITEM_PROMPT: &str = r#"You turn one item of a source file (a function, a method or a type) into pseudocode for a reader who wants to understand what it does without reading the code. The item is on stdin with line numbers (`N| `), 1 being its first line.
 
-Return three nested levels, with 1-based inclusive line ranges taken from the numbers shown:
-- `summary`: one sentence, at most 15 words, saying what the file is for.
-- `sections`: the file's parts in order (a type with its impl, a group of related functions, the tests, a config block). `title` is a short heading of 2 to 6 words in plain language, like a chapter title. Leave out imports.
-- each section's `items`: its functions, methods, types and constants, in order. `head` is the declaration cut down to name and parameter names, in the file's own syntax but without types: `fn load(conn, key)`, `struct Context`, `const LIMIT`. `outline` is one plain sentence, at most 90 characters, saying what it does and what comes out of it.
-- each function's `steps`: its body cut into steps that cover every statement exactly once, in order, as runs of consecutive lines. A step is one action or decision a domain expert would name; aim for 2 to 8 code lines per step and always fewer steps than statements. Each step is ONE line of pseudocode, at most 90 characters, lowercase start, terse: arrows (→) for results, `;` between actions, `|` between alternatives. Put a decision with its outcomes on one line when they fit ("no ticket → error NotFound"); otherwise give the decision its own step and each outcome a step with `depth` 1. Everything else is depth 0. Plumbing (null checks, logging, aliases, unwrapping, returning what was just built) never gets a step of its own: fold it into a neighbour. Keep domain words verbatim (names of types, statuses, errors, tables); drop language words. A call to a function of the same file reads as what that function does. Types and constants have no steps.
+Return:
+- `head`: the declaration cut down to name and parameter names, in the file's own syntax but without types: `fn load(conn, key)`, `struct Context`, `const LIMIT`.
+- `outline`: one plain sentence, at most 90 characters, saying what it does and what comes out of it.
+- `steps`: for a function, its body cut into steps that cover every statement exactly once, in order, as runs of consecutive lines (1-based inclusive `start` and `end` from the numbers shown, never overlapping). A step is one action or decision a domain expert would name; aim for 2 to 8 code lines per step and always fewer steps than statements. Each step is ONE line of pseudocode, at most 90 characters, lowercase start, terse: arrows (→) for results, `;` between actions, `|` between alternatives. Put a decision with its outcomes on one line when they fit ("no ticket → error NotFound"); otherwise give the decision its own step and each outcome a step with `depth` 1. Everything else is depth 0. Plumbing (null checks, logging, aliases, unwrapping, returning what was just built) never gets a step of its own: fold it into a neighbour. Keep domain words verbatim (names of types, statuses, errors, tables); drop language words. Types and constants have no steps: return an empty list."#;
+const ITEM_SCHEMA: &str = r##"{"type":"object","properties":{"head":{"type":"string"},"outline":{"type":"string"},"steps":{"type":"array","items":{"type":"object","properties":{"start":{"type":"integer"},"end":{"type":"integer"},"text":{"type":"string"},"depth":{"type":"integer"}},"required":["start","end","text","depth"]}}},"required":["head","outline","steps"]}"##;
 
-Sibling ranges must not overlap and must stay inside their parent."#;
-const SCHEMA: &str = r##"{"type":"object","properties":{"summary":{"type":"string"},"sections":{"type":"array","items":{"type":"object","properties":{"start":{"type":"integer"},"end":{"type":"integer"},"title":{"type":"string"},"items":{"type":"array","items":{"type":"object","properties":{"start":{"type":"integer"},"end":{"type":"integer"},"head":{"type":"string"},"outline":{"type":"string"},"steps":{"type":"array","items":{"$ref":"#/$defs/step"}}},"required":["start","end","head","outline","steps"]}}},"required":["start","end","title","items"]}}},"required":["summary","sections"],"$defs":{"step":{"type":"object","properties":{"start":{"type":"integer"},"end":{"type":"integer"},"text":{"type":"string"},"depth":{"type":"integer"}},"required":["start","end","text","depth"]}}}"##;
+const SECTIONS_PROMPT: &str = r#"You group the items of a source file into sections for a reader. stdin lists them in order, one per line, as `N| declaration`, N being the item's first line; an indented entry is a member of the entry above it.
+
+Return `summary`: one sentence, at most 15 words, saying what the file is for. Return `sections`: the file's parts in order (a type with its impl, a group of related functions, the tests, a config block), each with `start`, the N of its first entry, and `title`, a short heading of 2 to 6 words in plain language, like a chapter title. Every entry belongs to exactly one section."#;
+const SECTIONS_SCHEMA: &str = r##"{"type":"object","properties":{"summary":{"type":"string"},"sections":{"type":"array","items":{"type":"object","properties":{"start":{"type":"integer"},"title":{"type":"string"}},"required":["start","title"]}}},"required":["summary","sections"]}"##;
 
 /// The file to read: `path` as given when absolute, else relative to the repo of `ticket` (never outside it).
 fn resolve(conn: &Connection, a: &Value) -> Result<PathBuf> {
@@ -45,37 +49,87 @@ fn resolve(conn: &Connection, a: &Value) -> Result<PathBuf> {
     Ok(crate::workbench::repo_root(conn, &ticket)?.join(p))
 }
 
+/// One item's pseudocode. Args: `path` (the file, for Claude's working directory), `ticket`, `code` (the item's text).
+/// Returns {head, outline, steps: [{start, end, text, depth}], secs, cached}, lines counted in `code`.
 pub fn summarise(conn: &Connection, a: &Value) -> Result<Value> {
-    summarise_with(conn, &panes::claude_bin()?, &resolve(conn, a)?, TIMEOUT)
+    let code = crate::tools::str_arg(a, "code")?;
+    item_with(conn, &panes::claude_bin()?, &resolve(conn, a)?, &code, TIMEOUT)
 }
 
-/// `bin` and `timeout` are parameters so tests need neither the environment nor 90 seconds.
-fn summarise_with(conn: &Connection, bin: &str, file: &Path, timeout: Duration) -> Result<Value> {
-    let text = std::fs::read_to_string(file).map_err(|e| anyhow!("{}: {e}", file.display()))?;
-    // ponytail: DefaultHasher is not stable across Rust releases; a stale cache only costs one re-summary
+/// The file's sections. Args: `path`, `ticket`, `items` (one `N| declaration` per line). Returns {summary, sections:
+/// [{start, title}], secs, cached}.
+pub fn sections(conn: &Connection, a: &Value) -> Result<Value> {
+    let items = crate::tools::str_arg(a, "items")?;
+    sections_with(conn, &panes::claude_bin()?, &resolve(conn, a)?, &items, TIMEOUT)
+}
+
+fn numbered(text: &str) -> String {
+    text.lines().enumerate().map(|(i, l)| format!("{}| {l}\n", i + 1)).collect()
+}
+
+/// `bin` and `timeout` are parameters so tests need neither the environment nor two minutes.
+fn item_with(conn: &Connection, bin: &str, file: &Path, code: &str, timeout: Duration) -> Result<Value> {
+    let lines = code.lines().count() as i64;
+    ask(conn, bin, file, ITEM_PROMPT, ITEM_SCHEMA, &numbered(code), timeout, |v| {
+        if !(v["head"].is_string() && v["outline"].is_string()) {
+            bail!("claude returned no head and outline");
+        }
+        Ok(json!({"head": v["head"], "outline": v["outline"], "steps": steps_within(&v["steps"], lines)}))
+    })
+}
+
+fn sections_with(conn: &Connection, bin: &str, file: &Path, items: &str, timeout: Duration) -> Result<Value> {
+    ask(conn, bin, file, SECTIONS_PROMPT, SECTIONS_SCHEMA, items, timeout, |v| {
+        if !(v["summary"].is_string() && v["sections"].is_array()) {
+            bail!("claude returned no summary and sections");
+        }
+        Ok(json!({"summary": v["summary"], "sections": v["sections"]}))
+    })
+}
+
+/// The steps whose lines lie inside 1..=lines.
+fn steps_within(steps: &Value, lines: i64) -> Value {
+    let ok = |s: &&Value| matches!((s["start"].as_i64(), s["end"].as_i64()), (Some(b), Some(e)) if 1 <= b && b <= e && e <= lines);
+    Value::Array(steps.as_array().map(|s| s.iter().filter(ok).cloned().collect()).unwrap_or_default())
+}
+
+/// The cache key of one question: prompt version, model, prompt and input.
+fn key(prompt: &str, input: &str) -> String {
+    // ponytail: DefaultHasher is not stable across Rust releases; a stale cache only costs one re-summary per item
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (PROMPT_VERSION, MODEL, &text).hash(&mut h);
-    let hash = format!("{:016x}", h.finish());
+    (PROMPT_VERSION, MODEL, prompt, input).hash(&mut h);
+    format!("{:016x}", h.finish())
+}
+
+/// The cached answer to `prompt` on `input`, or Claude's, shaped by `shape` and then cached; `secs` and `cached` added.
+#[allow(clippy::too_many_arguments)]
+fn ask(
+    conn: &Connection,
+    bin: &str,
+    file: &Path,
+    prompt: &str,
+    schema: &str,
+    input: &str,
+    timeout: Duration,
+    shape: impl Fn(&Value) -> Result<Value>,
+) -> Result<Value> {
+    let hash = key(prompt, input);
     let hit: Option<String> =
         conn.query_row("SELECT json FROM pseudo_cache WHERE hash=?", [&hash], |r| r.get(0)).optional()?;
     if let Some(mut v) = hit.and_then(|j| serde_json::from_str::<Value>(&j).ok()) {
         v["cached"] = json!(true);
         return Ok(v);
     }
-    let numbered: String = text.lines().enumerate().map(|(i, l)| format!("{}| {l}\n", i + 1)).collect();
     let start = Instant::now();
-    let out = claude(bin, &numbered, file.parent(), timeout)?;
+    let args = ["--setting-sources", "project", "--strict-mcp-config", "--output-format", "json", "--json-schema", schema, prompt];
+    let out = run_claude(MODEL, bin, &args, input, file.parent(), timeout)?;
     let reply: Value = serde_json::from_str(&out).map_err(|e| anyhow!("claude replied with non-JSON: {e}"))?;
-    let v = &reply["structured_output"];
-    if !(v["summary"].is_string() && v["sections"].is_array()) {
-        bail!("claude returned no summary and sections: {}", reply["result"]);
-    }
-    let v = json!({"summary": v["summary"], "nodes": nodes(&v["sections"]), "secs": start.elapsed().as_secs_f64()});
+    let mut v = shape(&reply["structured_output"]).map_err(|e| anyhow!("{e}: {}", reply["result"]))?;
+    v["secs"] = json!(start.elapsed().as_secs_f64());
     conn.execute(
         "INSERT OR REPLACE INTO pseudo_cache(hash, prompt_version, json, created) VALUES(?,?,?,?)",
         params![hash, PROMPT_VERSION, v.to_string(), now_iso()],
     )?;
-    let mut v = v;
     v["cached"] = json!(false);
     Ok(v)
 }
@@ -102,56 +156,16 @@ fn rewrite_with(bin: &str, file: &Path, a: &Value, timeout: Duration) -> Result<
     let text = crate::tools::str_arg(a, "text")?;
     let pseudo = crate::tools::str_arg(a, "pseudo")?;
     let (start, end) = (a["start"].as_u64().unwrap_or(0) as usize, a["end"].as_u64().unwrap_or(0) as usize);
-    let numbered: String = text.lines().enumerate().map(|(i, l)| format!("{}| {l}\n", i + 1)).collect();
     let prompt = rewrite_prompt(file, start, end, &pseudo);
     let model = crate::tools::opt_str(a, "model").unwrap_or_else(|| "sonnet".into());
     let args = ["--setting-sources", "project", "--strict-mcp-config", "--output-format", "json", "--json-schema", REWRITE_SCHEMA, prompt.as_str()];
     let t = Instant::now();
-    let out = run_claude(&model, bin, &args, &numbered, file.parent(), timeout)?;
+    let out = run_claude(&model, bin, &args, &numbered(&text), file.parent(), timeout)?;
     let reply: Value = serde_json::from_str(&out).map_err(|e| anyhow!("claude replied with non-JSON: {e}"))?;
     let v = &reply["structured_output"];
     let Some(code) = v["code"].as_str() else { bail!("claude returned no code: {}", reply["result"]) };
     let lines = code.lines().count() as i64;
-    let steps: Vec<&Value> = v["steps"]
-        .as_array()
-        .map(|s| s.iter().filter(|s| matches!((s["start"].as_i64(), s["end"].as_i64()), (Some(b), Some(e)) if 1 <= b && b <= e && e <= lines)).collect())
-        .unwrap_or_default();
-    Ok(json!({"code": code, "steps": steps, "secs": t.elapsed().as_secs_f64()}))
-}
-
-/// The wire shape the app reads: a section is a node titled by `summary`, its items are children with a `head` and the
-/// outline as `summary`, their steps are children with a `depth`.
-fn nodes(sections: &Value) -> Value {
-    let range = |x: &Value| (x["start"].clone(), x["end"].clone());
-    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
-    let out: Vec<Value> = list(sections)
-        .iter()
-        .map(|sec| {
-            let items: Vec<Value> = list(&sec["items"])
-                .iter()
-                .map(|it| {
-                    let steps: Vec<Value> = list(&it["steps"])
-                        .iter()
-                        .map(|st| {
-                            let (start, end) = range(st);
-                            json!({"start": start, "end": end, "summary": st["text"], "depth": st["depth"], "children": []})
-                        })
-                        .collect();
-                    let (start, end) = range(it);
-                    json!({"start": start, "end": end, "summary": it["outline"], "head": it["head"], "children": steps})
-                })
-                .collect();
-            let (start, end) = range(sec);
-            json!({"start": start, "end": end, "summary": sec["title"], "children": items})
-        })
-        .collect();
-    Value::Array(out)
-}
-
-/// The pseudocode call: the file on stdin, the schema and the prompt as arguments.
-fn claude(bin: &str, stdin: &str, cwd: Option<&Path>, timeout: Duration) -> Result<String> {
-    let args = ["--setting-sources", "project", "--strict-mcp-config", "--output-format", "json", "--json-schema", SCHEMA, PROMPT];
-    run_claude(MODEL, bin, &args, stdin, cwd, timeout)
+    Ok(json!({"code": code, "steps": steps_within(&v["steps"], lines), "secs": t.elapsed().as_secs_f64()}))
 }
 
 /// A counting semaphore: `acquire` waits until fewer than `cap` permits are out.
@@ -270,28 +284,45 @@ mod tests {
         crate::db::open(&d.path().join("t.db")).unwrap()
     }
 
-    const OK: &str = r#"echo '{"result":"","structured_output":{"summary":"adds numbers","sections":[{"start":1,"end":2,"title":"Math","items":[{"start":1,"end":2,"head":"fn add(a, b)","outline":"adds","steps":[{"start":2,"end":2,"text":"a + b","depth":0}]}]}]}}'"#;
+    const OK: &str = r#"echo '{"result":"","structured_output":{"head":"fn add(a, b)","outline":"adds","steps":[{"start":2,"end":2,"text":"a + b","depth":0},{"start":2,"end":9,"text":"past the end","depth":0}]}}'"#;
+    const T: Duration = Duration::from_secs(10);
 
     #[test]
-    fn a_miss_stores_the_reply_and_a_hit_does_not_call_claude() {
+    fn an_item_is_asked_once_per_text_and_its_steps_stay_inside_it() {
         let d = Dir::new();
         let (c, bin) = (conn(&d), fake(&d, OK));
         let file = d.path().join("a.rs");
-        std::fs::write(&file, "fn a() {}\n").unwrap();
-        let t = Duration::from_secs(10);
-        let first = summarise_with(&c, &bin, &file, t).unwrap();
-        assert_eq!((first["cached"].as_bool(), first["summary"].as_str()), (Some(false), Some("adds numbers")));
-        let item = &first["nodes"][0]["children"][0];
-        assert_eq!((first["nodes"][0]["summary"].as_str(), item["head"].as_str(), item["summary"].as_str()), (Some("Math"), Some("fn add(a, b)"), Some("adds")));
-        let step = &item["children"][0];
-        assert_eq!((step["summary"].as_str(), step["depth"].as_i64(), step["start"].as_i64()), (Some("a + b"), Some(0), Some(2)));
+        let code = "fn add(a: i32, b: i32) -> i32 {\n    a + b\n}";
+        let first = item_with(&c, &bin, &file, code, T).unwrap();
+        assert_eq!((first["cached"].as_bool(), first["head"].as_str(), first["outline"].as_str()), (Some(false), Some("fn add(a, b)"), Some("adds")));
+        assert_eq!(first["steps"].as_array().unwrap().len(), 1, "a step past the item's last line is dropped");
         assert!(first["secs"].as_f64().is_some());
-        let second = summarise_with(&c, &bin, &file, t).unwrap();
-        assert_eq!((second["cached"].as_bool(), second["summary"].as_str()), (Some(true), Some("adds numbers")));
+        let second = item_with(&c, &bin, &file, code, T).unwrap();
+        assert_eq!((second["cached"].as_bool(), second["steps"].clone()), (Some(true), first["steps"].clone()));
         assert_eq!(calls(&d), 1);
-        std::fs::write(&file, "fn a() {}\nfn b() {}\n").unwrap();
-        assert_eq!(summarise_with(&c, &bin, &file, t).unwrap()["cached"], false, "new content is a new key");
-        assert_eq!(calls(&d), 2);
+        // The cache is per item: another file holding the same function hits it, an edited function does not.
+        item_with(&c, &bin, &d.path().join("b.rs"), code, T).unwrap();
+        assert_eq!(calls(&d), 1);
+        let edited = item_with(&c, &bin, &file, &code.replace("a + b", "b + a"), T).unwrap();
+        assert_eq!((edited["cached"].as_bool(), calls(&d)), (Some(false), 2));
+    }
+
+    #[test]
+    fn the_cache_key_is_the_prompt_and_the_text() {
+        assert_eq!(key(ITEM_PROMPT, "x"), key(ITEM_PROMPT, "x"));
+        assert_ne!(key(ITEM_PROMPT, "x"), key(ITEM_PROMPT, "y"));
+        assert_ne!(key(ITEM_PROMPT, "x"), key(SECTIONS_PROMPT, "x"), "an item and a section list never share an answer");
+    }
+
+    #[test]
+    fn sections_are_asked_from_the_item_list() {
+        let d = Dir::new();
+        let c = conn(&d);
+        let bin = fake(&d, r#"echo '{"result":"","structured_output":{"summary":"math","sections":[{"start":1,"title":"Adding"}]}}'"#);
+        let v = sections_with(&c, &bin, &d.path().join("a.rs"), "1| fn add(a, b)\n", T).unwrap();
+        assert_eq!((v["summary"].as_str(), v["sections"][0]["title"].as_str()), (Some("math"), Some("Adding")));
+        assert_eq!(sections_with(&c, &bin, &d.path().join("a.rs"), "1| fn add(a, b)\n", T).unwrap()["cached"], true);
+        assert_eq!(calls(&d), 1);
     }
 
     #[test]
@@ -299,14 +330,13 @@ mod tests {
         let d = Dir::new();
         let c = conn(&d);
         let file = d.path().join("a.rs");
-        std::fs::write(&file, "fn a() {}\n").unwrap();
-        let t = Duration::from_secs(10);
         let bin = fake(&d, "echo 'not json'");
-        assert!(summarise_with(&c, &bin, &file, t).unwrap_err().to_string().contains("non-JSON"));
+        assert!(item_with(&c, &bin, &file, "fn a() {}", T).unwrap_err().to_string().contains("non-JSON"));
         let bin = fake(&d, r#"echo '{"result":"sorry"}'"#);
-        assert!(summarise_with(&c, &bin, &file, t).is_err());
+        assert!(item_with(&c, &bin, &file, "fn a() {}", T).unwrap_err().to_string().contains("sorry"));
+        assert!(sections_with(&c, &bin, &file, "1| fn a()", T).is_err());
         let bin = fake(&d, "echo oops >&2; exit 3");
-        assert!(summarise_with(&c, &bin, &file, t).unwrap_err().to_string().contains("oops"));
+        assert!(item_with(&c, &bin, &file, "fn a() {}", T).unwrap_err().to_string().contains("oops"));
         let n: i64 = c.query_row("SELECT COUNT(*) FROM pseudo_cache", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 0);
     }
@@ -315,11 +345,9 @@ mod tests {
     fn a_slow_claude_times_out() {
         let d = Dir::new();
         let c = conn(&d);
-        let file = d.path().join("a.rs");
-        std::fs::write(&file, "x\n").unwrap();
         let bin = fake(&d, "sleep 5");
         let t = Instant::now();
-        let e = summarise_with(&c, &bin, &file, Duration::from_millis(300)).unwrap_err();
+        let e = item_with(&c, &bin, &d.path().join("a.rs"), "x", Duration::from_millis(300)).unwrap_err();
         assert!(e.to_string().contains("timed out") && t.elapsed() < Duration::from_secs(4), "{e}");
     }
 

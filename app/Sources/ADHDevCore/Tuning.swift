@@ -323,6 +323,14 @@ public enum Tuning {
         public static let pillTrail = 16.0
     }
 
+    /// Claude's pseudocode, asked one item (function, type) at a time.
+    public enum Pseudo {
+        /// Items asked at once for the open file; the daemon caps all its `claude` processes as well.
+        public static let parallel = 4
+        /// Items shorter than this many lines stay code: there is nothing to outline.
+        public static let minLines = 3
+    }
+
     /// The file tree over the editor's left margin, and the visit path beside its rows in Review.
     public enum Tree {
         /// The tree pinned in Review is this wide, so the tree and the path fit the margin beside the centred editor.

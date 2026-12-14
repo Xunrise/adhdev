@@ -145,27 +145,63 @@ struct LineDiffTests {
     }
 }
 
-struct PseudoSpliceTests {
-    @Test func theRewrittenItemGetsNewStepsAndEverythingBelowMovesByTheLineDelta() {
-        // `add` grows from 7 lines to 9: its steps are the new ones, `tiny` moves down two lines.
-        let t = tree.splicing(section: 0, item: 0, lineCount: 9, steps: [PseudoStep(start: 2, end: 3, text: "new", depth: 0)])
-        let add = t.nodes[0].children[0], tiny = t.nodes[0].children[1]
-        #expect((add.start, add.end) == (3, 11))
-        #expect(add.children == [PseudoNode(start: 4, end: 5, summary: "new", depth: 0)])
-        #expect((tiny.start, tiny.end, tiny.children[0].start) == (13, 15, 14))
-        #expect((t.nodes[0].start, t.nodes[0].end) == (3, 15))
+struct PseudoUnitsTests {
+    private static let rust = """
+    use std::io;
+
+    /// Adds.
+    fn add(a: u32) -> u32 {
+        a + 1
     }
 
-    @Test func shrinkingMovesThemUpAndAnUnknownItemChangesNothing() {
-        let t = tree.splicing(section: 0, item: 0, lineCount: 5, steps: [])
-        #expect(t.nodes[0].children[1].start == 9 && t.nodes[0].children[0].children.isEmpty)
-        #expect(tree.splicing(section: 3, item: 0, lineCount: 1, steps: []) == tree)
+    const N: u32 = 1;
+
+    impl Thing {
+        fn get(&self) -> u32 {
+            self.0
+        }
+    }
+    """
+
+    private func unit(_ s: Int, _ e: Int, _ code: String = "x") -> PseudoUnit { PseudoUnit(start: s, end: e, code: code) }
+
+    @Test func itemsAreFunctionsAndTypesWithTheirDocsButNotContainersOrOneLiners() {
+        let (units, listing) = PseudoUnits.of(Self.rust, path: "a.rs")
+        #expect(units.map(\.lines) == [2...5, 10...12])
+        #expect(units[0].code == "/// Adds.\nfn add(a: u32) -> u32 {\n    a + 1\n}")
+        #expect(listing == "3| fn add(a: u32) -> u32 {\n8| const N: u32 = 1;\n10| impl Thing {\n11|   fn get(&self) -> u32 {\n")
+        #expect(PseudoUnits.of("# notes", path: "a.md").units.isEmpty)
     }
 
-    @Test func theTreeDecodesTheDaemonsShape() throws {
-        let json = #"{"summary":"f","nodes":[{"start":1,"end":3,"summary":"S","children":[{"start":1,"end":3,"summary":"o","head":"fn a()","children":[{"start":2,"end":2,"summary":"x","depth":1,"children":[]}]}]}]}"#
-        let t = try JSONDecoder().decode(PseudoTree.self, from: Data(json.utf8))
-        #expect(t.nodes[0].children[0].head == "fn a()" && t.nodes[0].children[0].children[0].depth == 1)
-        #expect(t.nodes[0].head == nil)
+    @Test func theItemsOnScreenComeFirstThenTheNearestOnes() {
+        let units = [unit(0, 9), unit(10, 19), unit(20, 29), unit(30, 39), unit(40, 49), unit(80, 90)]
+        let order = PseudoUnits.ordered(units, visible: 25...42).map(\.start)
+        #expect(order == [20, 30, 40, 10, 0, 80])
+        #expect(PseudoUnits.ordered(units, visible: 0...5).map(\.start) == [0, 10, 20, 30, 40, 80])
+    }
+
+    @Test func answersAreKeyedByTheItemsTextSoAnEditOnlyLosesTheEditedItem() {
+        let a = "fn a() {\n    x();\n}", b = "fn b() {\n    y();\n}"
+        let results = [a: ItemPseudo(head: "fn a()", outline: "does a", steps: [PseudoStep(start: 2, end: 2, text: "x", depth: 0)]),
+                       b: ItemPseudo(head: "fn b()", outline: "does b", steps: [])]
+        let t = PseudoUnits.tree([unit(0, 2, a), unit(4, 6, b)], results: results, sections: nil, lineCount: 7)
+        #expect(t.nodes.count == 1 && t.nodes[0].summary.isEmpty, "one untitled section until Claude's are in")
+        let items = t.nodes[0].children
+        #expect(items.map(\.head) == ["fn a()", "fn b()"])
+        #expect(items[0].children == [PseudoNode(start: 2, end: 2, summary: "x", depth: 0)])
+        // `a` moved down three lines with its text unchanged: same answer at its new place. `b` was edited: a placeholder.
+        let moved = PseudoUnits.tree([unit(3, 5, a), unit(7, 9, b + " ")], results: results, sections: nil, lineCount: 10)
+        let again = moved.nodes[0].children
+        #expect(again[0].children[0].start == 5 && (again[0].start, again[0].end) == (4, 6))
+        #expect(!PseudoUnits.answered(again[1]) && again[1].summary.isEmpty && again[1].children.isEmpty)
+    }
+
+    @Test func sectionsStartAtTheirFirstItemAndNeverCutOneInTwo() {
+        let units = [unit(2, 5), unit(7, 9), unit(11, 14)]
+        let secs = FileSections(summary: "f", sections: [.init(start: 3, title: "One"), .init(start: 9, title: "Inside"), .init(start: 12, title: "Two")])
+        let t = PseudoUnits.tree(units, results: [:], sections: secs, lineCount: 16)
+        #expect(t.nodes.map(\.summary) == ["One", "Two"])
+        #expect(t.nodes.map { $0.start...$0.end } == [1...11, 12...16], "the first reaches the top; a start inside an item is dropped")
+        #expect(t.nodes.map(\.children.count) == [2, 1] && t.summary == "f")
     }
 }
