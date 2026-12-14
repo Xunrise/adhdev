@@ -101,6 +101,8 @@ fn install_is_idempotent_and_uninstall_reverses_it() {
     let plist = std::fs::read_to_string(e.home.join("Library/LaunchAgents/io.adhdev.daemon.plist")).unwrap();
     assert!(plist.contains(&format!("<string>{exe}</string>")) && plist.contains("<key>KeepAlive</key>"));
     assert!(plist.contains(&format!("{}/Library/Application Support/adhdev/logs/daemon.log", e.home.display())));
+    // the fake launchctl/tmux dir is on the installing PATH and holds tmux, so it reaches the daemon's PATH
+    assert!(plist.contains(&format!("{}/.local/bin", e.home.display())) && plist.contains(&e.bin.display().to_string()), "{plist}");
     assert!(e.launchctl_log().contains("bootstrap gui/") && e.launchctl_log().contains("kickstart gui/"));
     let s = std::fs::read_to_string(e.settings()).unwrap();
     assert!(!s.contains("tk.mjs") && s.contains("keep.sh") && s.contains("\"theme\": \"dark\""));

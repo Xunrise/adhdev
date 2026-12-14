@@ -192,10 +192,24 @@ pub fn remove_hooks(text: &str) -> Result<(String, Vec<String>)> {
     Ok((render(&root, text)?, lines))
 }
 
+/// The daemon's launchd PATH: the fixed system one, plus where claude, tmux, git and wishlang sit on the installing
+/// shell's `shell_path` and `~/.local/bin`, without duplicates.
+fn daemon_path(home: &Path, shell_path: &str) -> String {
+    let mut dirs: Vec<String> = [".cargo/bin"].iter().map(|d| home.join(d).display().to_string()).collect();
+    dirs.extend("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".split(':').map(String::from));
+    for tool in ["claude", "tmux", "git", "wishlang"] {
+        dirs.extend(shell_path.split(':').filter(|d| d.starts_with('/') && Path::new(d).join(tool).is_file()).map(String::from));
+    }
+    dirs.push(home.join(".local/bin").display().to_string());
+    let mut seen = std::collections::HashSet::new();
+    dirs.retain(|d| seen.insert(d.clone()));
+    dirs.join(":")
+}
+
 fn plist(exe: &str) -> String {
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let home = paths::home();
-    let path = format!("{0}/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", home.display());
+    let path = daemon_path(&home, &std::env::var("PATH").unwrap_or_default());
     PLIST
         .replace("@LABEL@", LABEL)
         .replace("@EXE@", &esc(exe))
@@ -516,6 +530,21 @@ mod tests {
         std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         p.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn daemon_path_adds_tool_dirs_and_local_bin_once() {
+        let d = crate::db::tempdir::Dir::new();
+        let (a, b) = (d.path().join("a"), d.path().join("b"));
+        for (dir, tool) in [(&a, "claude"), (&a, "git"), (&b, "wishlang")] {
+            std::fs::create_dir_all(dir).unwrap();
+            script(dir, tool, "true");
+        }
+        let p = daemon_path(Path::new("/h"), &format!("{}:{}:/usr/bin", a.display(), b.display()));
+        assert_eq!(
+            p,
+            format!("/h/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:{}:{}:/h/.local/bin", a.display(), b.display())
+        );
     }
 
     #[test]

@@ -36,6 +36,7 @@ final class LSPClient {
         signal(SIGPIPE, SIG_IGN)  // a dead server must not take the app down
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        process.environment = HelperEnvironment.make()
         process.currentDirectoryURL = root
         process.standardInput = input
         process.standardOutput = output

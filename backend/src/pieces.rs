@@ -30,7 +30,7 @@ fn file(conn: &Connection, a: &Value) -> Result<(String, String)> {
 }
 
 pub fn add(conn: &Connection, a: &Value) -> Result<Value> {
-    add_with(conn, &crate::panes::claude_bin(), a, TIMEOUT)
+    add_with(conn, &crate::panes::claude_bin()?, a, TIMEOUT)
 }
 
 /// `bin` and `timeout` are parameters so tests need neither the environment nor a minute.

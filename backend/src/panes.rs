@@ -6,7 +6,7 @@ use anyhow::{anyhow, bail, Result};
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const CK: Server = Server::Adhd;
 /// Inherited Claude variables disable transcript saving in a child session, so they never reach a new pane.
@@ -93,9 +93,24 @@ fn claude_cmd(claude: &str) -> String {
     )
 }
 
-/// ADHD_CLAUDE replaces the `claude` binary (tests use a stand-in).
-pub(crate) fn claude_bin() -> String {
-    std::env::var("ADHD_CLAUDE").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "claude".into())
+/// The `claude` binary: ADHD_CLAUDE (tests use a stand-in), else the first of PATH, `~/.local/bin` and
+/// `~/.claude/local` that has one. The daemon runs under launchd, whose PATH is not the user's. The search runs once.
+pub(crate) fn claude_bin() -> Result<String> {
+    static FOUND: std::sync::OnceLock<Result<String, String>> = std::sync::OnceLock::new();
+    if let Some(p) = std::env::var("ADHD_CLAUDE").ok().filter(|s| !s.is_empty()) {
+        return Ok(p);
+    }
+    let path = std::env::var("PATH").unwrap_or_default();
+    FOUND.get_or_init(|| find_claude(&path, &crate::paths::home())).clone().map_err(|e| anyhow!(e))
+}
+
+fn find_claude(path: &str, home: &Path) -> Result<String, String> {
+    let mut tried: Vec<PathBuf> = path.split(':').filter(|d| !d.is_empty()).map(|d| Path::new(d).join("claude")).collect();
+    tried.extend([home.join(".local/bin/claude"), home.join(".claude/local/claude")]);
+    tried.iter().find(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()).ok_or_else(|| {
+        let list: Vec<_> = tried.iter().map(|p| p.display().to_string()).collect();
+        format!("claude not found; looked in {} (set ADHD_CLAUDE to its path)", list.join(", "))
+    })
 }
 
 fn is_shell(cmd: &str) -> bool {
@@ -169,14 +184,14 @@ fn ensure_claude(
 /// An existing window is reused; Claude is restarted in it when it has exited.
 pub fn run_claude(conn: &Connection, tmux: &Tmux, repo: &str, name: &str, prompt: &str) -> Result<String> {
     let path = tickets::repo_path(conn, repo)?.ok_or_else(|| anyhow!("unknown repo path for {repo}"))?;
-    ensure_claude(conn, tmux, name, &path, &[("TK_PROMPT", prompt)], &claude_cmd(&claude_bin()), None)?;
+    ensure_claude(conn, tmux, name, &path, &[("TK_PROMPT", prompt)], &claude_cmd(&claude_bin()?), None)?;
     Ok(format!("adhd:{name}"))
 }
 
 /// Starts the ticket's session: window named after the key in the repo's main path, `TK_ISSUE` set.
 /// Idempotent: a running Claude is left alone (`started: false`), an exited one is restarted in its window.
 pub fn start_ticket(conn: &Connection, tmux: &Tmux, key: &str) -> Result<Value> {
-    start_ticket_with(conn, tmux, key, &claude_bin())
+    start_ticket_with(conn, tmux, key, &claude_bin()?)
 }
 
 fn start_ticket_with(conn: &Connection, tmux: &Tmux, key: &str, claude: &str) -> Result<Value> {
@@ -365,6 +380,20 @@ mod tests {
 
     fn field(t: &Tmux, pane: &str, f: &str) -> i64 {
         t.run(CK, &["display", "-p", "-t", pane, &format!("#{{{f}}}")]).unwrap().parse().unwrap()
+    }
+
+    #[test]
+    fn claude_is_found_on_path_then_in_the_fallbacks_and_the_error_names_them() {
+        let d = crate::db::tempdir::Dir::new();
+        let (home, bin) = (d.path().join("home"), d.path().join("bin"));
+        std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let err = find_claude(bin.to_str().unwrap(), &home).unwrap_err();
+        assert!(err.contains(&format!("{}/claude", bin.display())) && err.contains(".local/bin/claude") && err.contains(".claude/local/claude"), "{err}");
+        std::fs::write(home.join(".local/bin/claude"), "").unwrap();
+        assert_eq!(find_claude(bin.to_str().unwrap(), &home).unwrap(), home.join(".local/bin/claude").to_string_lossy());
+        std::fs::write(bin.join("claude"), "").unwrap();
+        assert_eq!(find_claude(bin.to_str().unwrap(), &home).unwrap(), bin.join("claude").to_string_lossy());
     }
 
     #[test]

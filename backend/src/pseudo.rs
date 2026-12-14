@@ -34,7 +34,7 @@ fn resolve(conn: &Connection, a: &Value) -> Result<PathBuf> {
 }
 
 pub fn summarise(conn: &Connection, a: &Value) -> Result<Value> {
-    summarise_with(conn, &panes::claude_bin(), &resolve(conn, a)?, TIMEOUT)
+    summarise_with(conn, &panes::claude_bin()?, &resolve(conn, a)?, TIMEOUT)
 }
 
 /// `bin` and `timeout` are parameters so tests need neither the environment nor 90 seconds.
