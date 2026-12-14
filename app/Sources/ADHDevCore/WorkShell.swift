@@ -33,6 +33,46 @@ public enum NoTask {
     }
 }
 
+/// The repo picker: which repo a unit's Code and Review work in. A choice is a project's repo name, or an absolute folder
+/// path; no choice is the automatic one (a ticket's project, No task's most recent project).
+public struct RepoPicker: Equatable, Sendable {
+    public enum Item: Equatable, Sendable {
+        case automatic
+        case project(name: String, repo: String, path: String)
+        case folder
+    }
+
+    public let items: [Item]
+    public private(set) var index: Int
+
+    /// Automatic, then the projects that have a repo, then "Choose folder…"; `current` (the unit's choice) starts selected.
+    public static func open(projects: [ProjectInfo], current: String?) -> RepoPicker {
+        let withRepo = projects.compactMap { p -> Item? in
+            guard let repo = p.repo, let path = p.repoPath else { return nil }
+            return .project(name: p.name, repo: repo, path: path)
+        }
+        let items = [Item.automatic] + withRepo + [.folder]
+        let at = current.flatMap { c in items.firstIndex { $0.choice == c } } ?? 0
+        return RepoPicker(items: items, index: at)
+    }
+
+    private init(items: [Item], index: Int) { self.items = items; self.index = index }
+
+    public var selected: Item { items[index] }
+    public mutating func move(by step: Int) { index = min(max(index + step, 0), items.count - 1) }
+
+    /// The folder's own name for a path choice, else the repo name.
+    public static func label(_ choice: String) -> String { choice.hasPrefix("/") ? (choice as NSString).lastPathComponent : choice }
+}
+
+extension RepoPicker.Item {
+    /// What is stored for the unit: the repo name or folder path; nil for automatic and for "Choose folder…" (which asks).
+    public var choice: String? {
+        if case .project(_, let repo, _) = self { return repo }
+        return nil
+    }
+}
+
 /// Where a ticket's editor was left in one mode.
 public struct WorkState: Equatable, Sendable {
     public var file: String

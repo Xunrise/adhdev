@@ -123,6 +123,8 @@ public enum Tuning {
         public static let switcherGap: Double = 10
         public static let switcherPad: Double = 18
         public static let switcherMargin: Double = 24
+        /// Rows the repo picker shows at once.
+        public static let repoRows = 10
     }
 
     /// ⌃Tab, the pins and the editor header's tiles and dots.

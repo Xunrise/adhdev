@@ -45,6 +45,7 @@ struct Shell: View {
         .overlay(KeysOverlay())
         .overlay(QuickPicker())
         .overlay { if ws.switcher != nil { SwitcherHUD() } }
+        .overlay { if ws.repoPicker != nil { RepoPickerHUD() } }
         .overlay { if spots.cycle?.shown == true { SpotHUD() } }
         .sheet(isPresented: Bindable(nav).composing) { NewTaskSheet() }
         .ignoresSafeArea()
@@ -160,14 +161,23 @@ struct SourceBadge: View {
     }
 }
 
+/// The unit chip is a button: it opens the repo picker. In Code and Review it names the repo the unit works in.
 struct UnitChip: View {
     let unit: ShellUnit
+    @Environment(WorkspaceStore.self) private var ws
     var body: some View {
+        Button { ws.openRepoPicker() } label: { chip }.buttonStyle(.plain)
+    }
+
+    private var chip: some View {
         HStack(spacing: 7) {
             SourceBadge(source: unit.source)
             Text(unit.role.rawValue).font(Skin.caption).foregroundStyle(unit.role.color)
             if unit.source != .none {
                 Text("\(unit.key) · \(unit.title)").font(Skin.ui).foregroundStyle(Skin.ink).lineLimit(1)
+            }
+            if ws.mode != .plan, let root = ws.roots[ws.active ?? NoTask.unit] {
+                Text(root.lastPathComponent).font(Skin.mono(10.5)).foregroundStyle(Skin.dim).lineLimit(1)
             }
         }
         .padding(.leading, 4).padding(.trailing, 9).padding(.vertical, 2)
@@ -285,6 +295,62 @@ struct CodeRow: View {
             }
         }
         return lines
+    }
+}
+
+// MARK: Repo picker
+
+/// ␣o or the unit chip: the repo the unit on screen works in, over the automatic one. ⏎ picks, Esc stays.
+struct RepoPickerHUD: View {
+    @Environment(WorkspaceStore.self) private var ws
+
+    var body: some View {
+        ZStack {
+            Skin.scrim
+            if let p = ws.repoPicker {
+                let current = ws.repoChoice[ws.active ?? NoTask.unit]
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Work in").font(Skin.heading).foregroundStyle(Skin.ink)
+                    // A window of rows around the selection: the daemon can know dozens of repos.
+                    let rows = Tuning.Shell.repoRows, from = max(0, min(p.index - rows / 2, p.items.count - rows))
+                    VStack(spacing: 2) {
+                        ForEach(Array(p.items.enumerated()).filter { $0.offset >= from && $0.offset < from + rows }, id: \.offset) { i, item in
+                            row(item, selected: i == p.index, chosen: item.choice == current && item != .folder)
+                        }
+                    }
+                    HStack(spacing: 18) {
+                        HStack(spacing: 6) { Kbd("j k"); Text("move") }
+                        HStack(spacing: 6) { Kbd("⏎"); Text("pick") }
+                        HStack(spacing: 6) { Kbd("Esc"); Text("stay") }
+                    }
+                    .font(Skin.sans(11)).foregroundStyle(Skin.dim)
+                }
+                .padding(Tuning.Shell.switcherPad)
+                .frame(width: Skin.editorW)
+                .background { RoundedRectangle(cornerRadius: Skin.radiusHud).fill(Skin.hud).shadow(color: Skin.shadow.opacity(0.6), radius: 40, y: 30) }
+                .overlay(RoundedRectangle(cornerRadius: Skin.radiusHud).stroke(Skin.hairline, lineWidth: 1))
+            }
+        }
+    }
+
+    private func row(_ item: RepoPicker.Item, selected: Bool, chosen: Bool) -> some View {
+        HStack(spacing: 10) {
+            switch item {
+            case .automatic:
+                Text("Automatic").font(Skin.ui).foregroundStyle(Skin.ink)
+                Text("the ticket's project, else the latest one").font(Skin.caption).foregroundStyle(Skin.dim)
+            case .project(let name, let repo, let path):
+                Text(name).font(Skin.ui).foregroundStyle(Skin.ink)
+                Text(repo == name ? path : "\(repo) · \(path)").font(Skin.mono(10.5)).foregroundStyle(Skin.dim).lineLimit(1).truncationMode(.head)
+            case .folder:
+                Text("Choose folder…").font(Skin.ui).foregroundStyle(Skin.blue)
+            }
+            Spacer(minLength: 8)
+            if chosen || (item == .automatic && ws.repoChoice[ws.active ?? NoTask.unit] == nil) { Text("●").font(Skin.micro).foregroundStyle(Skin.blue) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(selected ? Skin.tileSelected : .clear, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+        .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(selected ? Skin.ink.opacity(0.85) : .clear, lineWidth: 2))
     }
 }
 

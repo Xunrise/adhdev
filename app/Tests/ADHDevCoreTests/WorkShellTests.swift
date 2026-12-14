@@ -121,4 +121,18 @@ struct WorkShellTests {
         #expect(!Switcher.tilesFit(count: 3, width: 1003))
         #expect(Switcher.tilesFit(count: 0, width: 0))
     }
+
+    @Test func theRepoPickerListsAutomaticThenProjectsWithARepoThenFolder() {
+        let a = ProjectInfo(name: "Alpha", repo: "alpha", repoPath: "/r/alpha")
+        let none = ProjectInfo(name: "Inbox")
+        let half = ProjectInfo(name: "Half", repo: "half")   // no path: nothing to open
+        var p = RepoPicker.open(projects: [none, a, half], current: nil)
+        #expect(p.items == [.automatic, .project(name: "Alpha", repo: "alpha", path: "/r/alpha"), .folder])
+        #expect(p.selected == .automatic)
+        p.move(by: 1); #expect(p.selected.choice == "alpha")
+        p.move(by: 5); #expect(p.selected == .folder)
+        p.move(by: -9); #expect(p.selected == .automatic)
+        #expect(RepoPicker.open(projects: [a], current: "alpha").selected.choice == "alpha")
+        #expect(RepoPicker.label("/Users/me/code/x") == "x" && RepoPicker.label("alpha") == "alpha")
+    }
 }

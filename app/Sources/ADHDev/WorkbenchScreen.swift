@@ -46,11 +46,11 @@ struct WorkbenchScreen: View {
             }
         }
         .background { shortcuts(mode) }
-        .task(id: ticket) {
+        .task(id: ticket + "|" + (ws.repoChoice[ticket] ?? "")) {
             ws.enter(ticket)
             shownMode = ws.mode(ticket)
             ws.keys.bindBlur(allSharp: false)
-            await model.load(ticket: ticket, recentProjects: store.recent.map(\.project))
+            await model.load(ticket: ticket, recentProjects: store.recent.map(\.project), choice: ws.repoChoice[ticket])
             ws.keys.bindWish(model.wish.active ? model.wish : nil)
             if let root = model.root { ws.remember(root: root, of: ticket) }
             tree.attach(model, ticket: model.ticket)

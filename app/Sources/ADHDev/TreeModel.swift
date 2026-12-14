@@ -64,6 +64,8 @@ final class TreeModel {
     func attach(_ wb: WorkbenchModel, ticket: String) {
         self.wb = wb
         self.ticket = ticket
+        // Another repo (the unit's choice changed): the old tree and paths mean nothing in it.
+        if root != nil, root != wb.root { paths = VisitPaths(); browser = TreeBrowser() }
         root = wb.root
         rootName = wb.root?.lastPathComponent ?? wb.repoName
         nodes = FileTree.build(wb.files)
