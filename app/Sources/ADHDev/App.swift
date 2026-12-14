@@ -54,6 +54,7 @@ struct ADHDevApp: App {
                     TreeKeys.install(workspace: workspace, nav: nav)
                 }
         }
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { nav.go(.settings) }.keyboardShortcut(",")
