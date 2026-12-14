@@ -1,7 +1,6 @@
 //! Pieces: lines of a file the reader blurred as one. The daemon keeps them with Claude's one-line summary; the
 //! editor finds a piece again by its first line's text, so `start_line` and `end_line` are only where it was.
 use crate::db::rows;
-use crate::tickets;
 use crate::tools::{int_arg, str_arg};
 use crate::util::{now_iso, NotFound};
 use anyhow::{bail, Result};
@@ -24,9 +23,9 @@ fn shape(mut p: Value) -> Value {
     p
 }
 
-/// The repo and path a piece belongs to: the ticket's repo, and the file's path inside it.
+/// The repo and path a piece belongs to: the ticket's repo (or the No task `repo:<name>`), and the file's path inside it.
 fn file(conn: &Connection, a: &Value) -> Result<(String, String)> {
-    Ok((tickets::get(conn, &str_arg(a, "ticket")?)?.repo, str_arg(a, "path")?))
+    Ok((crate::workbench::repo_of(conn, &str_arg(a, "ticket")?)?, str_arg(a, "path")?))
 }
 
 pub fn add(conn: &Connection, a: &Value) -> Result<Value> {
@@ -91,6 +90,7 @@ pub fn delete(conn: &Connection, a: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     use crate::db::tempdir::Dir;
+    use crate::tickets;
     use std::os::unix::fs::PermissionsExt;
 
     /// A stand-in claude that records its stdin in `<dir>/stdin` and prints `reply`.
@@ -133,6 +133,17 @@ mod tests {
         );
         assert!(p["error"].is_null() && p["id"].as_i64().is_some());
         assert_eq!(std::fs::read_to_string(d.path().join("stdin")).unwrap(), "    let a = 1;\n    let b = 2;\n");
+    }
+
+    #[test]
+    fn no_task_pieces_belong_to_the_repo_and_are_listed_with_its_tickets() {
+        let d = Dir::new();
+        let (c, t, _) = setup(&d);
+        let bin = fake(&d, "echo 'Adds them.'");
+        let p = add_with(&c, &bin, &piece("repo:demo", "a.rs", 0, 1, "x\ny"), T).unwrap();
+        assert_eq!(p["summary"], "Adds them.");
+        let l = list(&c, &json!({"ticket": t, "path": "a.rs"})).unwrap();
+        assert_eq!(l["pieces"].as_array().unwrap().len(), 1, "the ticket on that repo sees it too");
     }
 
     #[test]
