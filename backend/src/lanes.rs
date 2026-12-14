@@ -107,6 +107,7 @@ fn summarise_with(conn: &Connection, bin: &str, a: &Value, timeout: Duration) ->
             input += &format!("--- id={} ({}) [{wants}]\n{}\n", c.id, c.relation, c.code);
         }
         let out = crate::pseudo::run_claude(
+            "haiku",
             bin,
             &[
                 "--setting-sources",
