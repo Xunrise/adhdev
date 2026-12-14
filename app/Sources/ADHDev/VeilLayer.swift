@@ -61,6 +61,9 @@ final class BlurBand: NSView {
         wantsLayer = true
         layerUsesCoreImageFilters = true
         backgroundFilters = [CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: Tuning.Veil.blurRadius])!]
+        // A gaussian's output has no edge: unclipped, the filtered backdrop spills over the whole text view, every line and
+        // the cards above included. Clipped, only the band's own lines blur.
+        layer?.masksToBounds = true
     }
 
     required init?(coder: NSCoder) { fatalError("unused") }
