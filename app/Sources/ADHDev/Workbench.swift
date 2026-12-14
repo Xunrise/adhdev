@@ -175,7 +175,6 @@ final class WorkbenchModel {
     var pseudo: PseudoTree? { didSet { refreshLayout() } }
     /// Where the pseudocode came from and how far it is, for the status line.
     private(set) var pseudoSource = ""
-    @ObservationIgnored private var pseudoTask: Task<Void, Never>?
     /// Claude's answer per item text and sections per item list, for every file this session: an unchanged item is laid
     /// out again at once wherever it moved. The daemon caches them across sessions.
     // ponytail: grows for the session; a cap when a long session's memory shows it
@@ -186,6 +185,10 @@ final class WorkbenchModel {
     @ObservationIgnored private var pseudoListing = ""
     @ObservationIgnored private var pseudoQueue: [PseudoUnit] = []
     @ObservationIgnored private var sectionsWanted = false
+    /// Item texts on their way to Claude (never asked twice at once), how many questions are out, and how many failed
+    /// for this buffer.
+    @ObservationIgnored private var pseudoInFlight: Set<String> = []
+    @ObservationIgnored private var pseudoBusy = 0
     @ObservationIgnored private var pseudoFailed = 0
     /// What the editor draws: runs and their pseudocode, laid out again whenever one of their inputs changes.
     var layout = PseudoLayout()
@@ -619,50 +622,59 @@ final class WorkbenchModel {
     /// Saving asks Claude about the items an edit changed; the others are in already.
     private func fileSaved() { requestPseudo() }
     private func textEdited() {
-        // The queued questions are about a buffer that is gone. Unchanged items keep their pseudocode at their new lines; an
-        // edited one shows as code until saving asks again. An applied rewrite seeded its item's answer first.
-        pseudoTask?.cancel()
+        // Questions about items the edit changed are dropped (saving asks again); those about unchanged items stay queued.
+        // Unchanged items keep their pseudocode at their new lines. An applied rewrite seeded its item's answer first.
         if !applyingRewrite {
             clearRewrite()
             veilStates[openPath] = nil
         }
-        assemblePseudo(asking: false)
+        let queued = Set(pseudoQueue.map(\.code))
+        let units = PseudoUnits.of(text, path: openPath).units
+        pseudoQueue = units.filter { queued.contains($0.code) }
+        assemblePseudo()
     }
 
     var lines: [String] { text.components(separatedBy: "\n") }
 
-    /// The open buffer's tree from what is in, and the status: how many items have their steps.
-    private func assemblePseudo(asking: Bool) {
+    /// The open buffer's tree from what is in, and the status: how many items have their steps, and whether saving would
+    /// ask about the rest.
+    private func assemblePseudo() {
         let (units, listing) = PseudoUnits.of(text, path: openPath)
         pseudoUnits = units
         pseudoListing = listing
         pseudo = units.isEmpty ? nil : PseudoUnits.tree(units, results: pseudoMemo, sections: sectionsMemo[listing], lineCount: lines.count)
-        let done = units.filter { pseudoMemo[$0.code] != nil }.count
+        let open = units.filter { pseudoMemo[$0.code] == nil }
         let failed = pseudoFailed > 0 ? " · \(pseudoFailed) failed" : ""
-        pseudoSource = units.isEmpty ? "" : done == units.count ? "Claude · \(done) items" + failed
-            : "steps \(done)/\(units.count)" + failed + (asking ? "" : " · :w asks Claude")
+        let asking = pseudoInFlight.union(pseudoQueue.map(\.code))
+        let unasked = open.contains { !asking.contains($0.code) }
+        pseudoSource = units.isEmpty ? "" : open.isEmpty ? "Claude · \(units.count) items" + failed
+            : "steps \(units.count - open.count)/\(units.count)" + failed + (unasked ? " · :w asks Claude" : "")
     }
 
     /// Claude's pseudocode for the buffer, one item at a time: the items on screen first, then the file's sections, then the
-    /// rest, `Tuning.Pseudo.parallel` at once. Each item is laid over the code as it lands; plain code shows until then. An
-    /// edit, another file or a closed editor drops what is still queued.
+    /// rest, `Tuning.Pseudo.parallel` at once. Each item is laid over the code as it lands; plain code shows until then.
+    /// Another file replaces the queue, so a closed file's questions that have not gone out are dropped.
     private func requestPseudo() {
-        pseudoTask?.cancel()
         pseudoFailed = 0
-        assemblePseudo(asking: true)
-        pseudoQueue = pseudoUnits.filter { pseudoMemo[$0.code] == nil }
-        sectionsWanted = !pseudoUnits.isEmpty && sectionsMemo[pseudoListing] == nil
-        guard !pseudoQueue.isEmpty || sectionsWanted else { return }
-        let path = openPath, buffer = text
-        pseudoTask = Task {
-            await withTaskGroup(of: Void.self) { group in
-                for _ in 0..<Tuning.Pseudo.parallel {
-                    group.addTask { @MainActor [weak self] in
-                        while !Task.isCancelled, let self, path == self.openPath, buffer == self.text, let job = self.nextPseudoJob() {
-                            await self.ask(job, path: path)
-                        }
-                    }
-                }
+        let (units, listing) = PseudoUnits.of(text, path: openPath)
+        pseudoQueue = units.filter { pseudoMemo[$0.code] == nil && !pseudoInFlight.contains($0.code) }
+        sectionsWanted = !units.isEmpty && sectionsMemo[listing] == nil
+        assemblePseudo()
+        pumpPseudo()
+    }
+
+    /// Sends the next questions while fewer than `Tuning.Pseudo.parallel` are out. A question already out is never
+    /// cancelled: its answer is cached by the item's text, which outlives any edit.
+    private func pumpPseudo() {
+        let path = openPath
+        while pseudoBusy < Tuning.Pseudo.parallel, let job = nextPseudoJob() {
+            pseudoBusy += 1
+            if case .item(let u) = job { pseudoInFlight.insert(u.code) }
+            Task { [weak self] in
+                await self?.ask(job, path: path)
+                guard let self else { return }
+                self.pseudoBusy -= 1
+                self.pumpPseudo()
             }
         }
     }
@@ -696,10 +708,11 @@ final class WorkbenchModel {
                 sectionsMemo[listing] = try await api.tool("pseudo.sections", SectionArgs(path: path, ticket: ticket, items: listing), as: FileSections.self)
             }
         } catch {
-            if case .item = job, !Task.isCancelled { pseudoFailed += 1 }
+            if case .item = job, path == openPath { pseudoFailed += 1 }
         }
-        guard !Task.isCancelled, path == openPath else { return }
-        assemblePseudo(asking: true)
+        if case .item(let u) = job { pseudoInFlight.remove(u.code) }
+        guard path == openPath else { return }
+        assemblePseudo()
     }
 
     // MARK: Debug
