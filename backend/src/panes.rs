@@ -96,12 +96,17 @@ fn claude_cmd(claude: &str) -> String {
 /// The `claude` binary: ADHD_CLAUDE (tests use a stand-in), else the first of PATH, `~/.local/bin` and
 /// `~/.claude/local` that has one. The daemon runs under launchd, whose PATH is not the user's. The search runs once.
 pub(crate) fn claude_bin() -> Result<String> {
-    static FOUND: std::sync::OnceLock<Result<String, String>> = std::sync::OnceLock::new();
+    // Only a hit is cached, so installing claude later needs no daemon restart.
+    static FOUND: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     if let Some(p) = std::env::var("ADHD_CLAUDE").ok().filter(|s| !s.is_empty()) {
         return Ok(p);
     }
+    if let Some(p) = FOUND.get() {
+        return Ok(p.clone());
+    }
     let path = std::env::var("PATH").unwrap_or_default();
-    FOUND.get_or_init(|| find_claude(&path, &crate::paths::home())).clone().map_err(|e| anyhow!(e))
+    let p = find_claude(&path, &crate::paths::home()).map_err(|e| anyhow!(e))?;
+    Ok(FOUND.get_or_init(|| p).clone())
 }
 
 fn find_claude(path: &str, home: &Path) -> Result<String, String> {
