@@ -29,6 +29,10 @@ struct TuningTests {
         #expect(T.barFillSteps == 8)
     }
 
+    @Test func vim() {
+        #expect(Tuning.Vim.pageOverlap == 2)
+    }
+
     @Test func focus() {
         typealias T = Tuning.Focus
         #expect(T.presets == [15, 25, 50] && T.initial == 25)
