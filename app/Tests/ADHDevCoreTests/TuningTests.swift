@@ -92,6 +92,12 @@ struct TuningTests {
         #expect([Tuning.Cozy.manageResponse, Tuning.Cozy.manageDamping, Tuning.Cozy.manageStagger] == [0.75, 1, 0.1])
     }
 
+    @Test func veil() {
+        typealias T = Tuning.Veil
+        #expect([T.blurRadius, T.opacity] == [3.5, 0.42] && T.shortBlock == 3)
+        #expect([T.cardBarWidth, T.cardFontSize, T.cardInset, T.eyeSize, T.eyeLeft] == [3, 12.5, 6, 11, 5])
+    }
+
     @Test func shell() {
         typealias T = Tuning.Shell
         #expect(T.switcherLimit == 6)
