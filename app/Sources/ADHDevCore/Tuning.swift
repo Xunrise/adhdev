@@ -350,5 +350,11 @@ public enum Tuning {
         public static let messageLimit = 120
         /// The width of the lists over the left margin.
         public static let listW = 340.0
+        /// How long typing rests before a completion or signature help asked for by a trigger character goes out.
+        public static let typingDelay = 0.12
+        /// Rows a card at the caret shows at once, its width, and its gap to the caret's row.
+        public static let popupRows = 8
+        public static let popupW = 460.0
+        public static let popupGap = 2.0
     }
 }

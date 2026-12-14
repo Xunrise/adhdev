@@ -84,6 +84,36 @@ struct LSPEditsTests {
 }
 
 struct LSPAnswersTests {
+    @Test func decodesACompletionListAndMakesSnippetsPlain() {
+        let r = LSP.completions(json(#"""
+        {"isIncomplete": true, "items": [
+          {"label": "println!", "kind": 3, "insertTextFormat": 2, "textEdit": {"range": {"start": {"line": 0, "character": 4}, "end": {"line": 0, "character": 6}}, "newText": "println!(\"${1:x}\")$0"}},
+          {"label": "len", "detail": "fn(&self) -> usize", "sortText": "0001", "additionalTextEdits": [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}, "newText": "use a;\n"}]},
+          {"label": "Vec", "insertText": "Vec::new()", "filterText": "vec"}]}
+        """#))
+        #expect(r.incomplete)
+        #expect(r.items.map(\.label) == ["println!", "len", "Vec"])
+        #expect(r.items[0].edit?.newText == "println!(\"x\")")
+        #expect(r.items[1].additionalEdits.count == 1 && r.items[1].sortText == "0001" && r.items[1].insertText == "len")
+        #expect(r.items[2].insertText == "Vec::new()" && r.items[2].filterText == "vec")
+        #expect(LSP.completions(json(#"[{"label": "a"}]"#)).items.count == 1)
+    }
+
+    @Test func snippetsAsPlainText() {
+        #expect(LSP.plainSnippet("foo(${1:a}, ${2:b})$0") == "foo(a, b)")
+        #expect(LSP.plainSnippet("${1|one,two|} \\$x ${2}") == "one $x ")
+        #expect(LSP.plainSnippet("if ${1:cond ${2:x}} {\n\t$0\n}") == "if cond x {\n\t\n}")
+    }
+
+    @Test func completionsRankByHowTheWordMatches() {
+        let items = ["spread", "Prefix", "println", "print", "apple"].map { LSP.CompletionItem(label: $0) }
+        #expect(LSP.rank(items, prefix: "pr").map(\.label) == ["print", "println", "Prefix", "spread"])
+        // The server's sortText orders an empty word, and ties.
+        let sorted = [LSP.CompletionItem(label: "b", sortText: "1"), LSP.CompletionItem(label: "a", sortText: "2")]
+        #expect(LSP.rank(sorted, prefix: "").map(\.label) == ["b", "a"])
+        #expect(LSP.rank(items, prefix: "zz").isEmpty)
+    }
+
     @Test func theNextDiagnosticWrapsRoundTheFile() {
         let all = [pos(9, 0), pos(2, 4), pos(2, 1)]
         #expect(LSP.nextDiagnostic(from: pos(2, 1), in: all, forward: true) == pos(2, 4))

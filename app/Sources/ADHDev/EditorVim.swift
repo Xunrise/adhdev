@@ -87,6 +87,7 @@ extension CodeTextView {
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
         veilOverlay.showPill(lines: model?.projection == nil ? visualLines : nil) { [weak self] in self?.blurSelection() }
         veilOverlay.showCaret(keys == nil ? nil : caretRect(), line: caretLine, color: keys?.vim.mode == .insert ? caretBar : caretBlock)
+        intelOverlay.place()
     }
 
     /// Normal mode never rests the caret past a line's last character, which a click can do.

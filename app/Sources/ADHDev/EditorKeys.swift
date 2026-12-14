@@ -110,7 +110,7 @@ final class EditorKeys {
         if let path = vim.leaderPath { return map.whichKey(after: path).map { ($0.key, $0.label) } }
         if let popupHints { return popupHints }
         switch vim.mode {
-        case .insert: return [("type", "edit"), ("⌫", "delete"), ("↵", "new line"), ("Esc ⌃[", "normal mode")]
+        case .insert: return [("type", "edit"), ("⌫", "delete"), ("↵", "new line"), ("⌃n ⌃␣", "complete"), ("Esc ⌃[", "normal mode")]
         case .visualLine: return map.hints(visual: true).map { ($0.key, $0.label) }
         case .normal: return map.hints(visual: false).map { ($0.key, $0.label) }
         }

@@ -415,12 +415,14 @@ final class WorkbenchModel {
         wish.changed(text: text)
         refreshWho(delay: Tuning.Marks.linesDelay)
         textEdited()
+        intel.textChanged()
     }
 
     func caretMoved(to offset: Int) {
         // In the pseudo view the editor's offsets are display offsets: keep the last source caret and show no hover.
         guard projection == nil else { hoverTask?.cancel(); hover = nil; return }
         caret = offset
+        intel.caretMoved(to: offset)
         hoverTask?.cancel()
         guard let server = hub.ready(for: openPath) else { hover = nil; return }
         let (line, character) = TextLines.position(of: min(offset, text.utf16.count), starts: lineStarts)

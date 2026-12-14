@@ -2,7 +2,7 @@ import ADHDevCore
 import AppKit
 import SwiftUI
 
-/// The language server's keys. The keys of its lists, while one is open, are read by `CodeIntel.key`.
+/// The language server's keys. The keys of its lists and cards, while one is open, are read by `CodeIntel.key`.
 @MainActor
 extension EditorKeys {
     func bindIntel(_ model: WorkbenchModel) {
@@ -12,6 +12,106 @@ extension EditorKeys {
         bind("gr", "references", hint: .init("gr", "references", order: 95)) { [weak intel] tv in intel?.references(in: tv) }
         // ␣r alone stays Review: it runs when no n follows.
         bind("␣rn", "rename") { [weak intel] tv in intel?.rename(in: tv) }
+    }
+}
+
+// MARK: At the caret
+
+/// The card at the caret: a list below the caret's row (above it when the view ends first). It is laid over the text, so
+/// the editor never moves; the mouse goes through it.
+@MainActor
+final class IntelOverlay {
+    private unowned let textView: CodeTextView
+    private var card: OverlayHost<IntelCard>?
+    private var up = false
+    /// Room round a card for its shadow.
+    private let margin: CGFloat = 12
+
+    init(textView: CodeTextView) { self.textView = textView }
+
+    func place() {
+        guard let intel = textView.model?.intel, textView.model?.projection == nil, textView.caretRect() != nil else {
+            card?.isHidden = true
+            return
+        }
+        let caret = textView.caretRect()!
+        let row = textView.rowRect(line: textView.caretLine)
+        let visible = textView.visibleRect
+        let gap = CGFloat(Tuning.Intel.popupGap)
+        let x = min(max(0, caret.minX - 8 - margin), max(0, textView.bounds.width - CGFloat(Tuning.Intel.popupW) - 2 * margin))
+        if intel.completion != nil {
+            let h = CGFloat(Tuning.Intel.popupRows) * IntelRows.rowH + 30 + 2 * margin
+            let goUp = row.maxY + h - margin > visible.maxY && row.minY - h + margin >= visible.minY
+            let host = card ?? {
+                let h = OverlayHost(rootView: IntelCard(intel: intel, up: goUp))
+                textView.addSubview(h)
+                card = h
+                return h
+            }()
+            if goUp != up { host.rootView = IntelCard(intel: intel, up: goUp) }
+            up = goUp
+            host.frame = NSRect(x: x, y: goUp ? row.minY - gap - h + margin : row.maxY + gap - margin, width: CGFloat(Tuning.Intel.popupW) + 2 * margin, height: h)
+            host.isHidden = false
+        } else {
+            card?.isHidden = true
+        }
+    }
+}
+
+/// A flat dark card of rows, as the tree and the ⌥Tab list draw theirs: a window of `popupRows` round the selected one.
+struct IntelRows: View {
+    static let rowH: CGFloat = 22
+    let count: Int
+    let index: Int
+    let row: (Int) -> CodeIntel.Row
+
+    var body: some View {
+        let n = Tuning.Intel.popupRows
+        let top = min(max(0, index - n / 2), max(0, count - n))
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(top..<min(count, top + n), id: \.self) { i in
+                let r = row(i)
+                HStack(spacing: 8) {
+                    Text(r.tag).font(Skin.mono(10.5)).foregroundStyle(Skin.purple).frame(width: 34, alignment: .leading)
+                    Text(r.title).font(Skin.mono(12)).foregroundStyle(r.dim ? Skin.faint : Skin.ink).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(r.detail).font(Skin.mono(10.5)).foregroundStyle(Skin.faint).lineLimit(1).truncationMode(.middle)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: Self.rowH)
+                .background(i == index ? Skin.cardSelected : .clear, in: RoundedRectangle(cornerRadius: 5))
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(i == index ? Skin.blue : .clear, lineWidth: 1))
+            }
+            if count > n {
+                Text("\(index + 1) of \(count)").font(Skin.micro).foregroundStyle(Skin.faint).padding(.horizontal, 8).padding(.top, 3)
+            }
+        }
+        .padding(4)
+        .frame(width: CGFloat(Tuning.Intel.popupW), alignment: .leading)
+        .background(Skin.win, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+        .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(Skin.hairline, lineWidth: 1))
+        .shadow(color: Skin.shadow.opacity(0.5), radius: 12, y: 6)
+    }
+}
+
+/// A list at the caret, under or over its row.
+struct IntelCard: View {
+    let intel: CodeIntel
+    let up: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if up { Spacer(minLength: 0) }
+            if let c = intel.completion {
+                IntelRows(count: c.shown.count, index: c.index) { i in
+                    let item = c.shown[i]
+                    return CodeIntel.Row(id: i, tag: LSP.kindTag(item.kind), title: item.label, detail: item.detail ?? "")
+                }
+            }
+            if !up { Spacer(minLength: 0) }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 

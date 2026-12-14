@@ -100,6 +100,9 @@ struct CodeEditor: NSViewRepresentable {
             context.coordinator.painted = key
             if let projection { paint(projection, storage) } else { paint(storage) }
         }
+        // The cards at the caret follow what the server answered.
+        _ = (model.intel.completion?.index, model.intel.completion?.shown.count)
+        tv.intelOverlay.place()
         tv.veilOverlay.show(projection == nil && !model.veilState.all ? model.blurredVeils : [])
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
             model.pendingSelection = nil
@@ -239,6 +242,8 @@ final class CodeTextView: NSTextView {
     weak var model: WorkbenchModel?
     /// The vim layer; see `EditorVim.swift`.
     weak var keys: EditorKeys?
+    /// The language server's cards at the caret; see `IntelViews.swift`.
+    lazy var intelOverlay = IntelOverlay(textView: self)
     /// The blur bands, cards and the "Blur as one" pill laid over the text; see `VeilLayer.swift`.
     lazy var veilOverlay = VeilOverlay(textView: self)
     /// The line visual line mode started on.
@@ -387,9 +392,13 @@ final class CodeTextView: NSTextView {
     /// Normal and visual mode take every key; insert mode hands typing back to the text view.
     override func keyDown(with event: NSEvent) {
         defer { syncMode() }
-        // An open list takes the keys first.
+        // An open list or completion takes the keys first.
         if model?.projection == nil, !hasMarkedText(), model?.intel.key(event, in: self) == true { return }
-        guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else { return super.keyDown(with: event) }
+        guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else {
+            super.keyDown(with: event)
+            model?.intel.typed(event, in: self)
+            return
+        }
     }
 
     override func insertNewline(_ sender: Any?) {
@@ -463,6 +472,7 @@ final class CodeTextView: NSTextView {
     private func syncMode() {
         guard let mode = keys?.vim.mode, model?.vimMode != mode else { return }
         model?.vimMode = mode
+        model?.intel.modeChanged(mode)
         setNeedsDisplay(visibleRect)
     }
 

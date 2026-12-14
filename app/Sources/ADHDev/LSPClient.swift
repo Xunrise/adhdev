@@ -81,6 +81,8 @@ final class LSPClient {
                     "definition": [:] as [String: Any],
                     "references": [:] as [String: Any],
                     "rename": ["prepareSupport": false],
+                    // Snippets are not asked for: an item's text goes in as it is (one that is a snippet anyway is made plain).
+                    "completion": ["completionItem": ["snippetSupport": false, "insertReplaceSupport": false], "contextSupport": true] as [String: Any],
                     "semanticTokens": [
                         "requests": ["full": true],
                         "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter",

@@ -27,11 +27,25 @@ final class CodeIntel {
         var note: String?
     }
 
+    struct Completion {
+        var items: [LSP.CompletionItem]
+        var shown: [LSP.CompletionItem] = []
+        var index = 0
+        /// Where the word being completed starts (UTF-16).
+        var anchor: Int
+        var incomplete: Bool
+    }
+
     private(set) var list: List? { didSet { syncHints() } }
+    private(set) var completion: Completion? { didSet { syncHints() } }
 
     @ObservationIgnored weak var model: WorkbenchModel?
     private enum Target { case place(String, Int, Int) }
     @ObservationIgnored private var targets: [Target] = []
+    /// Bumped by every edit: an answer asked for an older buffer is dropped.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var completionTask: Task<Void, Never>?
+    typealias T = Tuning.Intel
 
     // MARK: Plumbing
 
@@ -67,11 +81,16 @@ final class CodeIntel {
         return ns.substring(with: NSRange(location: m.lineStarts[line], length: max(0, end - m.lineStarts[line])))
     }
 
+    private func triggers(_ s: LSPHub.Server, _ provider: String, _ keys: String...) -> [String] {
+        let p = s.capabilities[provider] as? [String: Any]
+        return keys.flatMap { p?[$0] as? [String] ?? [] }
+    }
+
     /// The hint bar shows the keys of what has them.
     private func syncHints() {
         keys?.popupHints = switch list?.kind {
         case .references: [("j k", "move"), ("↵", "jump"), ("Esc", "close")]
-        case nil: nil
+        case nil: completion == nil ? nil : [("⌃n ⌃p", "pick"), ("↵ Tab", "accept"), ("Esc", "close")]
         }
     }
 
@@ -79,14 +98,37 @@ final class CodeIntel {
 
     func fileOpened() {
         list = nil
+        completion = nil
+        generation += 1
+    }
+
+    func textChanged() {
+        generation += 1
+    }
+
+    /// The caret moved: a completion it left closes.
+    func caretMoved(to offset: Int) {
+        // The text view's own string: the selection moves before the model hears of the edit that moved it.
+        if let c = completion {
+            let now = (model?.editor?.string ?? "") as NSString
+            if offset < c.anchor || offset > now.length
+                || now.substring(with: NSRange(location: c.anchor, length: offset - c.anchor)).contains("\n") { completion = nil }
+        }
+    }
+
+    /// Insert mode ended: its cards close.
+    func modeChanged(_ mode: Vim.Mode) {
+        guard mode != .insert else { return }
+        completionTask?.cancel()
+        completion = nil
     }
 
     // MARK: Keys
 
-    /// A key while a list has the keys; false lets the editor have it.
+    /// A key while a list or the completion has the keys, or ⌃n / ⌃Space in insert mode; false lets the editor have it.
     func key(_ e: NSEvent, in tv: CodeTextView) -> Bool {
         let flags = e.modifierFlags.intersection([.command, .control, .option])
-        guard !flags.contains(.command), list != nil else { return false }
+        guard !flags.contains(.command), list != nil || completion != nil || tv.keys?.vim.mode == .insert else { return false }
         let ctrl = flags == .control
         let ch = (ctrl ? e.charactersIgnoringModifiers : e.characters) ?? ""
         let down = e.keyCode == 125 || (ctrl && ch == "n"), up = e.keyCode == 126 || (ctrl && ch == "p")
@@ -98,7 +140,38 @@ final class CodeIntel {
             else if up || ch == "k" { move(by: -1) }
             return true
         }
+        if var c = completion {
+            if down || up {
+                c.index = (c.index + (down ? 1 : -1) + c.shown.count) % c.shown.count
+                completion = c
+            } else if enter || e.keyCode == 48 { accept(in: tv) }
+            else if esc { completion = nil }
+            else { return false }
+            return true
+        }
+        if tv.keys?.vim.mode == .insert, ctrl, ch == " " || ch == "n" {
+            complete(in: tv, trigger: nil)
+            return true
+        }
         return false
+    }
+
+    /// After the text view took a key in insert mode: the completion filters or closes, and a trigger character asks the
+    /// server for one.
+    func typed(_ e: NSEvent, in tv: CodeTextView) {
+        guard tv.keys?.vim.mode == .insert, let s = server, let ch = e.characters?.last else { return }
+        let word = e.keyCode == 51 || String(ch).utf16.allSatisfy(LSP.isWord)
+        if completion != nil {
+            if word {
+                filter(caret: tv.caretOffset)
+                if completion?.incomplete == true { complete(in: tv, trigger: nil, delay: T.typingDelay) }
+            } else {
+                completion = nil
+            }
+        }
+        if completion == nil, s.supports("completionProvider"), triggers(s, "completionProvider", "triggerCharacters").contains(String(ch)) {
+            complete(in: tv, trigger: ch, delay: T.typingDelay)
+        }
     }
 
     private func move(by step: Int) {
@@ -125,6 +198,7 @@ final class CodeIntel {
 
     private func open(_ kind: ListKind, _ title: String, rows: [Row], targets: [Target], note: String? = nil) {
         self.targets = targets
+        completion = nil
         list = List(kind: kind, title: title, rows: rows, note: note)
     }
 
@@ -214,6 +288,49 @@ final class CodeIntel {
         }
         if !written.isEmpty { s.notify("workspace/didChangeWatchedFiles", ["changes": written.map { ["uri": $0, "type": 2] }]) }
         return (edits, files)
+    }
+
+    // MARK: Completion
+
+    /// ⌃n, ⌃Space or a trigger character: the server's completions for the caret, filtered by the word typed so far.
+    private func complete(in tv: CodeTextView, trigger: Character?, delay: Double = 0) {
+        guard let s = server, s.supports("completionProvider") else { return }
+        let caret = tv.caretOffset, p = position(caret)
+        let anchor = caret - p.character + LSP.wordStart(line: lineText(p.line), column: p.character)
+        var params = at(s, caret)
+        params["context"] = trigger.map { ["triggerKind": 2, "triggerCharacter": String($0)] } ?? ["triggerKind": 1]
+        let gen = generation
+        completionTask?.cancel()
+        completionTask = Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled else { return }
+            let (items, incomplete) = LSP.completions(await s.request("textDocument/completion", params))
+            guard !Task.isCancelled, gen == generation, tv.keys?.vim.mode == .insert else { return }
+            guard !items.isEmpty else { completion = nil; return }
+            completion = Completion(items: items, anchor: anchor, incomplete: incomplete)
+            filter(caret: tv.caretOffset)
+        }
+    }
+
+    private func filter(caret: Int) {
+        guard var c = completion, let m = model, caret >= c.anchor, position(caret).line == position(c.anchor).line else { completion = nil; return }
+        let prefix = (m.text as NSString).substring(with: NSRange(location: c.anchor, length: caret - c.anchor))
+        c.shown = LSP.rank(c.items, prefix: prefix)
+        c.index = 0
+        completion = c.shown.isEmpty ? nil : c
+    }
+
+    /// ↵ or Tab: the item's edit (its range reaching the caret, as the word may have grown since), or its text over the word,
+    /// with its extra edits (an import); the caret after it.
+    private func accept(in tv: CodeTextView) {
+        guard let c = completion, c.shown.indices.contains(c.index), let m = model else { return }
+        completion = nil
+        let item = c.shown[c.index], caret = tv.caretOffset
+        var main = item.edit ?? LSP.TextEdit(span: .init(start: position(c.anchor), end: position(caret)), newText: item.insertText)
+        if offset(main.span.end) < caret { main.span.end = position(caret) }
+        let all = [main] + item.additionalEdits
+        let splices = LSP.splices(all, starts: m.lineStarts, length: m.text.utf16.count)
+        tv.apply(all, caret: LSP.map(offset(main.span.start), through: splices) + main.newText.utf16.count)
     }
 
 }
