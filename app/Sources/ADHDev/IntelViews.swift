@@ -34,7 +34,7 @@ final class IntelOverlay {
     init(textView: CodeTextView) { self.textView = textView }
 
     func place() {
-        guard let intel = textView.model?.intel, textView.model?.projection == nil, textView.caretRect() != nil else {
+        guard let intel = textView.model?.intel, textView.caretRect() != nil else {
             card?.isHidden = true
             signature?.isHidden = true
             return

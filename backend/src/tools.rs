@@ -707,9 +707,15 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "pseudo.summarise",
-        desc: "Claude's nested line ranges with one-line summaries for a file, cached by content. `path` is absolute, or relative to the repo of `ticket` when that is given. Returns {summary, nodes: [{start, end, summary, children}], secs, cached}; errors on a timeout (90 s) or a reply that is not the expected JSON. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
+        desc: "Claude's pseudocode for a file as nested line ranges, cached by content: sections (summary = title) hold items (`head` = the declaration cut to its names, summary = a one-sentence outline) which hold steps (summary = one line of pseudocode, `depth` 1 for an outcome of the step above). `path` is absolute, or relative to the repo of `ticket` when that is given. Returns {summary, nodes: [{start, end, summary, head?, depth?, children}], secs, cached}; errors on a timeout (180 s) or a reply that is not the expected JSON. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
         params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to")],
         run: |c, a| crate::pseudo::summarise(&c.db()?, &a),
+    },
+    Tool {
+        name: "pseudo.rewrite",
+        desc: "Rewrites lines start..end (1-based) of the buffer `text` so the function does what `pseudo` says, the reader's edited pseudocode with `>` before changed lines. Returns {code, steps: [{start, end, text, depth}], secs}: the new text of those lines and its steps counted in that text. Calls `claude -p` (sonnet, 240 s; ADHD_CLAUDE overrides the binary)",
+        params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to"), ("text", "the buffer"), ("start", "first line of the function, 1-based"), ("end", "last line of the function, 1-based"), ("pseudo", "the function's pseudocode, one step per line, `>` before changed lines"), ("model", "optional claude model, sonnet by default")],
+        run: |c, a| crate::pseudo::rewrite(&c.db()?, &a),
     },
     Tool {
         name: "piece.add",
@@ -1196,6 +1202,7 @@ mod tests {
             "wish.last_cycle",
             "code.provenance",
             "pseudo.summarise",
+            "pseudo.rewrite",
             "piece.add",
             "piece.list",
             "piece.delete",

@@ -157,15 +157,15 @@ struct WishViewTests {
     @Test func hiddenRunsBecomeVeilsOnTheirFirstLine() throws {
         let f = try file(try state("wish-filestate-browser"))
         let v = f.veils(.hidePrototype)
-        #expect(v.map(\.kind) == [.prototype, .prototype] && v.map { [$0.sig, $0.from, $0.to] } == [[11, 11, 11], [38, 38, 49]])
-        #expect(v[1].summary?.hasPrefix("prototype · 12 lines · ") == true && v[1].hint == nil)
+        #expect(v.map(\.kind) == [.prototype, .prototype] && v.map { [$0.from, $0.to] } == [[11, 11], [38, 49]])
+        #expect(v[1].summary.hasPrefix("prototype · 12 lines · "))
         #expect(f.veils(.hideGenerated).allSatisfy { $0.kind == .generated } && f.veils(.all).isEmpty)
     }
 
     @Test func piecesKeepTheirLinesAndHiddenRunsThatTouchOneGiveWay() {
-        let piece = Veil(kind: .piece, sig: 5, from: 5, to: 9, summary: "mine")
-        let touching = Veil(kind: .generated, sig: 8, from: 8, to: 12, summary: "g")
-        let apart = Veil(kind: .prototype, sig: 20, from: 20, to: 22, summary: "p")
+        let piece = Veil(kind: .piece, from: 5, to: 9, summary: "mine")
+        let touching = Veil(kind: .generated, from: 8, to: 12, summary: "g")
+        let apart = Veil(kind: .prototype, from: 20, to: 22, summary: "p")
         #expect(Veils.firm(pieces: [piece], wish: [touching, apart]) == [piece, apart])
     }
 

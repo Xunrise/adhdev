@@ -46,18 +46,7 @@ struct PiecesTests {
         let a = Piece(id: 1, start: 4, end: 7, first: "fn b() {", summary: "Does b")
         let gone = Piece(id: 2, start: 0, end: 1, first: "fn gone() {", summary: "x")
         let v = Pieces.veils([a, gone], lines: src)
-        #expect(v == [Veil(kind: .piece, sig: 4, from: 4, to: 7, summary: "Does b")])
-    }
-
-    @Test func piecesWinOverClaudesBlocksThroughCompute() {
-        let body = (0..<8).map { "    if x\($0) { y\($0) += 1; }" }
-        let lines = ["fn big() {"] + body + ["}"]
-        let tree = PseudoTree(summary: "f", nodes: [PseudoNode(start: 1, end: 10, summary: "Counts things")])
-        let claude = Veils.compute(tree: tree, lines: lines)
-        #expect(claude.count == 1 && claude[0].kind == .claude)
-        let mine = Pieces.veils([Piece(id: 1, start: 3, end: 5, first: lines[3], summary: "Mine")], lines: lines)
-        let both = Veils.compute(tree: tree, lines: lines, firm: mine)
-        #expect(both == mine)
+        #expect(v == [Veil(kind: .piece, from: 4, to: 7, summary: "Does b")])
     }
 
     @Test func overlappingFindsThePiecesAnewOneReplaces() {
@@ -66,15 +55,5 @@ struct PiecesTests {
         #expect(Pieces.overlapping([a, b], lines: src, range: 2...4) == [a, b])
         #expect(Pieces.overlapping([a, b], lines: src, range: 3...3).isEmpty)
         #expect(Pieces.new(5...6, lines: src) == Piece(start: 5, end: 6, first: "    two();"))
-    }
-
-    @Test func aBlurredPieceStaysBlurredUnderTheCursorUntilToggled() {
-        let v = Veil(kind: .piece, sig: 4, from: 4, to: 7, summary: "x")
-        var s = VeilState()
-        #expect(!s.isBlurred(v, caretLine: 5))
-        s.blur(v)
-        #expect(s.isBlurred(v, caretLine: 5))
-        s.toggle(v, caretLine: 5)
-        #expect(!s.isBlurred(v, caretLine: 5))
     }
 }

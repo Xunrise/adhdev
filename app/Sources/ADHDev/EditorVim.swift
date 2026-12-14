@@ -85,7 +85,7 @@ extension CodeTextView {
         // Only what shows: marking the whole view dirty lays out the whole text.
         setNeedsDisplay(visibleRect)
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
-        veilOverlay.showPill(lines: model?.projection == nil ? visualLines : nil) { [weak self] in self?.blurSelection() }
+        veilOverlay.showPill(lines: visualLines) { [weak self] in self?.blurSelection() }
         veilOverlay.showCaret(keys == nil ? nil : caretRect(), line: caretLine, color: keys?.vim.mode == .insert ? caretBar : caretBlock)
         intelOverlay.place()
     }

@@ -48,8 +48,8 @@ public struct WishRun: Equatable, Sendable {
     public let reason: String
 
     public var count: Int { to - from + 1 }
-    /// The run as a veil: its first line is the one the eye and the card sit on.
-    public var veil: Veil { Veil(kind: prototype ? .prototype : .generated, sig: from, from: from, to: to, summary: label) }
+    /// The run as a veil: its first line is the one the eye and the summary sit on.
+    public var veil: Veil { Veil(kind: prototype ? .prototype : .generated, from: from, to: to, summary: label) }
     public var label: String { "\(prototype ? "prototype" : "generated") · \(count) lines" + (reason.isEmpty ? "" : " · \(reason)") }
 }
 
@@ -72,7 +72,7 @@ extension WishFile {
         return out
     }
 
-    /// What a view hides, as veils for the blur layer.
+    /// What a view hides, as veils for the pseudocode view.
     public func veils(_ view: WishView) -> [Veil] { runs(view).map(\.veil) }
 
     /// Where `{` and `}` stop. Under a view: every item the view leaves visible (methods included) and the first line

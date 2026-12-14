@@ -7,12 +7,12 @@ extension WorkbenchModel {
     /// The state, the cycle, the view or the text changed: the buffer's `WishFile` and the veils are built again.
     func rebuildWish() {
         wishFile = wish.active && !openPath.isEmpty ? WishFile(state: wish.state, cycle: wish.cycle, path: openPath, lines: lines) : nil
-        refreshVeils()
+        refreshLayout()
     }
 
     /// Where `{` and `}` stop under a view; nil without one (the top-level items, as before).
     var wishStops: [Int]? {
-        guard let f = wishFile, wish.view != .all, projection == nil else { return nil }
+        guard let f = wishFile, wish.view != .all else { return nil }
         return f.stops(items: items, view: wish.view)
     }
 
@@ -36,7 +36,7 @@ extension WorkbenchModel {
 
     /// The notes beside the editor: what to say and where it sits (a line).
     var wishNotes: [(shown: WishNotes.Shown, text: String)] {
-        guard let f = wishFile, projection == nil else { return [] }
+        guard let f = wishFile else { return [] }
         return wish.notes.map { ($0, f.detail($0.anchor, unsaved: dirty)) }
     }
 

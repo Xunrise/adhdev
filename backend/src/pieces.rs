@@ -58,7 +58,7 @@ fn add_with(conn: &Connection, bin: &str, a: &Value, timeout: Duration) -> Resul
 
 /// One line from Claude for the lines, or an error saying why not.
 fn summarise(bin: &str, text: &str, timeout: Duration) -> Result<String> {
-    let out = crate::pseudo::run_claude(bin, &["--setting-sources", "project", PROMPT], text, None, timeout)?;
+    let out = crate::pseudo::run_claude("haiku", bin, &["--setting-sources", "project", PROMPT], text, None, timeout)?;
     let line = out.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
     let line = line.trim_matches(|c| c == '"' || c == '`');
     if line.is_empty() {
