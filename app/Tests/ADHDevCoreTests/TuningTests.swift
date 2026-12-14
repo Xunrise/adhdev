@@ -92,6 +92,12 @@ struct TuningTests {
         #expect([Tuning.Cozy.manageResponse, Tuning.Cozy.manageDamping, Tuning.Cozy.manageStagger] == [0.75, 1, 0.1])
     }
 
+    @Test func tree() {
+        typealias T = Tuning.Tree
+        #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [196, 22, 12, 12])
+        #expect(T.pathSteps == 14)
+    }
+
     @Test func spots() {
         typealias T = Tuning.Spots
         #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
