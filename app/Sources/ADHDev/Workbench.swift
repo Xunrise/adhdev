@@ -199,22 +199,32 @@ final class WorkbenchModel {
         extraMarks = [VeilEyes(model: self)]
         intel.model = self
         lanes.model = self
-        hub.onHintsStale = { [weak self] in self?.intel.refreshHints() }
+        hub.onHintsStale = { [weak self] in
+            self?.lspMemo.clear(prefix: Self.hintsKey)
+            self?.intel.refreshHints()
+        }
         hub.onApplyEdit = { [weak self] server, edit in (self?.intel.apply(LSP.workspaceEdit(edit), server: server).files ?? 0) > 0 }
         wish.onChange = { [weak self] in self?.rebuildWish() }
         hub.onDiagnostics = { [weak self] path, list in
             if list.isEmpty { self?.diagnosticsByPath[path] = nil } else { self?.diagnosticsByPath[path] = list }
             // Diagnostics come once the server has read the file: hints asked for before that came back empty.
-            if path == self?.openPath { self?.intel.refreshHints() }
+            if path == self?.openPath {
+                self?.lspMemo.clear(prefix: Self.hintsKey)
+                self?.intel.refreshHints()
+            }
         }
         hub.onReady = { [weak self] server in
             guard let self, hub.server(for: openPath) === server else { return }
             hub.open(openPath, text: text)
+            lspMemo.clear(prefix: "lsp|")
             refreshTokens()
             caretMoved(to: caret)
             intel.refreshHints(delay: 0)
         }
-        hub.onTokensStale = { [weak self] in self?.refreshTokens() }
+        hub.onTokensStale = { [weak self] in
+            self?.lspMemo.clear(prefix: Self.tokensKey)
+            self?.refreshTokens()
+        }
         hub.onRoutesChanged = { [weak self] in self?.languageChanged() }
     }
 
@@ -521,6 +531,7 @@ final class WorkbenchModel {
     private func languageChanged() {
         guard !openPath.isEmpty else { return }
         semanticTokens = []
+        lspMemo.clear(prefix: "lsp|")
         refreshSyntax()
         hub.open(openPath, text: text)
         refreshTokens()
@@ -534,16 +545,29 @@ final class WorkbenchModel {
         languageChanged()
     }
 
+    /// What the language servers answered, by text: a file that has not changed since is not asked again. The servers'
+    /// own "stale" events (and a new server) clear it.
+    @ObservationIgnored let lspMemo = ContentMemo()
+    static let tokensKey = "lsp|tokens|"
+    static let hintsKey = "lsp|hints|"
+
     private func refreshTokens() {
         tokenTask?.cancel()
         guard hub.language(for: openPath) != nil else { return }
-        let target = uri(openPath)
+        let target = uri(openPath), path = openPath, buffer = text
+        if let t: [Syntax.Highlight] = lspMemo.cached(Self.tokensKey + path, buffer) {
+            semanticTokens = t
+            mergeTokens()
+            return
+        }
         tokenTask = Task {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled, let server = hub.ready(for: openPath), !server.client.tokenLegend.isEmpty else { return }
             let data = await server.client.semanticTokens(target)
-            guard !Task.isCancelled, target == uri(openPath) else { return }
-            semanticTokens = SemanticTokens.decode(data, legend: server.client.tokenLegend, text: text)
+            guard !Task.isCancelled, target == uri(openPath), buffer == text else { return }
+            semanticTokens = SemanticTokens.decode(data, legend: server.client.tokenLegend, text: buffer)
+            // An empty answer is more likely a server still indexing than a file without tokens: ask again next time.
+            if !semanticTokens.isEmpty { lspMemo.store(Self.tokensKey + path, buffer, semanticTokens) }
             mergeTokens()
         }
     }
