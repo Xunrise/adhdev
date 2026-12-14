@@ -682,6 +682,18 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| crate::workbench::files(&c.db()?, &str_arg(&a, "ticket")?),
     },
     Tool {
+        name: "code.lines",
+        desc: "Per-line git facts for a buffer as sent (unsaved edits included): which lines are added or modified against HEAD, which have removed text just above them, and the blame of the rest. `path` is relative to the ticket's repo. Returns {lines, added, modified, deleted (0-based lines), blame (one commit id or null per line; null = not in HEAD), commits: {id: {author, time, summary}}}",
+        params: &[("ticket", "ticket key"), ("path", "file path relative to the repo root"), ("text", "the buffer's text")],
+        run: |c, a| crate::code_lines::lines(&c.db()?, &a),
+    },
+    Tool {
+        name: "wish.last_cycle",
+        desc: "The tip of the wishlang journal of the repo's current branch (`refs/wish/…/journal/<branch>`) when Claude made it (author claude@wishlang): {journal, sha, message, files, lines}, where `lines` are the 0-based lines of `text` (the buffer as sent, for `path`) that this cycle wrote. Returns {cycle: null} when the repo has no journal or its tip is a save of yours",
+        params: &[("ticket", "ticket key"), ("path", "file path relative to the repo root"), ("text", "the buffer's text")],
+        run: |c, a| crate::wish_cycle::last_cycle(&c.db()?, &a),
+    },
+    Tool {
         name: "code.provenance",
         desc: "Who wrote each line of the buffer `text` of file `path` (relative to the ticket's repo, or absolute inside it): Claude or you. Blames the buffer on the repo's wishlang journal (refs/wish/<prefix>journal/<branch>, Claude = claude@wishlang) when it has one for the current branch, else on HEAD where commits co-authored by Claude count as Claude; uncommitted lines and files with no history are yours. Returns {lines: [{who: claude | you, sha: commit or null}]}, one per editor line (a trailing newline starts an empty last line)",
         params: &[("ticket", "ticket key"), ("path", "file path"), ("text", "the buffer's current text")],
@@ -1155,6 +1167,8 @@ mod tests {
             "unit.delete",
             "workbench.run",
             "workbench.files",
+            "code.lines",
+            "wish.last_cycle",
             "code.provenance",
             "pseudo.summarise",
             "auto.start",
