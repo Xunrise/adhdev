@@ -167,6 +167,9 @@ final class WorkbenchModel {
 
     /// One zoom for the whole editor. A zoom has its own runs, so what the reader turned sharp is dropped with it.
     var zoom: Zoom = .steps { didSet { if zoom != oldValue { veilStates = [:] } } }
+    func zoomBy(_ step: Int) {
+        if let z = Zoom(rawValue: zoom.rawValue + step) { zoom = z }
+    }
     /// Claude's sections, items and steps for the open file; nil until they are in, and again after a manual edit.
     var pseudo: PseudoTree? { didSet { veilStates[openPath] = nil } }
     /// Where the pseudocode came from, for the status line.

@@ -51,7 +51,7 @@ struct WorkbenchScreen: View {
         .task(id: ticket + "|" + (ws.repoChoice[ticket] ?? "")) {
             ws.enter(ticket)
             shownMode = ws.mode(ticket)
-            ws.keys.bindBlur()
+            ws.keys.bindPseudo()
             await model.load(ticket: ticket, recentProjects: store.recent.map(\.project), choice: ws.repoChoice[ticket])
             ws.keys.bindWish(model.wish.active ? model.wish : nil)
             ws.keys.bindLanguages(model)

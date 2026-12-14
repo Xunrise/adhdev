@@ -277,6 +277,13 @@ struct VimTests {
         #expect(run(&v, "zz") == [.align(.center)], "built-in pairs win")
     }
 
+    @Test func aPairMayEndInADigitSoTheZoomKeysWork() {
+        var v = Vim()
+        v.pairs = ["z1", "z4", "zM"]
+        #expect(run(&v, "z1") == [.pair("z", "1")] && run(&v, "z4") == [.pair("z", "4")] && run(&v, "zM") == [.pair("z", "M")])
+        #expect(run(&v, "3z1") == [.pair("z", "1")] && v.count == nil, "a count before the pair is spent")
+    }
+
     @Test func finishingVisualLeavesIt() {
         var v = Vim()
         _ = run(&v, "V")

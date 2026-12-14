@@ -1,13 +1,19 @@
 import ADHDevCore
 import AppKit
 
-/// The blur's keys: za (turn the run at the cursor sharp or blurred), zd (drop the piece there), and zf in visual mode (the
-/// selected lines as one piece).
+/// The pseudocode view's keys: zm and zr zoom out and in, z1 to z4 jump (File, Sections, Steps, Code; ⌘1–3 are the
+/// shell's modes), zM and zR are File and Code as in vim's fold levels, za turns the run at the caret sharp or blurred, zd
+/// drops the piece there, and zf in visual mode blurs the selected lines as one piece.
 @MainActor
 extension EditorKeys {
-    func bindBlur() {
+    func bindPseudo() {
         bind("za", "blur or show", hint: .init("za", "blur · show", order: 10)) { $0.model?.perform(.toggleAtCaret) }
         bind("zd", "drop piece", hint: .init("zd", "drop piece", order: 20)) { $0.model?.perform(.removePiece) }
+        bind("zm", "zoom out", hint: .init("zm zr", "zoom", order: 30)) { $0.model?.zoomBy(-1) }
+        bind("zr", "zoom in") { $0.model?.zoomBy(1) }
+        bind("zM", "file zoom") { $0.model?.zoom = .file }
+        bind("zR", "code zoom") { $0.model?.zoom = .code }
+        for (i, z) in Zoom.allCases.enumerated() { bind("z\(i + 1)", "\(z.label) zoom") { $0.model?.zoom = z } }
         bind("zf", "blur as one piece", visualHint: .init("zf", "blur as one piece", order: 20)) { $0.blurSelection() }
     }
 }
