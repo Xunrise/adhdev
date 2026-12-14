@@ -99,7 +99,11 @@ final class WorkbenchModel {
         var height = 0.0
     }
 
-    func scrolled(_ v: EditorViewport) { if v != viewport { viewport = v } }
+    func scrolled(_ v: EditorViewport) {
+        guard v != viewport else { return }
+        viewport = v
+        intel.refreshHints()
+    }
 
     /// A click or drag on the minimap `height` tall: the editor scrolls so the file position under it is centred.
     func scroll(toMinimapY y: Double, height: Double) {
@@ -188,16 +192,20 @@ final class WorkbenchModel {
     init() {
         extraMarks = [VeilEyes(model: self)]
         intel.model = self
+        hub.onHintsStale = { [weak self] in self?.intel.refreshHints() }
         hub.onApplyEdit = { [weak self] server, edit in (self?.intel.apply(LSP.workspaceEdit(edit), server: server).files ?? 0) > 0 }
         wish.onChange = { [weak self] in self?.rebuildWish() }
         hub.onDiagnostics = { [weak self] path, list in
             if list.isEmpty { self?.diagnosticsByPath[path] = nil } else { self?.diagnosticsByPath[path] = list }
+            // Diagnostics come once the server has read the file: hints asked for before that came back empty.
+            if path == self?.openPath { self?.intel.refreshHints() }
         }
         hub.onReady = { [weak self] server in
             guard let self, hub.server(for: openPath) === server else { return }
             hub.open(openPath, text: text)
             refreshTokens()
             caretMoved(to: caret)
+            intel.refreshHints(delay: 0)
         }
         hub.onTokensStale = { [weak self] in self?.refreshTokens() }
         hub.onRoutesChanged = { [weak self] in self?.languageChanged() }

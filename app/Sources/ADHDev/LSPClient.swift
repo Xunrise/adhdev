@@ -30,6 +30,8 @@ final class LSPClient {
     var onDiagnostics: ((String, [Diagnostic]) -> Void)?
     var onProgress: ((String) -> Void)?
     var onTokensStale: (() -> Void)?
+    /// The server asked for its inlay hints to be fetched again (`workspace/inlayHint/refresh`).
+    var onHintsStale: (() -> Void)?
     /// The server asks the client to apply a `WorkspaceEdit` (from a command it ran); true when it was applied.
     var onApplyEdit: ((Any?) -> Bool)?
     /// Every `$/progress` value (begin, report, end), for servers whose progress is more than a title.
@@ -92,6 +94,7 @@ final class LSPClient {
                                                                                                 "source.organizeImports"]]],
                                    "isPreferredSupport": true, "disabledSupport": true] as [String: Any],
                     "documentSymbol": ["hierarchicalDocumentSymbolSupport": true],
+                    "inlayHint": [:] as [String: Any],
                     "semanticTokens": [
                         "requests": ["full": true],
                         "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter",
@@ -108,6 +111,7 @@ final class LSPClient {
                     "applyEdit": true,
                     "executeCommand": [:] as [String: Any],
                     "symbol": [:] as [String: Any],
+                    "inlayHint": ["refreshSupport": true],
                 ] as [String: Any],
             ],
         ])
@@ -201,6 +205,7 @@ final class LSPClient {
         // Server requests (workDoneProgress/create, configuration, refresh) need an answer or the server stalls.
         if let id = m["id"], let method = m["method"] as? String {
             if method == "workspace/semanticTokens/refresh" { onTokensStale?() }
+            if method == "workspace/inlayHint/refresh" { onHintsStale?() }
             if method == "workspace/applyEdit" {
                 let applied = onApplyEdit?((m["params"] as? [String: Any])?["edit"]) ?? false
                 send(["jsonrpc": "2.0", "id": id, "result": ["applied": applied]])

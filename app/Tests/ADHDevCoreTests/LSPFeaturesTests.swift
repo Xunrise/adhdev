@@ -125,6 +125,25 @@ struct LSPAnswersTests {
         #expect(LSP.nextDiagnostic(from: pos(0, 0), in: [], forward: false) == nil)
     }
 
+    @Test func inlayHintsSitAfterTheCharacterBeforeThem() {
+        let text = "let 😀 = f(1);\nx\n"
+        let hints = LSP.inlayHints(json(#"""
+        [{"position": {"line": 0, "character": 6}, "label": ": i32", "kind": 1},
+         {"position": {"line": 0, "character": 11}, "label": [{"value": "a"}, {"value": ":"}], "kind": 2, "paddingRight": true},
+         {"position": {"line": 0, "character": 6}, "label": "!"},
+         {"position": {"line": 1, "character": 0}, "label": "at the start"},
+         {"position": {"line": 1, "character": 5}, "label": "past the end"},
+         {"position": {"line": 7, "character": 1}, "label": "no such line"}]
+        """#))
+        #expect(hints.count == 6 && hints[1].text == "a: " && hints[1].kind == 2)
+        let placed = LSP.place(hints, starts: TextLines.starts(text), length: text.utf16.count)
+        // `😀` is two units, so character 6 is just after it.
+        #expect(placed == [LSP.PlacedHint(offset: 6, text: ": i32!"), LSP.PlacedHint(offset: 11, text: "a: ")])
+        // At a line's very end it is still on that line.
+        #expect(LSP.place([.init(position: pos(1, 1), label: "x", kind: nil, paddingLeft: true, paddingRight: false)], starts: TextLines.starts(text), length: text.utf16.count)
+                == [LSP.PlacedHint(offset: 16, text: " x")])
+    }
+
     @Test func documentSymbolsFlattenWithTheirDepth() {
         let syms = LSP.symbols(json(#"""
         [{"name": "Shop", "kind": 23, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 9, "character": 1}},

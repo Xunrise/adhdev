@@ -361,5 +361,10 @@ public enum Tuning {
         /// How long the symbol search's query rests before the server is asked; a quarter of the most rows it shows.
         public static let symbolDelay = 0.15
         public static let listRows = 30
+        /// How long scrolling or editing rests before the visible lines' inlay hints are asked for again.
+        public static let hintsDelay = 0.3
+        /// Inlay hints: text size, and the room around a label inside its chip.
+        public static let hintFontSize = 11.0
+        public static let hintPad = 3.0
     }
 }

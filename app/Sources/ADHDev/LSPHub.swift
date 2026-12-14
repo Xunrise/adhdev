@@ -93,6 +93,8 @@ final class LSPHub {
     /// A server finished `initialize`, or its tokens went stale.
     @ObservationIgnored var onReady: ((Server) -> Void)?
     @ObservationIgnored var onTokensStale: (() -> Void)?
+    /// A server wants its inlay hints fetched again.
+    @ObservationIgnored var onHintsStale: (() -> Void)?
     /// A server asks for a `WorkspaceEdit` to be applied (a command it ran); answers whether it was.
     @ObservationIgnored var onApplyEdit: ((Server, Any?) -> Bool)?
     /// Settings or an install changed the routes: whoever shows a file looks again.
@@ -167,6 +169,9 @@ final class LSPHub {
         }
         client.onProgress = { [weak server] title in if server?.ready == true { server?.status = title } }
         client.onTokensStale = { [weak self] in self?.onTokensStale?() }
+        client.onHintsStale = { [weak self] in self?.onHintsStale?() }
+        // Hints asked for while the server was still indexing came back empty; not every server says when to ask again.
+        client.onProgressValue = { [weak self] v in if v["kind"] as? String == "end" { self?.onHintsStale?() } }
         client.onApplyEdit = { [weak self, weak server] edit in
             guard let self, let server else { return false }
             return onApplyEdit?(server, edit) ?? false

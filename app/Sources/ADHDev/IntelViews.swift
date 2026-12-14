@@ -13,6 +13,7 @@ extension EditorKeys {
         // ␣r alone stays Review: it runs when no n follows.
         bind("␣rn", "rename") { [weak intel] tv in intel?.rename(in: tv) }
         bind("␣.", "code actions") { [weak intel] tv in intel?.codeActions(in: tv) }
+        bind("␣i", "inlay hints") { [weak intel] _ in intel?.toggleHints() }
         bind("⌘t", "symbols", hint: .init("⌘T", "symbols", order: 96)) { [weak intel] _ in intel?.symbols() }
     }
 }

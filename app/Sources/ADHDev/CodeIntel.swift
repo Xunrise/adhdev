@@ -42,6 +42,9 @@ final class CodeIntel {
     private(set) var list: List? { didSet { syncHints() } }
     private(set) var completion: Completion? { didSet { syncHints() } }
     private(set) var signature: LSP.Signature?
+    /// The visible lines' inlay hints, where they sit in the buffer; empty while off or stale.
+    private(set) var hints: [LSP.PlacedHint] = []
+    private(set) var hintsOn = true
     /// The line whose code actions the gutter's lightbulb offers.
     private(set) var bulbLine: Int?
 
@@ -54,6 +57,7 @@ final class CodeIntel {
     @ObservationIgnored private var probed: (line: Int, generation: Int)?
     @ObservationIgnored private var completionTask: Task<Void, Never>?
     @ObservationIgnored private var signatureTask: Task<Void, Never>?
+    @ObservationIgnored private var hintTask: Task<Void, Never>?
     @ObservationIgnored private var bulbTask: Task<Void, Never>?
     @ObservationIgnored private var symbolTask: Task<Void, Never>?
     typealias T = Tuning.Intel
@@ -113,14 +117,19 @@ final class CodeIntel {
         list = nil
         completion = nil
         signature = nil
+        hints = []
         bulbLine = nil
         probed = nil
         generation += 1
+        refreshHints()
     }
 
     func textChanged() {
         generation += 1
+        // Hints sit on offsets the edit moved; they come back once the typing pauses.
+        if !hints.isEmpty { hints = [] }
         bulbTask?.cancel()
+        refreshHints()
     }
 
     /// The caret moved: a completion it left closes, and the lightbulb asks about its line once the caret rests there.
@@ -512,6 +521,35 @@ final class CodeIntel {
         list = l
     }
 
+    // MARK: Inlay hints
+
+    /// `␣i`: inlay hints on or off.
+    func toggleHints() {
+        hintsOn.toggle()
+        keys?.say("inlay hints \(hintsOn ? "on" : "off")")
+        if hintsOn { refreshHints(delay: 0) } else { hintTask?.cancel(); hints = [] }
+    }
+
+    /// The hints of the lines in view (and half a screen round them), once scrolling or typing pauses.
+    func refreshHints(delay: Double = T.hintsDelay) {
+        hintTask?.cancel()
+        guard hintsOn, let m = model, let s = server, s.supports("inlayHintProvider") else { return }
+        let rows = max(40, Int(m.viewport.height / Skin.codeLineH) + 1)
+        let top = Int(m.viewport.offset / Skin.codeLineH)
+        let first = max(0, top - rows / 2), last = min(m.lineCount - 1, top + rows + rows / 2)
+        let end = last + 1 < m.lineStarts.count ? m.lineStarts[last + 1] : m.text.utf16.count
+        let params: [String: Any] = ["textDocument": ["uri": s.uri(m.openPath)],
+                                     "range": ["start": Self.json(.init(line: first, character: 0)), "end": Self.json(position(end))]]
+        let gen = generation, path = m.openPath
+        hintTask = Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled else { return }
+            let r = await s.request("textDocument/inlayHint", params)
+            guard !Task.isCancelled, gen == generation, path == m.openPath, hintsOn else { return }
+            let placed = LSP.place(LSP.inlayHints(r), starts: m.lineStarts, length: m.text.utf16.count)
+            if placed != hints { hints = placed }
+        }
+    }
 }
 
 /// The marks of the language server: a dot per line with a problem (red error, amber warning, blue note), ticks for them

@@ -225,6 +225,52 @@ extension LSP {
         }
     }
 
+    // MARK: Inlay hints
+
+    public struct InlayHint: Equatable, Sendable {
+        public var position: Position
+        public var label: String
+        /// 1 a type, 2 a parameter name.
+        public var kind: Int?
+        public var paddingLeft: Bool
+        public var paddingRight: Bool
+
+        /// The label with its padding, as drawn.
+        public var text: String { (paddingLeft ? " " : "") + label + (paddingRight ? " " : "") }
+    }
+
+    /// A hint where it is drawn: after the character before `offset` (a UTF-16 offset), as one text.
+    public struct PlacedHint: Equatable, Sendable {
+        public var offset: Int
+        public var text: String
+        public init(offset: Int, text: String) { (self.offset, self.text) = (offset, text) }
+    }
+
+    /// `InlayHint[]`; a label made of parts is their values joined.
+    public static func inlayHints(_ any: Any?) -> [InlayHint] {
+        (any as? [[String: Any]] ?? []).compactMap { d in
+            guard let p = position(d["position"]) else { return nil }
+            let label = d["label"] as? String ?? (d["label"] as? [[String: Any]] ?? []).compactMap { $0["value"] as? String }.joined()
+            guard !label.isEmpty else { return nil }
+            return InlayHint(position: p, label: label, kind: d["kind"] as? Int, paddingLeft: d["paddingLeft"] as? Bool ?? false,
+                             paddingRight: d["paddingRight"] as? Bool ?? false)
+        }
+    }
+
+    /// Where the hints sit in a text with these line starts: by offset, hints at one place joined. A hint at a line's start
+    /// has no character before it to hang on, and one past its line's end or outside the text is stale: both are dropped.
+    public static func place(_ hints: [InlayHint], starts: [Int], length: Int) -> [PlacedHint] {
+        var at: [Int: String] = [:]
+        for h in hints {
+            guard h.position.line >= 0, h.position.line < starts.count, h.position.character > 0 else { continue }
+            let lineEnd = h.position.line + 1 < starts.count ? starts[h.position.line + 1] - 1 : length
+            let offset = starts[h.position.line] + h.position.character
+            guard offset <= lineEnd else { continue }
+            at[offset, default: ""] += h.text
+        }
+        return at.keys.sorted().map { PlacedHint(offset: $0, text: at[$0]!) }
+    }
+
     // MARK: Signature help
 
     public struct Signature: Equatable, Sendable {

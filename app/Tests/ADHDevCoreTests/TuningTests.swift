@@ -124,6 +124,8 @@ struct TuningTests {
         #expect([T.typingDelay, T.popupW, T.popupGap] == [0.12, 460, 2] && T.popupRows == 8)
         #expect(T.actionsDelay == 0.5 && T.typingDelay < T.actionsDelay, "the completion comes back before the lightbulb")
         #expect(T.symbolDelay == 0.15 && T.listRows == 30)
+        #expect([T.hintsDelay, T.hintFontSize, T.hintPad] == [0.3, 11, 3])
+        #expect(T.typingDelay < T.hintsDelay && T.hintsDelay < T.actionsDelay, "what typing fires comes back first")
     }
 
     @Test func spots() {

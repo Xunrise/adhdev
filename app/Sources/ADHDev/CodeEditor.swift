@@ -98,7 +98,14 @@ struct CodeEditor: NSViewRepresentable {
         let key = Coordinator.PaintKey(projected: projection?.text, tokens: model.tokens, diagnostics: model.diagnostics)
         if context.coordinator.painted != key {
             context.coordinator.painted = key
+            context.coordinator.hinted = nil
             if let projection { paint(projection, storage) } else { paint(storage) }
+        }
+        // Inlay hints make room for themselves by kerning the character before them; the text stays the file's.
+        let hints = projection == nil ? model.intel.hints : []
+        if context.coordinator.hinted != hints {
+            context.coordinator.hinted = hints
+            tv.showHints(hints)
         }
         // The cards at the caret follow what the server answered.
         _ = (model.intel.completion?.index, model.intel.completion?.shown.count, model.intel.signature, model.intel.list?.index, model.intel.list?.rows.count)
@@ -202,6 +209,7 @@ struct CodeEditor: NSViewRepresentable {
             let diagnostics: [LSPClient.Diagnostic]
         }
         var painted: PaintKey?
+        var hinted: [LSP.PlacedHint]?
         var shown = ""
         init(model: WorkbenchModel) { self.model = model }
 
@@ -244,6 +252,8 @@ final class CodeTextView: NSTextView {
     weak var keys: EditorKeys?
     /// The language server's cards at the caret; see `IntelViews.swift`.
     lazy var intelOverlay = IntelOverlay(textView: self)
+    /// The inlay hints laid into the text, each after the character before its offset.
+    private(set) var shownHints: [LSP.PlacedHint] = []
     /// The blur bands, cards and the "Blur as one" pill laid over the text; see `VeilLayer.swift`.
     lazy var veilOverlay = VeilOverlay(textView: self)
     /// The line visual line mode started on.
@@ -303,8 +313,57 @@ final class CodeTextView: NSTextView {
         if keys == nil { super.drawInsertionPoint(in: rect, color: color, turnedOn: flag) }
     }
 
+    /// Typed text never takes the room an inlay hint made after the character it follows.
+    override var typingAttributes: [NSAttributedString.Key: Any] {
+        get { super.typingAttributes.filter { $0.key != .kern } }
+        set { super.typingAttributes = newValue.filter { $0.key != .kern } }
+    }
+
+    private static let hintFont = Skin.nsMono(CGFloat(Tuning.Intel.hintFontSize))
+
+    /// The room a hint takes: its label and the chip's padding.
+    private static func hintWidth(_ text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: hintFont]).width + 2 * CGFloat(Tuning.Intel.hintPad)
+    }
+
+    /// Lays the hints in: the character before each is kerned by the hint's width (attributes, not text, so offsets and
+    /// motions are the file's), and `drawHints` paints the labels in that room. The last ones' room goes first.
+    func showHints(_ hints: [LSP.PlacedHint]) {
+        guard let storage = textStorage else { return }
+        let length = storage.length
+        let valid = hints.filter { $0.offset > 0 && $0.offset < length }
+        storage.beginEditing()
+        storage.enumerateAttribute(.kern, in: NSRange(location: 0, length: length)) { v, r, _ in
+            if v != nil { storage.removeAttribute(.kern, range: r) }
+        }
+        for h in valid { storage.addAttribute(.kern, value: Self.hintWidth(h.text), range: NSRange(location: h.offset - 1, length: 1)) }
+        storage.endEditing()
+        shownHints = valid
+        setNeedsDisplay(visibleRect)
+    }
+
+    /// Each hint's label, faint on a chip, in the room before its offset's glyph.
+    private func drawHints(in dirty: NSRect) {
+        guard !shownHints.isEmpty, let lm = layoutManager else { return }
+        let pad = CGFloat(Tuning.Intel.hintPad)
+        let attrs: [NSAttributedString.Key: Any] = [.font: Self.hintFont, .foregroundColor: NSColor(Skin.dim)]
+        for h in shownHints {
+            let row = rowRect(line: TextLines.line(containing: h.offset, starts: lineStarts))
+            guard row.intersects(dirty) else { continue }
+            let g = lm.glyphIndexForCharacter(at: h.offset)
+            let x = textContainerOrigin.x + lm.lineFragmentRect(forGlyphAt: g, effectiveRange: nil).minX + lm.location(forGlyphAt: g).x
+            let w = Self.hintWidth(h.text)
+            guard x <= bounds.width else { continue }
+            NSColor(Skin.chipFill).setFill()
+            NSBezierPath(roundedRect: NSRect(x: x - w + 1, y: row.minY + 3, width: w - 2, height: row.height - 6), xRadius: 3, yRadius: 3).fill()
+            let label = NSAttributedString(string: h.text, attributes: attrs)
+            label.draw(at: NSPoint(x: x - w + pad, y: row.minY + (row.height - label.size().height) / 2))
+        }
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawHints(in: dirtyRect)
         drawCaret()
         drawEndTexts(in: dirtyRect)
         drawCaretText()
