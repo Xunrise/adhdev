@@ -120,6 +120,10 @@ const MIGRATIONS: &[&str] = &[
      CREATE INDEX units_ticket ON units(ticket, idx);",
     // v17: Claude's pseudocode summaries, keyed by a hash of the prompt version and the file content
     "CREATE TABLE pseudo_cache(hash TEXT PRIMARY KEY, prompt_version TEXT NOT NULL, json TEXT NOT NULL, created TEXT NOT NULL);",
+    // v18: pieces of code the reader blurred as one, found again by their first line's text; '' is a summary Claude failed to give
+    "CREATE TABLE pieces(id INTEGER PRIMARY KEY, repo TEXT NOT NULL, path TEXT NOT NULL, first_line TEXT NOT NULL,
+       start_line INTEGER NOT NULL, end_line INTEGER NOT NULL, summary TEXT NOT NULL DEFAULT '', created TEXT NOT NULL);
+     CREATE INDEX pieces_file ON pieces(repo, path);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -337,6 +341,28 @@ mod tests {
         assert!(c
             .execute("INSERT INTO pseudo_cache(hash, prompt_version, json, created) VALUES('h','1','{}','x')", [])
             .is_err());
+        let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v, MIGRATIONS.len());
+    }
+
+    #[test]
+    fn v18_adds_pieces_to_a_v17_database() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(17).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        drop(c);
+        let c = open(&path).unwrap();
+        c.execute(
+            "INSERT INTO pieces(repo, path, first_line, start_line, end_line, created) VALUES('r','a.rs','fn a() {',3,9,'x')",
+            [],
+        )
+        .unwrap();
+        let got: (String, i64) =
+            c.query_row("SELECT summary, id FROM pieces", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(got, ("".into(), 1), "a piece without a summary yet is empty, not null");
         let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         assert_eq!(v, MIGRATIONS.len());
     }

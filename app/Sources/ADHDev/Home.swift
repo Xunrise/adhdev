@@ -1,8 +1,8 @@
 import ADHDevCore
 import SwiftUI
 
-/// Landing page: tiles, activity grid, charts and open project cards. Every number comes from the board's
-/// precomputed `ChartAggregates`.
+/// The Projects section's landing: the loose ends to tidy and a card per open project; a card opens its account.
+/// (The numbers and charts that used to sit above it are on the History section.)
 struct HomeView: View {
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
@@ -10,48 +10,27 @@ struct HomeView: View {
     @State private var looseEnds: LooseEnds?
 
     var body: some View {
-        if let s = store.board?.stats, let c = store.charts {
-            let today = c.today
+        if let c = store.charts {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 14) {
-                        LevelTile(stats: s) { nav.go(.history) }
-                        Tile(icon: "flame.fill", title: "Streak", value: Formatting.days(s.streak), sub: "best \(Formatting.days(s.bestStreak))", color: Skin.amber) { nav.go(.history) }
-                        Tile(icon: "bolt.fill", title: Skin.wording.xpToday, value: "\(s.xpToday)", sub: "\(s.doneToday) done", color: Skin.blue) { nav.go(.day(today)) }
-                        TimelineView(.everyMinute) { ctx in
-                            Tile(icon: "gauge.with.dots.needle.67percent", title: Skin.wording.xpPerHour, value: "\(c.xpPerHour(xpToday: s.xpToday, now: ctx.date))",
-                                 sub: "since first win today", color: Skin.purple) { nav.go(.day(today)) }
-                        }
-                        Tile(icon: "timer", title: "Focus", value: "\(c.focusMinutesToday)m", sub: "\(c.focusBlocksToday) blocks today", color: Skin.green) { nav.go(.day(today)) }
-                    }
-                    Panel("Activity") { ActivityGrid(aggregates: c) { nav.go(.day($0)) } }
-                    HStack(alignment: .top, spacing: 14) {
-                        Panel(Skin.wording.xpByHourToday) { HourChart(series: c.hourSeries(today), nowHour: Calendar.current.component(.hour, from: Date())) }
-                        Panel("Focus minutes · 14 days") { DayChart(series: c.focusSeries, color: Skin.green, unit: "min", area: false) }
-                    }
-                    HStack(alignment: .top, spacing: 14) {
-                        Panel(Skin.wording.xp30Days) { DayChart(series: c.xpSeries, color: Skin.purple, unit: Skin.wording.xp, area: true) }
-                        Panel("Clients") { ClientChart(bars: c.clients) { nav.go(.client($0)) } }
-                    }
+                VStack(alignment: .leading, spacing: 20) {
+                    PlanHeader("Projects", sub: "\(c.projects.count) open")
                     LooseEndsCard(ends: $looseEnds)
-                    Panel("Open projects") {
-                        if c.projects.isEmpty { Text("Nothing open.").font(Skin.sans(12)).opacity(0.5) }
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
-                            ForEach(c.projects) { p in
-                                ProjectCardView(card: p, color: Skin.account(store.hex(account: p.account))) { nav.go(.client(p.account)) }
-                                    .keySelected(selected == p.id, radius: 12).id(p.id)
-                            }
+                    if c.projects.isEmpty { planEmpty("Nothing open.") }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 12) {
+                        ForEach(c.projects) { p in
+                            ProjectCardView(card: p, color: Skin.account(store.hex(account: p.account))) { nav.go(.client(p.account)) }
+                                .keySelected(selected == p.id, radius: Skin.radiusLg).id(p.id)
                         }
                     }
                 }
-                .padding(20)
+                .planColumn()
             }
             .task(id: store.board?.rev ?? "") { looseEnds = await store.call("project.loose_ends", as: LooseEnds.self) }
             .keyList(c.projects.map(\.id), selected: $selected) { id in
                 if let p = c.projects.first(where: { $0.id == id }) { nav.go(.client(p.account)) }
             }
         } else {
-            Text("Loading").font(Skin.sans(12, .heavy)).textCase(.uppercase).opacity(0.35).frame(maxWidth: .infinity, maxHeight: .infinity)
+            planEmpty("Loading").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -62,31 +41,28 @@ struct LevelTile: View {
     var action: (() -> Void)?
 
     var body: some View {
-        if let action { JuicyButton(color: Skin.purple, radius: 14, action: action) { card } } else { card }
+        if let action { Button(action: action) { card }.buttonStyle(.plain) } else { card }
     }
 
     private var card: some View {
         HStack(spacing: 14) {
             ZStack {
-                Circle().stroke(Skin.ink.opacity(0.08), lineWidth: 8)
+                Circle().stroke(Skin.line, lineWidth: 5)
                 Circle().trim(from: 0, to: stats.levelProgress)
-                    .stroke(AngularGradient(colors: [Skin.blue, Skin.purple, Skin.red, Skin.blue], center: .center), style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                    .rotationEffect(.degrees(-90)).glow(Skin.purple, 8)
-                    .animation(.spring(response: 0.8, dampingFraction: 0.6), value: stats.levelProgress)
-                Text("\(stats.level)").font(Skin.mono(26, .black))
-                    .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.level)
-            }.frame(width: 72, height: 72)
+                    .stroke(Skin.blue, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(stats.level)").font(Skin.sans(20, .bold)).foregroundStyle(Skin.ink)
+            }.frame(width: 54, height: 54)
             VStack(alignment: .leading, spacing: 4) {
-                Text(Skin.wording.level).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.6).lineLimit(1).minimumScaleFactor(0.7)
-                Text(Skin.wording.xpAmount(stats.xp)).font(Skin.sans(16, .bold)).lineLimit(1).minimumScaleFactor(0.6)
-                    .contentTransition(.numericText()).animation(.spring(response: 0.5, dampingFraction: 0.6), value: stats.xp)
-                Text("\(max(0, stats.xpNext - stats.xpInto)) to next").font(Skin.sans(10)).opacity(0.5).lineLimit(1).minimumScaleFactor(0.7)
+                Text(Skin.wording.level.uppercased()).font(Skin.micro).tracking(1).foregroundStyle(Skin.dim).lineLimit(1)
+                Text(Skin.wording.xpAmount(stats.xp)).font(Skin.sans(16, .bold)).foregroundStyle(Skin.ink).lineLimit(1).minimumScaleFactor(0.6)
+                Text("\(max(0, stats.xpNext - stats.xpInto)) to next").font(Skin.micro).foregroundStyle(Skin.dim).lineLimit(1)
             }
         }
-        .padding(16)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Skin.ink.opacity(0.04)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Skin.purple.opacity(0.35))))
-        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .planCard()
+        .contentShape(RoundedRectangle(cornerRadius: Skin.radiusLg))
     }
 }
 
@@ -129,19 +105,17 @@ private struct GridCell: View {
             Color.clear.frame(width: 13, height: 13)
         } else {
             // a year of cells: a plain tap target, not a JuicyButton with its overlay layers per cell
-            square.scaleEffect(hover && cell.xp > 0 ? 1.4 : 1).animation(.spring(response: 0.25, dampingFraction: 0.6), value: hover)
-                .onTapGesture { Sound.click(); Haptics.tap(); open() }
+            square.onTapGesture { open() }
         }
     }
 
     private var square: some View {
         RoundedRectangle(cornerRadius: 3)
-            .fill(cell.xp == 0 ? Skin.ink.opacity(hover ? 0.25 : 0.05) : Skin.blue.opacity(0.25 + 0.75 * k))
-            .overlay(RoundedRectangle(cornerRadius: 3).stroke(isToday || hover ? Skin.ink.opacity(0.9) : .clear, lineWidth: 1))
-            .glow(Skin.blue.opacity(0.9), k > 0.6 ? 5 : 0)  // radius 0 skips the blur
+            .fill(cell.xp == 0 ? (hover ? Skin.lineStrong : Skin.line) : Skin.blue.opacity(0.25 + 0.75 * k))
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(isToday || hover ? Skin.ink : .clear, lineWidth: 1))
             .frame(width: 13, height: 13)
             .contentShape(Rectangle())
-            .onHover { h in hover = h; if h { Haptics.align() }; if h, cell.xp == 0 { Sound.hover(0) } }
+            .onHover { hover = $0 }
             .help("\(cell.day) · " + Skin.wording.xpAmount(cell.xp))
     }
 }
@@ -153,28 +127,30 @@ struct ProjectCardView: View {
     let open: () -> Void
 
     var body: some View {
-        JuicyButton(color: color, lift: 1.05, radius: 12, action: open) {
+        Button(action: open) {
             HStack(spacing: 12) {
                 ZStack {
-                    Circle().stroke(color.opacity(0.15), lineWidth: 5)
-                    Circle().trim(from: 0, to: card.progress).stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        .rotationEffect(.degrees(-90)).glow(color, 3)
-                    Text("\(Int(card.progress * 100))%").font(Skin.sans(10, .bold))
-                }.frame(width: 46, height: 46)
+                    Circle().stroke(Skin.line, lineWidth: 4)
+                    Circle().trim(from: 0, to: card.progress).stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(Int(card.progress * 100))%").font(Skin.sans(10, .semibold)).foregroundStyle(Skin.soft)
+                }.frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(card.project).font(Skin.sans(12, .semibold)).lineLimit(1)
-                    Text(store.title(account: card.account)).font(Skin.sans(10)).foregroundColor(color)
+                    Text(card.project).font(Skin.heading).foregroundStyle(Skin.ink).lineLimit(1)
+                    Text(store.title(account: card.account)).font(Skin.micro).foregroundStyle(color)
                     HStack(spacing: 8) {
                         Text("\(card.open) open")
-                        if card.late > 0 { Text("\(card.late) late").foregroundColor(Skin.red) }
-                        Text("\(card.done) done").opacity(0.5)
-                    }.font(Skin.sans(10))
+                        if card.late > 0 { Text("\(card.late) late").foregroundStyle(Skin.red) }
+                        Text("\(card.done) done").foregroundStyle(Skin.faint)
+                    }.font(Skin.micro).foregroundStyle(Skin.dim)
                 }
                 Spacer(minLength: 0)
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.06)).overlay(RoundedRectangle(cornerRadius: 12).stroke(color.opacity(0.2))))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .planCard()
+            .contentShape(RoundedRectangle(cornerRadius: Skin.radiusLg))
         }
+        .buttonStyle(.plain)
     }
 }
