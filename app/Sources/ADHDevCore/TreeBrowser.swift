@@ -267,6 +267,8 @@ public struct VisitPath: Equatable, Sendable {
     }
 
     public private(set) var visits: [Visit] = []
+    /// Steps that fell off the front: `visits[i]` is step `dropped + i` of the whole walk.
+    public private(set) var dropped = 0
 
     public init() {}
 
@@ -276,7 +278,10 @@ public struct VisitPath: Equatable, Sendable {
         let visit = Visit(path: path, symbolLine: Syntax.enclosing(line: line, in: symbols)?.line)
         guard visits.last != visit else { return }
         visits.append(visit)
-        if visits.count > Tuning.Tree.pathSteps { visits.removeFirst(visits.count - Tuning.Tree.pathSteps) }
+        if visits.count > Tuning.Tree.pathSteps {
+            dropped += visits.count - Tuning.Tree.pathSteps
+            visits.removeFirst(visits.count - Tuning.Tree.pathSteps)
+        }
     }
 
     public var files: Set<String> { Set(visits.map(\.path)) }
