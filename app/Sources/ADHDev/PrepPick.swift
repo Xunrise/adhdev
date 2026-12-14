@@ -20,7 +20,7 @@ struct PrepPickColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(Skin.wording.pickBosses).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.55)
+            Text(Skin.wording.pickBosses).font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim)
             search
             chips
             if project.isEmpty, groups.contains(where: { $0.entries.contains { $0.item.ticket == nil } }) {
@@ -28,22 +28,22 @@ struct PrepPickColumn: View {
             }
             ScrollViewReader { proxy in
                 ScrollView {
-                    if groups.isEmpty { Text("Nothing to pick").font(Skin.sans(11, .heavy)).textCase(.uppercase).opacity(0.35).padding(.vertical, 20) }
+                    if groups.isEmpty { Text("Nothing to pick").font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim).padding(.vertical, 20) }
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(groups) { g in
                             let color = Skin.account(store.hex(account: g.account))
-                            Text(g.title).font(Skin.sans(10, .heavy)).foregroundColor(color).padding(.top, 8)
+                            Text(g.title).font(Skin.sans(10, .semibold)).foregroundColor(color).padding(.top, 8)
                             ForEach(g.entries) { row($0, color: color) }
                         }
                     }
                 }
                 .onChange(of: selected) { _, r in if let r { withAnimation { proxy.scrollTo(r) } } }
             }
-            Text("↑↓ · ⏎ \(Skin.wording.addToLineup.lowercased()) · ⎵ look · / search").font(Skin.sans(9)).opacity(0.4).lineLimit(1)
+            Text("↑↓ · ⏎ \(Skin.wording.addToLineup.lowercased()) · ⎵ look · / search").font(Skin.micro).foregroundStyle(Skin.dim).lineLimit(1)
         }
         .padding(16)
         .frame(minWidth: 250, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Skin.ink.opacity(0.035)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Skin.ink.opacity(0.07))))
+        .planCard()
     }
 
     private var search: some View {
@@ -55,7 +55,7 @@ struct PrepPickColumn: View {
             .onSubmit {
                 if let e = PrepPick.flat(groups).first(where: { $0.item.ref == selected }) ?? PrepPick.flat(groups).first { onAdd(e) }
             }
-            .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.06)))
+            .padding(8).planCard()
     }
 
     private var chips: some View {
@@ -76,20 +76,20 @@ struct PrepPickColumn: View {
         return HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3).frame(maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 2) {
-                Text(it.title).font(Skin.sans(12, .medium)).lineLimit(2)
+                Text(it.title).font(Skin.sans(12.5, .semibold)).foregroundStyle(Skin.ink).lineLimit(2)
                 HStack(spacing: 6) {
-                    if let t = it.ticket { Text(t).font(Skin.mono(9, .heavy)).foregroundColor(Skin.amber) }
-                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? Skin.red : Skin.ink.opacity(0.5)).fixedSize() }
+                    if let t = it.ticket { Text(t).font(Skin.mono(9, .semibold)).foregroundColor(Skin.amber) }
+                    if let d = it.due { Text("due \(d)").foregroundColor(it.overdue ? Skin.red : Skin.dim).fixedSize() }
                 }
                 .font(Skin.sans(9))
-                if external { Text(Skin.wording.mirrorNote).font(Skin.sans(9)).opacity(0.5).lineLimit(2) }
+                if external { Text(Skin.wording.mirrorNote).font(Skin.micro).foregroundStyle(Skin.dim).lineLimit(2) }
             }
             Spacer(minLength: 4)
             Chip(label: Skin.wording.addToLineup, on: false, color: Skin.blue) { onAdd(e) }.allowsHitTesting(!blocked)
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 8).fill(on ? color.opacity(0.16) : Skin.ink.opacity(0.04))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(color.opacity(on ? 0.7 : 0))))
+        .background(on ? Skin.cardSelected : Skin.card, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+        .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(on ? color : Skin.line, lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { selected = it.ref; onLook(it.ref) }
         .onTapGesture { selected = it.ref; focus.wrappedValue = .keys }

@@ -249,6 +249,18 @@ final class CodeTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
+        if let model, model.projection == nil {
+            let sources = model.markSources
+            let first = max(0, Int((rect.minY - textContainerOrigin.y) / Skin.codeLineH))
+            let last = min(lineStarts.count - 1, Int((rect.maxY - textContainerOrigin.y) / Skin.codeLineH))
+            if first <= last {
+                for l in first...last {
+                    guard let tint = sources.lazy.compactMap({ $0.tint(line: l) }).first else { continue }
+                    NSColor(tint).setFill()
+                    rowRect(line: l).fill()
+                }
+            }
+        }
         if let lines = visualLines {
             visualColor.setFill()
             for l in lines where l != caretLine { rowRect(line: l).fill() }
@@ -264,10 +276,14 @@ final class CodeTextView: NSTextView {
         if keys == nil { super.drawInsertionPoint(in: rect, color: color, turnedOn: flag) }
     }
 
-    /// The caret line's trailing text (the blame), right-aligned over the end of the line on a fade, as the design draws it.
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         drawCaret()
+        drawCaretText()
+    }
+
+    /// The caret line's trailing text (the blame), right-aligned over the end of the line on a fade, as the design draws it.
+    private func drawCaretText() {
         // As the design: no blame while a selection is made (the pill sits there) or while typing.
         guard selectedRange().length == 0, visualAnchor == nil, keys?.vim.mode != .insert, let text = model?.caretText, let r = caretLineRect() else { return }
         let pad: CGFloat = 24, trail: CGFloat = 8
@@ -327,6 +343,7 @@ final class CodeTextView: NSTextView {
 
     /// Normal and visual mode take every key; insert mode hands typing back to the text view.
     override func keyDown(with event: NSEvent) {
+        defer { syncMode() }
         guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else { return super.keyDown(with: event) }
     }
 
@@ -391,9 +408,17 @@ final class CodeTextView: NSTextView {
         }
         super.mouseDown(with: event)
         keys?.leaveVisualByClick(in: self)
+        syncMode()
         clampNormalCaret()
         // A drag across text selects whole lines, as V does, so the pill can offer to blur them as one piece.
         if event.clickCount == 1, selectedRange().length > 0 { keys?.selectDragged(from: index, in: self) }
+    }
+
+    /// Tells the model which vim mode the last key left (the blame is hidden outside normal mode).
+    private func syncMode() {
+        guard let mode = keys?.vim.mode, model?.vimMode != mode else { return }
+        model?.vimMode = mode
+        needsDisplay = true
     }
 
     /// Marks the bracket next to the caret and its partner.
@@ -458,6 +483,7 @@ final class LineRuler: NSRulerView {
         for l in visibleLines() {
             guard let g = model.gutter(displayLine: l.line + 1) else { continue }
             let row = NSRect(x: 0, y: l.y, width: width, height: l.height)
+            if let tint = sources.lazy.compactMap({ $0.tint(line: g.number - 1) }).first { NSColor(tint).setFill(); row.fill() }
             if l.line != caretLine, tv.visualLines?.contains(l.line) == true { tv.visualColor.setFill(); row.fill() }
             if l.line == caretLine, tv.selectedRange().length == 0 { NSColor(Skin.focusTint).setFill(); row.fill() }
             let label = NSAttributedString(string: "\(g.number)", attributes: CodeTextView.base.merging(

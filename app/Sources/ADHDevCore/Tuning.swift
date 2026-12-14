@@ -118,6 +118,19 @@ public enum Tuning {
         public static let switcherLimit = 6
     }
 
+    /// ⌃Tab, the pins and the editor header's tiles and dots.
+    public enum Spots {
+        public static let pins = 4
+        /// Spots remembered per ticket.
+        public static let recent = 12
+        /// Dots shown in the editor header.
+        public static let dots = 4
+        /// A ⌃Tab flick jumps back without the panel; holding ⌃ past this long shows it.
+        public static let hudDelay: TimeInterval = 0.18
+        /// Lines of code in the panel's preview.
+        public static let previewLines = 12
+    }
+
     /// The editor's vim layer.
     public enum Vim {
         /// Lines ⌃f and ⌃b keep from the page they leave.
@@ -266,6 +279,12 @@ public enum Tuning {
     public enum Marks {
         /// How long the buffer rests before the daemon is asked what changed against HEAD.
         public static let linesDelay = 0.4
+        /// The who-wrote-it stripe: left edge in the gutter (right of the eye column) and width; yours is this opaque, and
+        /// the row Claude wrote is tinted this much.
+        public static let whoX = 18.0
+        public static let whoW = 2.0
+        public static let youOpacity = 0.7
+        public static let claudeTint = 0.07
         /// The change bar's left edge in the gutter, and its width.
         public static let changeBarX = 57.0
         public static let changeBarW = 3.0
@@ -299,5 +318,18 @@ public enum Tuning {
         /// The "Blur as one" pill: text size, gap to the editor's right edge.
         public static let pillFontSize = 11.5
         public static let pillTrail = 16.0
+    }
+
+    /// The file tree over the editor's left margin, and the visit path beside its rows in Review.
+    public enum Tree {
+        /// The tree pinned in Review is this wide, so the tree and the path fit the margin beside the centred editor.
+        public static let reviewWidth = 216.0
+        public static let rowHeight = 22.0
+        public static let indent = 12.0
+        public static let stepWidth = 12.0
+        /// A path keeps this many steps, the latest.
+        public static let pathSteps = 14
+        /// A filter lists at most this many files.
+        public static let filterLimit = 200
     }
 }

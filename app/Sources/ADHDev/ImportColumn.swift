@@ -27,7 +27,7 @@ struct ImportControls: View {
                     importing = false
                 }
             }
-            if target.isEmpty { Text("Pick the local project to import into.").font(Skin.sans(10)).opacity(0.5) }
+            if target.isEmpty { Text("Pick the local project to import into.").font(Skin.micro).foregroundStyle(Skin.dim) }
         }
         .task(id: project.name) { target = await store.localProject(account: account, project: project) ?? "" }
     }
@@ -58,19 +58,19 @@ struct ShipPanel: View {
     var body: some View {
         let w = Skin.wording
         VStack(alignment: .leading, spacing: 8) {
-            Text(w.shipTitle).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.55)
+            Text(w.shipTitle).font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim)
             if let info, local != nil {
                 Text([info.repoPath, info.defaultBranch].compactMap { $0 }.joined(separator: " · ")).font(Skin.mono(10)).opacity(0.6).lineLimit(2)
                 HStack(spacing: 6) {
                     Chip(label: w.shipLocal, on: mode == "local", color: Skin.blue) { mode = "local"; save() }
                     Chip(label: w.shipPR, on: mode == "pr", color: Skin.blue) { mode = "pr"; save() }
                 }
-                Text(w.afterShip).font(Skin.sans(10)).opacity(0.6)
+                Text(w.afterShip).font(Skin.micro).foregroundStyle(Skin.dim)
                 TextField("make install", text: $after).textFieldStyle(.plain).font(Skin.mono(11)).onSubmit(save)
-                    .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.06)))
+                    .padding(8).planCard()
                 if after != (info.afterShip ?? "") { NavButton(label: "Save", cased: false, action: save) }
             } else if loaded {
-                Text("Pick the local project to import into first.").font(Skin.sans(10)).opacity(0.5)
+                Text("Pick the local project to import into first.").font(Skin.micro).foregroundStyle(Skin.dim)
             }
         }
         .task(id: project.name) {
@@ -103,10 +103,10 @@ struct ImportColumn: View {
         let refs = items.map(\.ref).filter(picked.contains)
         VStack(alignment: .leading, spacing: 10) {
             if items.isEmpty {
-                Text("Nothing to import").font(Skin.sans(11)).opacity(0.5)
+                Text("Nothing to import").font(Skin.caption).foregroundStyle(Skin.dim)
             } else {
                 Button(refs.count == items.count ? "Select none" : "Select all") { picked = refs.count == items.count ? [] : Set(items.map(\.ref)) }
-                    .buttonStyle(.plain).font(Skin.sans(10, .heavy)).foregroundColor(Skin.blue)
+                    .buttonStyle(.plain).font(Skin.sans(10, .semibold)).foregroundColor(Skin.blue)
                 ScrollView {
                     // Not lazy: inside the overlay's own scroll view a lazy stack mis-sizes and clips the first row.
                     VStack(alignment: .leading, spacing: 6) {

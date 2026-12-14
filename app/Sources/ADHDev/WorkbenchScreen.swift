@@ -9,9 +9,9 @@ struct WorkbenchScreen: View {
     @Environment(Navigator.self) private var nav
     @Environment(FightStore.self) private var fights
     @Environment(WorkspaceStore.self) private var ws
+    @Environment(SpotStore.self) private var spots
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
-    @State private var expanded: Set<String> = []
     /// The mode whose editor state is live, so a switch saves the right one.
     @State private var shownMode: WorkMode = .code
 
@@ -20,6 +20,7 @@ struct WorkbenchScreen: View {
 
     var body: some View {
         let mode = ws.mode(ticket)
+        let tree = ws.tree(for: ticket)
         VStack(spacing: 0) {
             if let e = model.error { Text(e).font(Skin.caption).foregroundStyle(Skin.red).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
             ZStack {
@@ -29,7 +30,8 @@ struct WorkbenchScreen: View {
                     editorArea
                 }
             }
-            .overlay(alignment: .leading) { if ws.treeShown { tool(fileTree.frame(width: Skin.fileTreeW), edge: .trailing) } }
+            // Over the left margin: the editor keeps its place.
+            .overlay(alignment: .leading) { if tree.shown(in: mode) { TreePanel(tree: tree, review: mode == .review) } }
             .overlay(alignment: .trailing) {
                 if ws.ladderShown {
                     tool(LadderColumn(ladder: ladder, wb: model, shape: ws.shape(for: ticket),
@@ -45,7 +47,14 @@ struct WorkbenchScreen: View {
             ws.keys.bindBlur(allSharp: false)
             await model.load(ticket: ticket)
             if let root = model.root { ws.remember(root: root, of: ticket) }
+            tree.attach(model, ticket: ticket)
+            tree.modeChanged(to: shownMode)
             restore(shownMode)
+            // Spots start here, so the file `load` opened before the saved place came back is not remembered.
+            spots.bind(ticket: ticket, here: { [model] in model.here }, go: { [model] in model.jump(to: $0.file, line: $0.line - 1, character: 0) })
+            model.onLeave = { [spots] in spots.visit($0) }
+            bindSpotKeys()
+            tree.opened(model.openPath)
             ladder.onTick = { [model] in model.reloadFromDisk() }
             await ladder.load(ticket: ticket)
             #if DEBUG
@@ -57,22 +66,46 @@ struct WorkbenchScreen: View {
             guard new != shownMode else { return }
             capture(shownMode)
             shownMode = new
+            tree.dropPreview()
+            tree.modeChanged(to: new)
             restore(new)
         }
+        .onChange(of: model.openPath) { _, path in
+            tree.opened(path)
+            tree.visit(path: path, line: model.caretLine - 1, text: model.text)
+        }
+        .onChange(of: model.caretLine) { _, line in tree.visit(path: model.openPath, line: line - 1, text: model.text) }
+        // Typing in a previewed file makes it the one you work in; saving changes its symbols.
+        .onChange(of: model.dirty) { _, dirty in if dirty { tree.adoptPreview() } else { tree.refresh() } }
         .onChange(of: ws.switcher != nil) { _, open in
             // The HUD previews where each ticket was left, this one included.
             if open { capture(shownMode) }
         }
+        .onChange(of: model.openPath) { _, _ in if let h = model.here { spots.visit(h) } }
         .onDisappear {
             capture(shownMode)
+            tree.detach()
             ws.leave(ticket)
-            model.stop(); ladder.stop()
+            model.stop(); ladder.stop(); spots.unbind(ticket)
         }
+    }
+
+    /// ␣s the panel (held open), ␣a pin or unpin the open file, ␣1–4 the pinned files, ⌃o the previous spot. The editor's
+    /// leader tables list them in which-key (1–4 as one entry); ⌃Tab and ⌃1–4 are read by `SpotKeys`.
+    private func bindSpotKeys() {
+        let keys = ws.keys
+        keys.bind("␣s", "spots") { [spots] _ in spots.openSticky() }
+        keys.bind("␣a", "pin file") { [spots] _ in spots.togglePinHere() }
+        for n in 1...Tuning.Spots.pins {
+            keys.bind("␣\(n)", "pinned", whichKey: n == 1 ? .merged(key: "1–4", label: "pinned") : .hidden) { [spots] _ in spots.jump(slot: n - 1) }
+        }
+        keys.bind("⌃o", "back", hint: .init("⌃o", "back", order: 90)) { [spots] _ in spots.back() }
     }
 
     /// Saves where the editor is for the ticket's mode; Plan has no editor.
     private func capture(_ mode: WorkMode) {
-        guard mode != .plan, model.ticket == ticket, let place = model.place else { return }
+        // While a file is previewed, the editor shows it: the place to save is the kept file's.
+        guard mode != .plan, model.ticket == ticket, let place = ws.tree(for: ticket).keptPlace ?? model.place else { return }
         ws.save(place, ticket: ticket, mode: mode)
     }
 
@@ -89,12 +122,13 @@ struct WorkbenchScreen: View {
     }
 
     #if DEBUG
-    /// `ADHDEV_WB_VIEW=<plan|code|review>`, `ADHDEV_WB_LADDER=1`, `ADHDEV_WB_TREE=1`, and the ladder's own hooks.
+    /// `ADHDEV_WB_VIEW=<plan|code|review>`, `ADHDEV_WB_LADDER=1`, `ADHDEV_WB_TREE=1`, `ADHDEV_WB_PIN=<files>`, and the ladder's own hooks.
     private func applyDebug() {
         let env = ProcessInfo.processInfo.environment
         if let m = env["ADHDEV_WB_VIEW"], let mode = WorkMode.allCases.first(where: { $0.label.lowercased() == m }) { ws.setMode(mode, for: ticket) }
         if env["ADHDEV_WB_LADDER"] == "1" { ws.ladderShown = true }
-        if env["ADHDEV_WB_TREE"] == "1" { ws.treeShown = true }
+        if env["ADHDEV_WB_TREE"] == "1" { ws.tree(for: ticket).isOpen = true }
+        for f in env["ADHDEV_WB_PIN"]?.split(separator: ",") ?? [] { spots.togglePin(String(f)) }
         ladder.applyDebug(env, wb: model, shape: ws.shape(for: ticket), fights: fights, workspace: ws)
     }
     #endif
@@ -151,12 +185,26 @@ struct WorkbenchScreen: View {
 
     /// The file's path, then what the last run said and the problem count.
     private var editorHeader: some View {
-        HStack(spacing: 8) {
-            Text(model.openPath).font(Skin.mono(11)).foregroundStyle(Skin.dim).lineLimit(1)
+        HStack(spacing: 10) {
+            let previewing = ws.tree(for: ticket).browser.preview != nil
+            Text(model.openPath).font(Skin.mono(11)).italic(previewing).foregroundStyle(previewing ? Skin.soft : Skin.dim).lineLimit(1)
+            if previewing {
+                Text("PREVIEW").font(Skin.micro).tracking(1).foregroundStyle(Skin.blue)
+                    .padding(.horizontal, 5).overlay(RoundedRectangle(cornerRadius: Skin.radiusXs).stroke(Skin.blue, lineWidth: 1))
+                Text("↵ or click to keep it").font(Skin.caption).foregroundStyle(Skin.faint)
+            }
             if model.dirty { Text("● unsaved · ⌘S").font(Skin.caption).foregroundStyle(Skin.faint) }
             Spacer()
             // Where the summaries came from: Claude, its cache, or the indentation standing in.
             if !model.veilState.all, !model.pseudoSource.isEmpty { Text(model.pseudoSource).font(Skin.caption).foregroundStyle(Skin.faint).lineLimit(1) }
+            if model.showWho {
+                HStack(spacing: 8) {
+                    HStack(spacing: 3) { Rectangle().fill(Skin.blue).frame(width: 2, height: 10); Text("Claude") }
+                    HStack(spacing: 3) { Rectangle().fill(Skin.green.opacity(Tuning.Marks.youOpacity)).frame(width: 2, height: 10); Text("you") }
+                    if let source = model.provenance?.source { Text("· \(source)").foregroundStyle(Skin.faint) }
+                }
+                .font(Skin.caption).foregroundStyle(Skin.soft).lineLimit(1)
+            }
             if let r = model.running {
                 ProgressView().controlSize(.mini)
                 Text("\(r.label)…").font(Skin.caption).foregroundStyle(Skin.blue)
@@ -171,37 +219,9 @@ struct WorkbenchScreen: View {
                     Text("\(model.problems.count) problems").font(Skin.caption).foregroundStyle(Skin.amber)
                 }.buttonStyle(.plain)
             }
+            SpotStrip()
         }
         .padding(.horizontal, 16).frame(height: Self.headerH)
-    }
-
-    // MARK: Files
-
-    private var fileTree: some View {
-        let tree = FileTree.build(model.files)
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(FileTree.rows(tree, expanded: expanded), id: \.node.path) { row in
-                    let n = row.node
-                    Button {
-                        if n.isDirectory { if expanded.contains(n.path) { expanded.remove(n.path) } else { expanded.insert(n.path) } } else { model.open(n.path) }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: n.isDirectory ? (expanded.contains(n.path) ? "chevron.down" : "chevron.right") : "doc.text")
-                                .font(Skin.sans(9)).frame(width: 12).foregroundStyle(Skin.dim)
-                            Text(n.name).font(Skin.sans(12.5)).foregroundStyle(n.path == model.openPath ? Skin.ink : Skin.soft).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.leading, 8 + CGFloat(row.depth) * 12).padding(.vertical, 3).padding(.trailing, 6)
-                        .background(n.path == model.openPath ? Skin.selection : .clear)
-                        .contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 6)
-        }
-        .onChange(of: model.openPath) { _, p in expanded.formUnion(FileTree.parents(of: p)) }
-        .onChange(of: model.files) { _, f in expanded.formUnion(FileTree.build(f).filter(\.isDirectory).map(\.path)) }
     }
 
     // MARK: Below the editor

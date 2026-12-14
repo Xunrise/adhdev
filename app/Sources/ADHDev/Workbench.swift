@@ -4,6 +4,13 @@ import Observation
 import SwiftUI
 
 /// The workbench of one ticket: its repo's files, the open buffer, the language server, and the runs.
+/// What the daemon's per-buffer tools take: the buffer as the editor has it, unsaved edits included.
+private struct BufferArgs: Encodable {
+    let ticket: String
+    let path: String
+    let text: String
+}
+
 @MainActor @Observable
 final class WorkbenchModel {
     enum RunKind: String { case unit, check, test, lint
@@ -92,9 +99,41 @@ final class WorkbenchModel {
         scrollTarget = Minimap.scrollOffset(clickY: y, lineCount: lineCount, lineHeight: Double(Skin.codeLineH), height: height, viewport: viewport.height)
     }
 
-    var markSources: [any MarkSource] { extraMarks + [ChangeMarks(changes: changes)] }
-    /// The caret line's trailing text: the blame, unless another source has something to say there.
-    var caretText: String? { projection == nil ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil }
+    /// Own marks first, then who wrote it (the stripe, left of the bars), then git's.
+    var markSources: [any MarkSource] { extraMarks + (showWho ? [WhoMarks(provenance: provenance)] : []) + [ChangeMarks(changes: changes)] }
+    /// The editor's vim mode, as the text view reports it after each key.
+    var vimMode: Vim.Mode = .normal
+    /// The caret line's trailing text: the blame, unless another source has something to say there. Not while inserting or
+    /// selecting lines, as in the design.
+    var caretText: String? {
+        projection == nil && vimMode == .normal ? markSources.lazy.compactMap { $0.caretText(line: self.caretLine - 1) }.first : nil
+    }
+
+    // MARK: Who wrote it
+
+    /// ␣h: the stripes. `provenance` is the daemon's answer for the buffer as last sent.
+    private(set) var showWho = false
+    private(set) var provenance: Provenance?
+    @ObservationIgnored private var whoTask: Task<Void, Never>?
+
+    func toggleWho() {
+        showWho.toggle()
+        if showWho { refreshWho(delay: 0) } else { whoTask?.cancel(); provenance = nil }
+    }
+
+    /// Blames the buffer as it is now once the edits pause; an answer for a buffer that has moved on is dropped (the edit asked again).
+    private func refreshWho(delay: Double) {
+        whoTask?.cancel()
+        guard showWho, !openPath.isEmpty else { return }
+        let path = openPath, buffer = text, ticket = ticket
+        whoTask = Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled else { return }
+            let got = try? await api.tool("code.provenance", BufferArgs(ticket: ticket, path: path, text: buffer), as: Provenance.self)
+            guard !Task.isCancelled, showWho, path == openPath, buffer == text else { return }
+            provenance = got
+        }
+    }
     /// The minimap's card for what comes before the first item: Rust calls it `use …`, other languages say what it is.
     var leadName: String { openPath.hasSuffix(".rs") ? "use …" : "imports" }
 
@@ -104,11 +143,10 @@ final class WorkbenchModel {
         guard !openPath.isEmpty else { return }
         let path = openPath, buffer = text, ticket = ticket
         items = Syntax.items(buffer, path: path)
-        struct Args: Encodable { let ticket: String; let path: String; let text: String }
         linesTask = Task {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
-            let got = try? await api.tool("code.lines", Args(ticket: ticket, path: path, text: buffer), as: LineChanges.self)
+            let got = try? await api.tool("code.lines", BufferArgs(ticket: ticket, path: path, text: buffer), as: LineChanges.self)
             guard !Task.isCancelled, path == openPath, buffer == text else { return }
             changes = got
         }
@@ -214,6 +252,22 @@ final class WorkbenchModel {
         pendingScrollY = state.scroll
     }
 
+    /// Where the editor is, as a spot: the open file, the item around the caret and its (1-based) line.
+    var here: Spot? {
+        openPath.isEmpty ? nil : Spot(file: openPath, function: Spots.symbol(at: caretLine, in: text, path: openPath), line: caretLine, at: Date())
+    }
+
+    /// Called with the place just left when another file opens.
+    @ObservationIgnored var onLeave: ((Spot) -> Void)?
+
+    /// Shows `line` (0-based) of `path`, a few lines down from the top, without the find flash: the tree's preview and open.
+    func show(_ path: String, line: Int) {
+        if path != openPath { open(path) }
+        guard openPath == path else { return }
+        pendingSelection = NSRange(location: TextLines.offset(line: line, character: 0, starts: lineStarts, length: text.utf16.count), length: 0)
+        pendingScrollY = Double(max(0, line - 4)) * Skin.codeLineH
+    }
+
     /// Where the editor is now, to be saved against a ticket and mode.
     var place: WorkState? {
         openPath.isEmpty ? nil : WorkState(file: openPath, scroll: scrollY, cursor: caret, line: caretLine - 1)
@@ -224,6 +278,7 @@ final class WorkbenchModel {
     func open(_ path: String, selecting selection: NSRange? = nil) {
         guard let root else { return }
         if dirty { save() }
+        if path != openPath, let left = here { onLeave?(left) }
         guard let content = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else {
             error = "\(path) is not a text file"
             return
@@ -240,8 +295,10 @@ final class WorkbenchModel {
         syntaxTokens = Syntax.highlights(text, path: path)
         mergeTokens()
         changes = nil
+        provenance = nil
         refreshLines(delay: 0)
         loadPieces(of: path)
+        refreshWho(delay: 0)
         ensureLSP(for: path)
         if lspReady { didOpen(path) }
         refreshTokens()
@@ -276,6 +333,7 @@ final class WorkbenchModel {
         if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didChange(uri(openPath), text: text) }
         refreshTokens()
         refreshLines()
+        refreshWho(delay: Tuning.Marks.linesDelay)
         textEdited()
     }
 
@@ -306,6 +364,7 @@ final class WorkbenchModel {
             try text.write(to: root.appendingPathComponent(openPath), atomically: true, encoding: .utf8)
             saved = text
             if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didSave(uri(openPath)) }
+            refreshWho(delay: 0)
             fileSaved()
         } catch { self.error = "save failed: \(error.localizedDescription)" }
     }
@@ -497,7 +556,7 @@ final class WorkbenchModel {
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret.
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<file[:line]>,…` opens those one second apart (what the spots remember).
     private func applyDebug(_ env: [String: String]) {
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
@@ -516,6 +575,15 @@ final class WorkbenchModel {
                 for _ in 0..<120 where pseudoSource.hasPrefix("indentation · waiting") { try? await Task.sleep(for: .milliseconds(500)) }
                 for n in toggles { if let id = projection?.rows[safe: n - 1]?.id { toggle(id) } }
                 if let edit, let row = projection?.rows[safe: edit - 1], let at = sourceOffset(forDisplay: row.range.location + 4) { showCode(at: at) }
+            }
+        }
+        if let list = env["ADHDEV_WB_OPEN"]?.split(separator: ",") {
+            Task {
+                for f in list {
+                    try? await Task.sleep(for: .seconds(1))
+                    let p = f.split(separator: ":")
+                    jump(to: String(p[0]), line: (p.count > 1 ? Int(p[1]) ?? 1 : 1) - 1, character: 0)
+                }
             }
         }
         if let f = env["ADHDEV_WB_MAP_CLICK"].flatMap(Double.init) {
