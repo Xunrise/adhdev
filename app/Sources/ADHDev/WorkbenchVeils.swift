@@ -11,7 +11,7 @@ extension WorkbenchModel {
         guard !openPath.isEmpty else { layout = PseudoLayout(); return }
         let lines = self.lines
         let firm = Veils.firm(pieces: Pieces.veils(pieces, lines: lines), wish: wishFile?.veils(wish.view) ?? [])
-        layout = PseudoLayout.build(lines: lines, tree: pseudo, zoom: zoom, sharp: veilState.sharp, firm: firm)
+        layout = PseudoLayout.build(lines: lines, tree: pseudo, zoom: zoom, sharp: veilState.sharp, edited: editedSteps, status: stepStatus, firm: firm)
     }
 
     var veilState: VeilState { veilStates[openPath] ?? VeilState() }

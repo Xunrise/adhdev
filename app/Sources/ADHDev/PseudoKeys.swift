@@ -3,7 +3,8 @@ import AppKit
 
 /// The pseudocode view's keys: zm and zr zoom out and in, z1 to z4 jump (File, Sections, Steps, Code; ⌘1–3 are the
 /// shell's modes), zM and zR are File and Code as in vim's fold levels, za turns the run at the caret sharp or blurred, zd
-/// drops the piece there, and zf in visual mode blurs the selected lines as one piece.
+/// drops the piece there, zf in visual mode blurs the selected lines as one piece, ze edits the step at the caret and zE
+/// the whole function's steps.
 @MainActor
 extension EditorKeys {
     func bindPseudo() {
@@ -14,6 +15,8 @@ extension EditorKeys {
         bind("zM", "file zoom") { $0.model?.zoom = .file }
         bind("zR", "code zoom") { $0.model?.zoom = .code }
         for (i, z) in Zoom.allCases.enumerated() { bind("z\(i + 1)", "\(z.label) zoom") { $0.model?.zoom = z } }
+        bind("ze", "edit step", hint: .init("ze zE", "edit pseudo", order: 32)) { $0.editStepAtCaret() }
+        bind("zE", "edit function") { $0.editItemAtCaret() }
         bind("zf", "blur as one piece", visualHint: .init("zf", "blur as one piece", order: 20)) { $0.blurSelection() }
     }
 }

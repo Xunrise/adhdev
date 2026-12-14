@@ -177,6 +177,11 @@ final class WorkbenchModel {
     @ObservationIgnored private var pseudoTask: Task<Void, Never>?
     /// What the editor draws: runs and their pseudocode, laid out again whenever one of their inputs changes.
     var layout = PseudoLayout()
+    /// Step texts the reader changed, and notes standing in for an item's outline, by tree id; a rewrite in flight.
+    var editedSteps: [String: String] = [:] { didSet { refreshLayout() } }
+    var stepStatus: [String: String] = [:] { didSet { refreshLayout() } }
+    var pendingRewrite: PendingRewrite?
+    @ObservationIgnored var applyingRewrite = false
 
     // MARK: Blur (see WorkbenchVeils.swift)
 
@@ -572,13 +577,15 @@ final class WorkbenchModel {
 
     // MARK: Seams for the pseudo view
 
-    private func fileOpened() { requestPseudo() }
+    private func fileOpened() { clearRewrite(); requestPseudo() }
     /// A tree that is still there matches the buffer (an edit drops it), so only a missing one is asked for again.
     private func fileSaved() { if pseudo == nil { requestPseudo() } }
     private func textEdited() {
-        // An edit moves the line numbers Claude's ranges rest on, so they go; saving asks again.
-        guard pseudo != nil else { return }
+        // An edit moves the line numbers Claude's ranges rest on, so they go; saving asks again. An applied rewrite is the
+        // exception: its tree is spliced by the caller.
+        guard !applyingRewrite, pseudo != nil else { return }
         pseudo = nil
+        clearRewrite()
         pseudoSource = "edited, :w to re-summarise"
     }
 
@@ -610,7 +617,7 @@ final class WorkbenchModel {
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (File, Sections, Steps, Code); `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<file[:line]>,…` opens those one second apart (what the spots remember), or `ADHDEV_WB_OPEN_GAP=<seconds>` apart.
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (File, Sections, Steps, Code); `ADHDEV_PSEUDO_EDIT=<step id>=<text>` rewrites that step once the pseudocode is in, `ADHDEV_PSEUDO_APPLY=1` applies the rewrite when it arrives; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<file[:line]>,…` opens those one second apart (what the spots remember), or `ADHDEV_WB_OPEN_GAP=<seconds>` apart.
     private func applyDebug(_ env: [String: String]) {
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
@@ -620,6 +627,7 @@ final class WorkbenchModel {
             Task { try? await Task.sleep(for: .seconds(6)); await definition(at: caret) }
         }
         if let z = env["ADHDEV_WB_ZOOM"].flatMap(Int.init).flatMap({ Zoom(rawValue: $0 - 1) }) { zoom = z }
+        pseudoDebug(env)
         if let list = env["ADHDEV_WB_OPEN"]?.split(separator: ",") {
             Task {
                 for f in list {

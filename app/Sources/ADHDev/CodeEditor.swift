@@ -110,6 +110,7 @@ struct CodeEditor: NSViewRepresentable {
         _ = (model.intel.completion?.index, model.intel.completion?.shown.count, model.intel.signature, model.intel.list?.index, model.intel.list?.rows.count)
         tv.intelOverlay.place()
         tv.veilOverlay.show(model.layout)
+        tv.showRewrite(model.rewritePanel)
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
             model.pendingSelection = nil
             tv.window?.makeFirstResponder(tv)
@@ -217,6 +218,9 @@ final class CodeTextView: NSTextView {
     private(set) var shownHints: [LSP.PlacedHint] = []
     /// The blur bands, cards and the "Blur as one" pill laid over the text; see `VeilLayer.swift`.
     lazy var veilOverlay = VeilOverlay(textView: self)
+    /// The review panel of a pending rewrite, and what it showed last.
+    var rewriteView: NSView?
+    var rewriteShown: String?
     /// The line visual line mode started on.
     var visualAnchor: Int?
     /// The column j and k keep.
@@ -413,6 +417,7 @@ final class CodeTextView: NSTextView {
     override func keyDown(with event: NSEvent) {
         defer { syncMode() }
         // An open list or completion takes the keys first.
+        if keys?.vim.mode != .insert, rewriteKey(event) { return }
         if !hasMarkedText(), model?.intel.key(event, in: self) == true { return }
         guard let keys, !hasMarkedText(), keys.handle(event, in: self) else {
             super.keyDown(with: event)
