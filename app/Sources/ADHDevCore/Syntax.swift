@@ -56,29 +56,7 @@ public enum Syntax {
         return parser.parse(text)
     }
 
-    /// The last answer per question and path: the same text asks tree-sitter once, however many callers ask (the
-    /// editor, the minimap, the tree, spots) and however often the file is reopened. Safe to use off the main thread.
-    final class Memo: @unchecked Sendable {
-        private let lock = NSLock()
-        private var entries: [String: (text: String, value: Any)] = [:]
-
-        func cached<T>(_ key: String, _ text: String) -> T? {
-            lock.withLock { entries[key].flatMap { $0.text == text ? $0.value as? T : nil } }
-        }
-
-        func value<T>(_ key: String, _ text: String, _ make: () -> T) -> T {
-            if let v: T = cached(key, text) { return v }
-            let v = make()
-            lock.withLock {
-                // ponytail: forgets everything past 256 files; an LRU if a big repo thrashes it
-                if entries.count >= 256 { entries.removeAll() }
-                entries[key] = (text, v)
-            }
-            return v
-        }
-    }
-
-    static let memo = Memo()
+    static let memo = ContentMemo()
 
     /// `override` is the user's language choice for the file (`LanguageSettings.override`); nil goes by the name.
     public static func highlights(_ text: String, path: String, override: String? = nil) -> [Highlight] {
@@ -195,5 +173,39 @@ public enum Syntax {
             return PseudoNode(start: s + 1, end: e + 1, summary: n.summary, children: n.children.map(snapped))
         }
         return nodes.map(snapped)
+    }
+}
+
+/// The last answer per question and path: the same text asks once, however many callers ask (the editor, the minimap,
+/// the tree, spots) and however often the file is reopened. Safe to use off the main thread.
+public final class ContentMemo: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String: (text: String, value: Any)] = [:]
+
+    public init() {}
+
+    /// The answer stored under `key` for exactly this `text`; nil for another text or none.
+    public func cached<T>(_ key: String, _ text: String) -> T? {
+        lock.withLock { entries[key].flatMap { $0.text == text ? $0.value as? T : nil } }
+    }
+
+    public func store<T>(_ key: String, _ text: String, _ value: T) {
+        lock.withLock {
+            // ponytail: forgets everything past 256 files; an LRU if a big repo thrashes it
+            if entries.count >= 256 && entries[key] == nil { entries.removeAll() }
+            entries[key] = (text, value)
+        }
+    }
+
+    public func value<T>(_ key: String, _ text: String, _ make: () -> T) -> T {
+        if let v: T = cached(key, text) { return v }
+        let v = make()
+        store(key, text, v)
+        return v
+    }
+
+    /// Forgets the entries whose key starts with `prefix` (a server said its answers are stale).
+    public func clear(prefix: String) {
+        lock.withLock { entries = entries.filter { !$0.key.hasPrefix(prefix) } }
     }
 }
