@@ -33,9 +33,9 @@ struct DuePopover: View {
             ForEach(QuickDue.options(today: today), id: \.label) { o in
                 Button { onPick(o.date) } label: {
                     HStack {
-                        Text(o.label).font(Skin.sans(12, .heavy))
+                        Text(o.label).font(Skin.sans(12, .semibold))
                         Spacer()
-                        Text(o.date).font(Skin.sans(11)).opacity(0.5)
+                        Text(o.date).font(Skin.caption).foregroundStyle(Skin.dim)
                     }
                     .padding(.vertical, 4).padding(.horizontal, 6).contentShape(Rectangle())
                 }

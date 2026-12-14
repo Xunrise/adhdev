@@ -81,6 +81,32 @@ pub fn files(conn: &Connection, ticket: &str) -> Result<Value> {
     Ok(json!({"files": files}))
 }
 
+/// What the branch changed, as {changes: {path: "M" | "A"}}: tracked files that differ from where the branch left
+/// `main` (or `master`; else from HEAD), and files not yet tracked. Empty when the repo is not a git repo or has no commit.
+pub fn changes(conn: &Connection, ticket: &str) -> Result<Value> {
+    let root = repo_root(conn, ticket)?;
+    let git = |args: &[&str]| -> Option<String> {
+        let out = Command::new("git").args(args).current_dir(&root).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let base = ["main", "master"]
+        .iter()
+        .find_map(|b| git(&["merge-base", b, "HEAD"]))
+        .map_or_else(|| "HEAD".to_string(), |s| s.trim().to_string());
+    let mut changes = serde_json::Map::new();
+    for line in git(&["diff", "--name-status", &base]).unwrap_or_default().lines() {
+        let mut parts = line.split('\t');
+        // A rename lists both names: the new one is the file.
+        if let (Some(status), Some(path)) = (parts.next(), parts.last()) {
+            changes.insert(path.into(), json!(if status.starts_with('A') { "A" } else { "M" }));
+        }
+    }
+    for path in git(&["ls-files", "--others", "--exclude-standard"]).unwrap_or_default().lines() {
+        changes.insert(path.into(), json!("A"));
+    }
+    Ok(json!({"changes": changes}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,5 +240,26 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
         let mut got: Vec<&str> = r["files"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
         got.sort();
         assert_eq!(got, [".gitignore", "Cargo.toml", "src/lib.rs"]);
+    }
+
+    #[test]
+    fn changes_lists_edits_since_main_and_untracked_files() {
+        let (d, c, k) = crate_with("");
+        let repo = d.path().join("fx");
+        let git = |args: &[&str]| {
+            let o = Command::new("git").args(args).current_dir(&repo).output().unwrap();
+            assert!(o.status.success(), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "add", "."]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"]);
+        git(&["checkout", "-qb", "feature"]);
+        std::fs::write(repo.join("added.rs"), "").unwrap();
+        git(&["add", "added.rs"]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "add"]);
+        std::fs::write(repo.join("src/lib.rs"), "pub fn x() {}\n").unwrap();
+        std::fs::write(repo.join("loose.txt"), "").unwrap();
+        let r = call(&c, "workbench.changes", json!({"ticket": k})).unwrap();
+        assert_eq!(r["changes"], json!({"added.rs": "A", "src/lib.rs": "M", "loose.txt": "A"}));
     }
 }

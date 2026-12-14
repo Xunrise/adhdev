@@ -111,7 +111,7 @@ struct ChatScreen: View {
     private var empty: some View {
         VStack(spacing: 16) {
             Spacer()
-            Text("What do you want to work on?").font(Skin.sans(22, .black))
+            Text("What do you want to work on?").font(Skin.sans(26, .bold))
             Composer(text: $text, focused: $focused, placeholder: "Describe it. Return starts, Shift-Return adds a line.", key: nil, working: starting,
                      send: start, stop: {})
                 .frame(maxWidth: 640)
@@ -124,11 +124,11 @@ struct ChatScreen: View {
     private func header(_ key: String, _ thread: ThreadModel) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(fights.boss(key)?.boss.title ?? key).font(Skin.sans(15, .black)).lineLimit(1)
+                Text(fights.boss(key)?.boss.title ?? key).font(Skin.heading).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(key).font(Skin.mono(10, .heavy)).foregroundColor(Skin.amber)
+                    Text(key).font(Skin.mono(10, .semibold)).foregroundColor(Skin.amber)
                     if let p = thread.route.parent {
-                        Button { open(p) } label: { Text("↰ Branch of \(p)").font(Skin.mono(10, .heavy)).foregroundColor(Skin.blue) }
+                        Button { open(p) } label: { Text("↰ Branch of \(p)").font(Skin.mono(10, .semibold)).foregroundColor(Skin.blue) }
                             .buttonStyle(.plain).help("Open the chat this one branched from")
                     }
                 }
@@ -136,17 +136,13 @@ struct ChatScreen: View {
             RouteStripView(items: RouteStrip.items(thread.turns, route: thread.route)) { guard !$0.inherited else { return }; jump = ThreadJump(id: $0.messageID, seq: (jump?.seq ?? 0) + 1) }
             Spacer(minLength: 8)
             if !atBottom {
-                Button { latest += 1 } label: { Text("↓ latest").font(Skin.sans(10, .heavy)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
+                Button { latest += 1 } label: { Text("↓ latest").font(Skin.sans(10, .semibold)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
             }
-            Button { Task { await addNote(key) } } label: { Text("+ Note").font(Skin.sans(11, .heavy)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
-            Button { fresh = true; focused = true } label: { Text("+ New").font(Skin.sans(11, .heavy)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
+            Button { Task { await addNote(key) } } label: { Text("+ Note").font(Skin.sans(11, .semibold)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
+            Button { fresh = true; focused = true } label: { Text("+ New").font(Skin.sans(11, .semibold)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
             PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
-            Button { if canvas { toChat(key, thread, nil) } else { toCanvas(thread) } } label: {
-                Text(canvas ? "Chat" : "Route").font(Skin.sans(12, .heavy)).textCase(.uppercase)
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Capsule().stroke(Skin.ink.opacity(0.2)))
-            }.buttonStyle(.plain).help(canvas ? "Back to the chat" : "Look back over the route")
-            FocusDock()
+            SmallButton(canvas ? "Chat" : "Route") { if canvas { toChat(key, thread, nil) } else { toCanvas(thread) } }
+                .help(canvas ? "Back to the chat" : "Look back over the route")
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
     }
@@ -220,7 +216,7 @@ struct ChatScreen: View {
 
     private func pin(_ p: AnswerPin) -> some View {
         HStack(spacing: 8) {
-            Text("↳ \(Skin.wording.answering) \(p.number) · ").font(Skin.sans(11, .heavy)).foregroundColor(Skin.amber)
+            Text("↳ \(Skin.wording.answering) \(p.number) · ").font(Skin.sans(11, .semibold)).foregroundColor(Skin.amber)
             Text(p.question).font(Skin.sans(12)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
             Button { ui.answering = nil } label: { Image(systemName: "xmark").font(Skin.sans(10, .bold)).padding(4) }.buttonStyle(.plain)

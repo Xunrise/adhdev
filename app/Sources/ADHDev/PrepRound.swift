@@ -45,25 +45,25 @@ struct PrepRoundColumn: View {
             }
             HStack(spacing: 6) {
                 Chip(label: "−5", on: false, color: Skin.green) { store.focusLength = FocusTimer.clamp(minutes - Tuning.Focus.step) }
-                Text("\(minutes) min").font(Skin.sans(12, .heavy)).frame(maxWidth: .infinity)
+                Text("\(minutes) min").font(Skin.sans(12, .semibold)).frame(maxWidth: .infinity)
                 Chip(label: "+5", on: false, color: Skin.green) { store.focusLength = FocusTimer.clamp(minutes + Tuning.Focus.step) }
             }
         }
     }
 
     private func preset(_ m: Int, on: Bool) -> some View {
-        JuicyButton(color: Skin.green, lift: 1.05, radius: 10, action: { store.focusLength = m }) {
+        Button { store.focusLength = m } label: {
             VStack(spacing: 1) {
-                Text("\(m)").font(Skin.mono(20, .black))
-                Text("min").font(Skin.sans(9, .heavy)).textCase(.uppercase)
+                Text("\(m)").font(Skin.mono(18, .semibold))
+                Text("min").font(Skin.micro)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 8)
-            .foregroundColor(on ? Skin.onAccent : Skin.green)
-            .background(RoundedRectangle(cornerRadius: 10).fill(on ? Skin.green : Skin.green.opacity(0.1))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Skin.green.opacity(0.5))))
-            .glow(on ? Skin.green : .clear, 8)
+            .foregroundStyle(on ? Skin.green : Skin.dim)
+            .background(on ? Skin.green.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+            .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(on ? Skin.green : Skin.lineStrong, lineWidth: 1))
             .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 
     // MARK: receipt
@@ -77,14 +77,14 @@ struct PrepRoundColumn: View {
         let extra = Int(est.bounties - plain.bounties) - clears * Tuning.phaseClearXP, n = lineup.filter(\.objectives).count
         let w = Skin.wording
         return VStack(alignment: .leading, spacing: 5) {
-            Text((w.xp).uppercased() + " · " + w.roundPreviewNote).font(Skin.sans(9, .heavy)).opacity(0.5)
+            Text((w.xp).uppercased() + " · " + w.roundPreviewNote).font(Skin.micro).foregroundStyle(Skin.dim)
             line(w.receiptBase, "\(Int(est.base))")
             line(w.sumBounties + (lineup.isEmpty ? "" : " · \(lineup.count)"), "\(Int(plain.bounties))")
             if extra > 0 { line("\(w.objectivesBonus) · \(n)", "+\(extra)") }
             if clears > 0 { line("\(w.phaseClear(Tuning.phaseClearXP)) × \(clears)", "+\(clears * Tuning.phaseClearXP)") }
             line(w.sumPrep, "+\(Int(est.prep))")
             line(w.sumSweep, String(format: "×%.2f", est.sweep), faint: true)
-            Divider().overlay(Skin.ink.opacity(0.2))
+            Divider().overlay(Skin.lineStrong)
             line(w.receiptTier1, "\(est.total(tier: 1))", strong: true)
             line(w.receiptTier3, "\(est.total(tier: 3))", strong: true)
         }
@@ -92,9 +92,9 @@ struct PrepRoundColumn: View {
 
     private func line(_ label: String, _ value: String, strong: Bool = false, faint: Bool = false) -> some View {
         HStack {
-            Text(label).font(Skin.sans(11, strong ? .heavy : .regular))
+            Text(label).font(Skin.sans(11, strong ? .semibold : .regular))
             Spacer()
-            Text(value).font(Skin.sans(strong ? 14 : 11, strong ? .black : .regular)).foregroundColor(strong ? Skin.purple : Skin.ink)
+            Text(value).font(Skin.sans(strong ? 14 : 11, strong ? .bold : .regular)).foregroundColor(strong ? Skin.purple : Skin.ink)
                 .contentTransition(.numericText()).animation(.spring, value: value)
         }
         .opacity(faint ? 0.6 : 1)
@@ -107,18 +107,18 @@ struct PrepRoundColumn: View {
         let state = PrepStart.state(lineup: rounds.lineup.count, claude: claude, roundRunning: store.round != nil, starting: rounds.starting)
         let minutes = store.focusLength
         return VStack(alignment: .leading, spacing: 6) {
-            JuicyButton(color: Skin.purple, lift: 1.03, radius: 14, action: { Task { await rounds.startRound(minutes: minutes) } }) {
-                Text(Skin.wording.startRound + " ⌘⏎").lineLimit(1).minimumScaleFactor(0.7).font(Skin.sans(13, .black)).textCase(.uppercase)
+            Button { Task { await rounds.startRound(minutes: minutes) } } label: {
+                Text(Skin.wording.startRound + " ⌘⏎").lineLimit(1).minimumScaleFactor(0.7).font(Skin.sans(13, .semibold))
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                     .foregroundColor(Skin.onAccent)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(Skin.purple))
-                    .glow(Skin.purple.opacity(0.5), 12)
+                    .background(RoundedRectangle(cornerRadius: Skin.radiusLg).fill(Skin.purple))
                     .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .opacity(state.enabled ? 1 : 0.3).allowsHitTesting(state.enabled)
             // keyboardShortcut only fires on a real Button, so a hidden one carries ⌘⏎
             .background(Button("") { if state.enabled { Task { await rounds.startRound(minutes: minutes) } } }.keyboardShortcut(.return, modifiers: .command).opacity(0))
-            Text(caption(state, minutes)).font(Skin.sans(10)).foregroundColor(state.enabled ? Skin.ink : Skin.amber).opacity(state.enabled ? 0.6 : 1)
+            Text(caption(state, minutes)).font(Skin.micro).foregroundStyle(state.enabled ? Skin.dim : Skin.amber)
         }
     }
 
