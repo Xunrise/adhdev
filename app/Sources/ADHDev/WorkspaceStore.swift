@@ -207,7 +207,10 @@ enum ShellKeys {
             switch ch {
             case "l": withAnimation(.easeOut(duration: 0.15)) { ws.ladderShown.toggle() }
             case "\\": ws.toggleTree()
-            default: return false
+            default:
+                // The editor's own ⌘ keys: a monitor sees them before the window's key equivalents and the menus do.
+                guard let tv = e.window?.firstResponder as? CodeTextView, let c = ch.first else { return false }
+                return tv.keys?.command(c, in: tv) == true
             }
             return true
         }

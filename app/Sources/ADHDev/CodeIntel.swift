@@ -16,14 +16,17 @@ final class CodeIntel {
         var dim = false
     }
 
-    enum ListKind { case references, actions }
+    enum ListKind { case references, actions, symbols }
 
-    /// A list the keys go to: references over the left margin, code actions at the caret.
+    /// A list the keys go to: references and symbols over the left margin, code actions at the caret.
     struct List {
         var kind: ListKind
         var title: String
         var rows: [Row] = []
         var index = 0
+        /// Symbols: what is typed, and whether it searches the workspace or this file (Tab, or an `@` in front).
+        var query = ""
+        var workspace = true
         var note: String?
     }
 
@@ -45,12 +48,14 @@ final class CodeIntel {
     @ObservationIgnored weak var model: WorkbenchModel?
     private enum Target { case place(String, Int, Int), action(LSP.CodeAction) }
     @ObservationIgnored private var targets: [Target] = []
+    @ObservationIgnored private var fileSymbols: [LSP.Symbol]?
     /// Bumped by every edit: an answer asked for an older buffer is dropped.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var probed: (line: Int, generation: Int)?
     @ObservationIgnored private var completionTask: Task<Void, Never>?
     @ObservationIgnored private var signatureTask: Task<Void, Never>?
     @ObservationIgnored private var bulbTask: Task<Void, Never>?
+    @ObservationIgnored private var symbolTask: Task<Void, Never>?
     typealias T = Tuning.Intel
 
     // MARK: Plumbing
@@ -95,6 +100,7 @@ final class CodeIntel {
     /// The hint bar shows the keys of what has them.
     private func syncHints() {
         keys?.popupHints = switch list?.kind {
+        case .symbols: [("type", "filter"), ("⌃n ⌃p", "move"), ("Tab", list?.workspace == true ? "this file" : "workspace"), ("↵", "jump"), ("Esc", "close")]
         case .references: [("j k", "move"), ("↵", "jump"), ("Esc", "close")]
         case .actions: [("j k", "move"), ("1–9 ↵", "apply"), ("Esc", "close")]
         case nil: completion == nil ? nil : [("⌃n ⌃p", "pick"), ("↵ Tab", "accept"), ("Esc", "close")]
@@ -162,11 +168,20 @@ final class CodeIntel {
         let down = e.keyCode == 125 || (ctrl && ch == "n"), up = e.keyCode == 126 || (ctrl && ch == "p")
         let enter = e.keyCode == 36 || e.keyCode == 76, esc = e.keyCode == 53 || (ctrl && ch == "[")
         if var l = list {
-            if esc || ch == "q" { list = nil }
+            let typing = l.kind == .symbols
+            if esc || (!typing && ch == "q") { list = nil }
             else if enter { choose(in: tv) }
-            else if down || ch == "j" { move(by: 1) }
-            else if up || ch == "k" { move(by: -1) }
+            else if down || (!typing && ch == "j") { move(by: 1) }
+            else if up || (!typing && ch == "k") { move(by: -1) }
             else if l.kind == .actions, let n = Int(ch), n >= 1, n <= l.rows.count { l.index = n - 1; list = l; choose(in: tv) }
+            else if typing {
+                if e.keyCode == 48 { l.workspace.toggle() }
+                else if e.keyCode == 51 { if !l.query.isEmpty { l.query.removeLast() } }
+                else if !ctrl, !ch.isEmpty, ch.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value < 0xF700 }) { l.query += ch }
+                else { return true }
+                list = l
+                querySymbols()
+            }
             return true
         }
         if var c = completion {
@@ -431,6 +446,70 @@ final class CodeIntel {
         let commands = (s.capabilities["executeCommandProvider"] as? [String: Any])?["commands"] as? [String] ?? []
         guard commands.contains(c.command) else { return }
         _ = await s.request("workspace/executeCommand", ["command": c.command, "arguments": c.arguments])
+    }
+
+    // MARK: Symbols
+
+    /// ⌘T: the workspace's symbols as you type; Tab or an `@` in front searches this file's instead.
+    func symbols() {
+        guard let s = server, s.supports("workspaceSymbolProvider") || s.supports("documentSymbolProvider") else { return }
+        fileSymbols = nil
+        targets = []
+        completion = nil
+        list = List(kind: .symbols, title: "Symbols", workspace: s.supports("workspaceSymbolProvider"))
+        querySymbols()
+    }
+
+    private func querySymbols() {
+        guard var l = list, l.kind == .symbols, let s = server, let m = model else { return }
+        let inFile = !l.workspace || l.query.hasPrefix("@")
+        let query = l.query.hasPrefix("@") ? String(l.query.dropFirst()) : l.query
+        l.title = inFile ? "Symbols · \((m.openPath as NSString).lastPathComponent)" : "Symbols · workspace"
+        list = l
+        symbolTask?.cancel()
+        let path = m.openPath
+        if inFile {
+            guard s.supports("documentSymbolProvider") else { show([], note: "this server has no outline"); return }
+            if let all = fileSymbols { showFile(all, query: query); return }
+            symbolTask = Task {
+                let all = LSP.symbols(await s.request("textDocument/documentSymbol", ["textDocument": ["uri": s.uri(path)]]))
+                guard !Task.isCancelled, path == m.openPath else { return }
+                fileSymbols = all
+                showFile(all, query: query)
+            }
+            return
+        }
+        guard s.supports("workspaceSymbolProvider") else { show([], note: "this server searches no workspace · Tab for this file"); return }
+        guard !query.isEmpty else { show([], note: "type a name · @ or Tab for this file"); return }
+        symbolTask = Task {
+            try? await Task.sleep(for: .seconds(T.symbolDelay))
+            guard !Task.isCancelled else { return }
+            let found = LSP.symbols(await s.request("workspace/symbol", ["query": query]))
+                .compactMap { sym in sym.uri.flatMap(s.path(ofURI:)).map { (sym, $0) } }
+            guard !Task.isCancelled else { return }
+            show(Fuzzy.rank(query, found) { [$0.0.name] }, note: found.isEmpty ? "no matches" : nil)
+        }
+    }
+
+    private func showFile(_ all: [LSP.Symbol], query: String) {
+        guard let path = model?.openPath else { return }
+        let ranked = Fuzzy.rank(query, all) { [$0.name, $0.container ?? ""] }
+        show(ranked.map { ($0, path) }, note: ranked.isEmpty ? "no matches" : nil, indent: query.isEmpty)
+    }
+
+    private func show(_ found: [(LSP.Symbol, String)], note: String?, indent: Bool = false) {
+        guard var l = list, l.kind == .symbols else { return }
+        let shown = found.prefix(T.listRows * 4)
+        l.rows = shown.enumerated().map { i, f in
+            let (sym, path) = f
+            let where_ = sym.uri == nil ? "\(sym.position.line + 1)" : "\(path):\(sym.position.line + 1)"
+            return Row(id: i, tag: LSP.symbolTag(sym.kind), title: (indent ? String(repeating: "  ", count: sym.depth) : "") + sym.name,
+                       detail: [sym.container, where_].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+        }
+        l.index = 0
+        l.note = note
+        targets = shown.map { .place($0.1, $0.0.position.line, $0.0.position.character) }
+        list = l
     }
 
 }

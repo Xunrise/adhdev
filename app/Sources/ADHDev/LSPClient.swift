@@ -91,6 +91,7 @@ final class LSPClient {
                                                                                                 "refactor.inline", "refactor.rewrite", "source",
                                                                                                 "source.organizeImports"]]],
                                    "isPreferredSupport": true, "disabledSupport": true] as [String: Any],
+                    "documentSymbol": ["hierarchicalDocumentSymbolSupport": true],
                     "semanticTokens": [
                         "requests": ["full": true],
                         "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter",
@@ -106,6 +107,7 @@ final class LSPClient {
                     "workspaceEdit": ["documentChanges": true],
                     "applyEdit": true,
                     "executeCommand": [:] as [String: Any],
+                    "symbol": [:] as [String: Any],
                 ] as [String: Any],
             ],
         ])

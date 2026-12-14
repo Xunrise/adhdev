@@ -123,6 +123,7 @@ struct TuningTests {
         #expect(Tuning.Vim.leaderTimeout == 1)
         #expect([T.typingDelay, T.popupW, T.popupGap] == [0.12, 460, 2] && T.popupRows == 8)
         #expect(T.actionsDelay == 0.5 && T.typingDelay < T.actionsDelay, "the completion comes back before the lightbulb")
+        #expect(T.symbolDelay == 0.15 && T.listRows == 30)
     }
 
     @Test func spots() {

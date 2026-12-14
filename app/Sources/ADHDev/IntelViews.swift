@@ -13,6 +13,7 @@ extension EditorKeys {
         // ␣r alone stays Review: it runs when no n follows.
         bind("␣rn", "rename") { [weak intel] tv in intel?.rename(in: tv) }
         bind("␣.", "code actions") { [weak intel] tv in intel?.codeActions(in: tv) }
+        bind("⌘t", "symbols", hint: .init("⌘T", "symbols", order: 96)) { [weak intel] _ in intel?.symbols() }
     }
 }
 
@@ -163,7 +164,7 @@ struct SignatureCard: View {
 
 // MARK: Over the margin
 
-/// References, docked over the editor's left margin as the file tree is: the editor keeps its place.
+/// References and symbols, docked over the editor's left margin as the file tree is: the editor keeps its place.
 struct IntelListPanel: View {
     let intel: CodeIntel
 
@@ -173,8 +174,17 @@ struct IntelListPanel: View {
                 HStack {
                     Text(l.title).font(Skin.mono(11.5, .semibold)).foregroundStyle(Skin.ink).lineLimit(1)
                     Spacer()
+                    if l.kind == .symbols { Kbd("Tab").font(Skin.caption) }
                 }
                 .padding(.horizontal, 10).frame(height: 30)
+                if l.kind == .symbols {
+                    HStack(spacing: 0) {
+                        Text("⌕ ").foregroundStyle(Skin.faint)
+                        Text(l.query).foregroundStyle(Skin.ink)
+                        Rectangle().fill(Skin.blue).frame(width: 7, height: 14)
+                    }
+                    .font(Skin.mono(12)).padding(.horizontal, 10).padding(.bottom, 6)
+                }
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {

@@ -75,6 +75,13 @@ final class EditorKeys {
         vim.ask(label, text: prefill)
     }
 
+    /// A ⌘ key bound with `bind("⌘t", …)`; false when nothing is bound to it.
+    func command(_ c: Character, in tv: CodeTextView) -> Bool {
+        guard let action = actions[.command(c)] else { return false }
+        action(tv)
+        return true
+    }
+
     /// An action that used the selection ends visual mode.
     func finishVisual() { vim.finishVisual() }
 

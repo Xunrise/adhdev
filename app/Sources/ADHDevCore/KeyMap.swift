@@ -9,12 +9,15 @@ public struct KeyMap: Equatable, Sendable {
         case pair(Character, Character)
         case normal(Character)
         case ctrl(Character)
+        /// `⌘t`: a command key, in any mode, read before the text view's own.
+        case command(Character)
 
-        /// `nil` for text that is none of the four.
+        /// `nil` for text that is none of the five.
         public init?(_ text: String) {
             let c = Array(text)
             if c.first == "␣", c.count >= 2 { self = .leader(Array(c.dropFirst())) }
             else if c.first == "⌃", c.count == 2 { self = .ctrl(c[1]) }
+            else if c.first == "⌘", c.count == 2 { self = .command(c[1]) }
             else if c.count == 2, "gz[]".contains(c[0]) { self = .pair(c[0], c[1]) }
             else if c.count == 1 { self = .normal(c[0]) }
             else { return nil }

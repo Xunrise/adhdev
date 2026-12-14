@@ -9,6 +9,7 @@ struct KeyMapTests {
         #expect(KeyMap.Spec("gr") == .pair("g", "r"))
         #expect(KeyMap.Spec("-") == .normal("-"))
         #expect(KeyMap.Spec("⌃o") == .ctrl("o"))
+        #expect(KeyMap.Spec("⌘t") == .command("t"))
         #expect(KeyMap.Spec("wa") == nil)
     }
 

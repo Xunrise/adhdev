@@ -138,6 +138,58 @@ extension LSP {
         return sorted.last { $0 < from } ?? sorted.last { $0 != from }
     }
 
+    // MARK: Symbols
+
+    public struct Symbol: Equatable, Sendable {
+        public var name: String
+        /// LSP `SymbolKind` (12 function, 23 struct…).
+        public var kind: Int
+        /// The item it is in (a type, a module), or for a workspace symbol what the server says it is in.
+        public var container: String?
+        /// Nil for the open document's own symbols.
+        public var uri: String?
+        public var position: Position
+        /// How deep it is nested in a document's outline.
+        public var depth: Int
+    }
+
+    /// `SymbolInformation[]`, `WorkspaceSymbol[]` (a location may come without a range) or a document's `DocumentSymbol[]`
+    /// tree, flattened in order with each one's depth and parent.
+    public static func symbols(_ any: Any?) -> [Symbol] {
+        var out: [Symbol] = []
+        func walk(_ list: [[String: Any]], depth: Int, parent: String?) {
+            for d in list {
+                guard let name = d["name"] as? String else { continue }
+                let kind = d["kind"] as? Int ?? 0
+                if let loc = d["location"] as? [String: Any] {
+                    let start = span(loc["range"])?.start ?? Position(line: 0, character: 0)
+                    out.append(Symbol(name: name, kind: kind, container: d["containerName"] as? String, uri: loc["uri"] as? String, position: start, depth: 0))
+                } else if let range = span(d["selectionRange"]) ?? span(d["range"]) {
+                    out.append(Symbol(name: name, kind: kind, container: parent, uri: nil, position: range.start, depth: depth))
+                    walk(d["children"] as? [[String: Any]] ?? [], depth: depth + 1, parent: name)
+                }
+            }
+        }
+        walk(any as? [[String: Any]] ?? [], depth: 0, parent: nil)
+        return out
+    }
+
+    public static func symbolTag(_ kind: Int) -> String {
+        switch kind {
+        case 2: "mod"
+        case 5, 23: "struct"
+        case 6, 9, 12: "fn"
+        case 7, 8: "field"
+        case 10: "enum"
+        case 11: "trait"
+        case 13: "let"
+        case 14: "const"
+        case 22: "case"
+        case 26: "type"
+        default: "·"
+        }
+    }
+
     // MARK: Code actions
 
     public struct Command {

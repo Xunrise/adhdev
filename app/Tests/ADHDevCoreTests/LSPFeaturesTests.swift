@@ -125,6 +125,30 @@ struct LSPAnswersTests {
         #expect(LSP.nextDiagnostic(from: pos(0, 0), in: [], forward: false) == nil)
     }
 
+    @Test func documentSymbolsFlattenWithTheirDepth() {
+        let syms = LSP.symbols(json(#"""
+        [{"name": "Shop", "kind": 23, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 9, "character": 1}},
+          "selectionRange": {"start": {"line": 0, "character": 7}, "end": {"line": 0, "character": 11}},
+          "children": [{"name": "total", "kind": 6, "range": {"start": {"line": 2, "character": 4}, "end": {"line": 4, "character": 5}},
+                        "selectionRange": {"start": {"line": 2, "character": 11}, "end": {"line": 2, "character": 16}}}]},
+         {"name": "main", "kind": 12, "range": {"start": {"line": 11, "character": 0}, "end": {"line": 13, "character": 1}}}]
+        """#))
+        #expect(syms.map(\.name) == ["Shop", "total", "main"])
+        #expect(syms.map(\.depth) == [0, 1, 0])
+        #expect(syms[1].container == "Shop" && syms[1].position == pos(2, 11) && syms[1].uri == nil)
+        #expect(syms[2].position == pos(11, 0))
+    }
+
+    @Test func workspaceSymbolsKeepTheirFile() {
+        let syms = LSP.symbols(json(#"""
+        [{"name": "Cart", "kind": 23, "containerName": "shop", "location": {"uri": "file:///r/src/shop.rs", "range": {"start": {"line": 4, "character": 11}, "end": {"line": 4, "character": 15}}}},
+         {"name": "lazy", "kind": 12, "location": {"uri": "file:///r/src/lib.rs"}}]
+        """#))
+        #expect(syms.map(\.uri) == ["file:///r/src/shop.rs", "file:///r/src/lib.rs"])
+        #expect(syms[0].container == "shop" && syms[0].position == pos(4, 11) && syms[1].position == pos(0, 0))
+        #expect(LSP.symbolTag(23) == "struct" && LSP.symbolTag(12) == "fn")
+    }
+
     @Test func codeActionsAndBareCommands() {
         let actions = LSP.codeActions(json(#"""
         [{"title": "Organize imports", "command": "source.organize", "arguments": [1]},

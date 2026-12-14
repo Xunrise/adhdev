@@ -37,7 +37,7 @@ struct WorkbenchScreen: View {
             }
             // Over the left margin: the editor keeps its place.
             .overlay(alignment: .leading) { if tree.shown(in: mode) { TreePanel(tree: tree, review: mode == .review) } }
-            // References, over the same margin.
+            // References and symbols, over the same margin.
             .overlay(alignment: .leading) { if mode != .plan { IntelListPanel(intel: model.intel) } }
             .overlay(alignment: .trailing) {
                 if ws.ladderShown {

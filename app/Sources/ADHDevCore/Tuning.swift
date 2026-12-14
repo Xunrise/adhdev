@@ -358,5 +358,8 @@ public enum Tuning {
         public static let popupGap = 2.0
         /// How long the caret rests on a line before it is asked whether code actions exist there (the lightbulb).
         public static let actionsDelay = 0.5
+        /// How long the symbol search's query rests before the server is asked; a quarter of the most rows it shows.
+        public static let symbolDelay = 0.15
+        public static let listRows = 30
     }
 }
