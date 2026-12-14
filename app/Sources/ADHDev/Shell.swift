@@ -25,7 +25,10 @@ struct Shell: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipped()
                         .background(Skin.bg)
-                    if ws.active != nil, ws.mode != .plan, ws.switcher == nil, spots.cycle == nil {
+                    if let tree, tree.focused, ws.switcher == nil {
+                        // The file tree has the keys.
+                        HintBar(hints: TreeKeys.hints, status: "-- FILES --", prompt: tree.prompt.map { "/" + $0 })
+                    } else if ws.active != nil, ws.mode != .plan, ws.switcher == nil, spots.cycle == nil {
                         // The editor's vim layer: mode, command line, notices, which-key.
                         HintBar(hints: ws.keys.hints, status: ws.keys.status, pending: ws.keys.pending, prompt: ws.keys.prompt, message: ws.keys.message)
                     } else {
@@ -51,10 +54,12 @@ struct Shell: View {
     @ViewBuilder private var content: some View {
         switch nav.screen {
         case .workbench(let ticket?): WorkbenchScreen(ticket: ticket).id(ticket)
-        case .workbench(nil): UnitsBoard()
-        default: LegacyScreen()
+        default: PlanBoard()
         }
     }
+
+    /// The file tree of the unit on screen, when it can have the keys.
+    private var tree: TreeModel? { ws.mode == .plan ? nil : ws.activeTree }
 
     /// The keys that do something here and now.
     private var hints: [(String, String)] {
@@ -107,12 +112,13 @@ struct ShellUnit {
     let source: Source
     let role: Role
 
-    /// A ticket from the board: Jira when a Jira item links to it; implementing while it is in progress.
+    /// A ticket from the board: Jira when a Jira item links to it, a pull request when a GitHub item does; implementing
+    /// while it is in progress.
     @MainActor static func of(_ ticket: String?, store: BoardStore) -> ShellUnit {
         guard let ticket else { return ShellUnit(key: "", title: "No task", source: .none, role: .exploring) }
         let item = store.entries["adhd:" + ticket]?.item
-        let jira = store.entries.values.contains { $0.item.ticket == ticket && $0.item.source == "jira" }
-        return ShellUnit(key: ticket, title: item?.title ?? ticket, source: jira ? .jira : .task,
+        let linked = store.entries.values.filter { $0.item.ticket == ticket }.map(\.item.source)
+        return ShellUnit(key: ticket, title: item?.title ?? ticket, source: linked.contains("jira") ? .jira : linked.contains("github") ? .pr : .task,
                          role: item?.status == .doing ? .implementing : .planned)
     }
 }

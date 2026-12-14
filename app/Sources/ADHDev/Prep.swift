@@ -30,11 +30,11 @@ struct PrepScreen: View {
                 HStack(alignment: .top, spacing: 14) {
                     PrepPickColumn(groups: groups, project: project, query: $query, account: $account, lateOnly: $lateOnly, selected: $selected, focus: $focus,
                                    onStep: { step($0, list) }, onAdd: { add($0, list) }, onLook: { look = $0; focus = .keys })
-                    PrepLineupColumn(project: $project).keySelected(nav.prepColumn == .lineup, radius: 14)
-                    PrepRoundColumn().frame(width: 250).keySelected(nav.prepColumn == .round, radius: 14)
+                    PrepLineupColumn(project: $project).keySelected(nav.prepColumn == .lineup, radius: Skin.radiusLg)
+                    PrepRoundColumn().frame(width: 250).keySelected(nav.prepColumn == .round, radius: Skin.radiusLg)
                 }
             }
-            .padding(20)
+            .planPage(width: 1240)
             if let e = list.first(where: { $0.item.ref == look }) {
                 QuickLook(entry: e, canAdd: e.item.ticket != nil || !project.isEmpty, position: (list.firstIndex { $0.item.ref == e.item.ref } ?? 0, list.count),
                           picked: Binding(get: { picks[e.item.ref] ?? [] }, set: { picks[e.item.ref] = $0 }),
@@ -143,13 +143,11 @@ struct PrepScreen: View {
     // MARK: header
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(Skin.wording.prepTheRound).font(Skin.mono(20, .black)).textCase(.uppercase)
-            Text(Skin.wording.prepXp(rounds.prepPending)).font(Skin.sans(12, .black)).textCase(.uppercase).foregroundColor(Skin.purple)
-                .contentTransition(.numericText()).animation(.spring, value: rounds.prepPending)
-            Text(Skin.wording.prepNote(rounds.prepMinutes)).font(Skin.sans(10)).opacity(0.6)
-            Spacer()
+        PlanHeader(Skin.wording.prepTheRound.capitalized) {
             BreakBanner()
+            Text(Skin.wording.prepNote(rounds.prepMinutes)).font(Skin.micro).foregroundStyle(Skin.dim)
+            Text(Skin.wording.prepXp(rounds.prepPending)).font(Skin.sans(12, .semibold)).foregroundStyle(Skin.purple)
+                .contentTransition(.numericText()).animation(.easeOut(duration: 0.2), value: rounds.prepPending)
         }
     }
 
@@ -157,19 +155,20 @@ struct PrepScreen: View {
         let w = Skin.wording, started = !rounds.lineup.isEmpty
         return HStack(spacing: 10) {
             step("1", w.stepPick, on: !started, done: started)
-            Text("›").opacity(0.35)
+            Text("›").foregroundStyle(Skin.ghost)
             step("2", w.stepLineUp, on: started, done: false)
-            Text("›").opacity(0.35)
+            Text("›").foregroundStyle(Skin.ghost)
             step("3", w.stepStart, on: false, done: false)
         }
     }
 
     private func step(_ n: String, _ label: String, on: Bool, done: Bool) -> some View {
         HStack(spacing: 6) {
-            Text(done ? "✓" : n).font(Skin.sans(10, .black)).frame(width: 18, height: 18)
-                .foregroundColor(on ? Skin.onAccent : Skin.blue)
-                .background(Circle().fill(on ? Skin.blue : Skin.blue.opacity(0.12)))
-            Text(label).font(Skin.sans(11, on ? .heavy : .regular)).textCase(.uppercase).opacity(on ? 1 : 0.6)
+            Text(done ? "✓" : n).font(Skin.sans(10, .bold)).frame(width: 18, height: 18)
+                .foregroundStyle(on ? Skin.blue : Skin.dim)
+                .background(on ? Skin.selection : .clear, in: RoundedRectangle(cornerRadius: Skin.radiusXs))
+                .overlay(RoundedRectangle(cornerRadius: Skin.radiusXs).stroke(on ? Skin.blue : Skin.lineStrong, lineWidth: 1))
+            Text(label).font(Skin.sans(12, on ? .semibold : .regular)).foregroundStyle(on ? Skin.ink : Skin.dim)
         }
     }
 }
@@ -181,11 +180,12 @@ private struct BreakBanner: View {
     var body: some View {
         if let b = store.focus?.active, b.isBreak {
             HStack(spacing: 10) {
-                Image(systemName: "cup.and.saucer.fill").foregroundColor(Skin.blue)
-                Text(Skin.wording.breakPrep).font(Skin.sans(11, .heavy))
+                Text(Skin.wording.breakPrep).font(Skin.caption).foregroundStyle(Skin.blue)
                 BreakCountdown(block: b)
             }
-            .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(Skin.blue.opacity(0.1)).overlay(Capsule().stroke(Skin.blue.opacity(0.5))))
+            .padding(.horizontal, 10).frame(height: 26)
+            .background(Skin.selection, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Skin.blue, lineWidth: 1))
         }
     }
 }
@@ -195,7 +195,7 @@ private struct BreakCountdown: View {
     @Environment(Clock.self) private var clock
     let block: ActiveBlock
     var body: some View {
-        Text(Formatting.mmss(FocusTimer.remaining(block, now: clock.now))).font(Skin.mono(18, .black)).foregroundColor(Skin.blue)
+        Text(Formatting.mmss(FocusTimer.remaining(block, now: clock.now))).font(Skin.mono(14, .semibold)).foregroundColor(Skin.blue)
             .contentTransition(.numericText(countsDown: true))
     }
 }

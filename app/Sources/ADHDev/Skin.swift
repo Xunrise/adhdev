@@ -37,6 +37,13 @@ enum Skin {
     static let scrim = Color(hex: 0x03050a).opacity(0xb8 / 255)
     /// Behind the ⌃Tab panel, which sits over the code you are leaving: the window dimmed less.
     static let scrimLight = Color(hex: 0x03050a).opacity(0.55)
+
+    /// File-type tints in the file tree.
+    static let tintSwift = Color(hex: 0xf0814f)
+    static let tintRust = Color(hex: 0xdea584)
+    static let tintScript = Color(hex: 0xe8c547)
+    static let tintWeb = Color(hex: 0x6fa8dc)
+    static let tintImage = Color(hex: 0xb48ead)
     /// A hairline on a HUD, and a chip's fill.
     static let hairline = Color(hex: 0xffffff).opacity(0.1)
     static let chipFill = Color(hex: 0xffffff).opacity(0.05)

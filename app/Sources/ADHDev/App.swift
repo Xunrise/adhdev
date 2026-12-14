@@ -51,6 +51,7 @@ struct ADHDevApp: App {
                     Keys.install(nav: nav, store: store, fights: fights)
                     ShellKeys.install(workspace: workspace, store: store, nav: nav)
                     SpotKeys.install(spots, workspace: workspace)
+                    TreeKeys.install(workspace: workspace, nav: nav)
                 }
         }
         .commands {

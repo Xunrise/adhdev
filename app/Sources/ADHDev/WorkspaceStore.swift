@@ -14,12 +14,12 @@ final class WorkspaceStore {
     /// The ticket whose workbench is on screen; nil is No task.
     private(set) var active: String?
     private(set) var switcher: Switcher?
-    /// The tools that float over the editor's margins.
+    /// The ladder floats over the editor's margin; the file tree is each ticket's `TreeModel`.
     var ladderShown = false
-    var treeShown = false
     /// Each ticket's repo on disk, for the switcher's previews.
     private(set) var roots: [String: URL] = [:]
     private var shapes: [String: ShapeModel] = [:]
+    private var trees: [String: TreeModel] = [:]
 
     init() {
         // ␣p ␣c ␣r: the leader's own keys, listed as one entry in which-key.
@@ -29,6 +29,13 @@ final class WorkspaceStore {
                 guard let self, let t = self.active else { return }
                 self.setMode(m, for: t)
             }
+        }
+        // ␣f and - take the keys into the file tree; ␣g steps My path, Claude, Team in Review.
+        keys.bind("␣f", "files") { [weak self] _ in self?.toggleTree() }
+        keys.bind("-", "files", hint: .init("-", "files", order: 85)) { [weak self] _ in self?.toggleTree() }
+        keys.bind("␣g", "paths", whichKey: .hidden) { [weak self] _ in
+            guard let self, mode == .review else { return }
+            activeTree?.cycleGraph()
         }
     }
 
@@ -57,6 +64,21 @@ final class WorkspaceStore {
         let s = ShapeModel()
         shapes[ticket] = s
         return s
+    }
+
+    func tree(for ticket: String) -> TreeModel {
+        if let t = trees[ticket] { return t }
+        let t = TreeModel()
+        trees[ticket] = t
+        return t
+    }
+
+    var activeTree: TreeModel? { active.map(tree(for:)) }
+
+    /// ⌘\: the file tree over the left margin, with the keys.
+    func toggleTree() {
+        guard let ticket = active else { return }
+        tree(for: ticket).toggle(in: mode(ticket))
     }
 
     // MARK: ⌥Tab
@@ -115,7 +137,7 @@ enum ShellKeys {
             guard ws.active != nil else { return false }
             switch ch {
             case "l": withAnimation(.easeOut(duration: 0.15)) { ws.ladderShown.toggle() }
-            case "\\": withAnimation(.easeOut(duration: 0.15)) { ws.treeShown.toggle() }
+            case "\\": ws.toggleTree()
             default: return false
             }
             return true

@@ -101,11 +101,19 @@ public struct TreeBrowser: Equatable, Sendable {
         return trimAll != (flips % 2 == 1)
     }
 
-    /// `relevant` files stay when trimmed, and the folders above them. `outline` gives a file's symbols.
-    public func layout(_ nodes: [FileTree.Node], relevant: Set<String>, outline: (String) -> [Syntax.Symbol]) -> TreeLayout {
+    /// `relevant` files stay when trimmed, and the folders above them. `outline` gives a file's symbols. A `filter` replaces the
+    /// folders with a flat list of the files whose path contains it (at most `Tuning.Tree.filterLimit`), named by their path.
+    public func layout(_ nodes: [FileTree.Node], relevant: Set<String>, outline: (String) -> [Syntax.Symbol], filter: String = "") -> TreeLayout {
         func files(_ n: FileTree.Node) -> [FileTree.Node] { n.isDirectory ? n.children.flatMap(files) : [n] }
         func isHidden(_ f: FileTree.Node) -> Bool { isTrimmed(f.path) && !relevant.contains(f.path) }
         var rows: [TreeRow] = []
+        func file(_ n: FileTree.Node, name: String, depth: Int) {
+            rows.append(TreeRow(kind: .file(.of(n.path)), path: n.path, name: name, depth: depth, hidden: 0))
+            guard showsSymbols(n.path) else { return }
+            for s in outline(n.path) {
+                rows.append(TreeRow(kind: .symbol(s), path: n.path, name: s.name, depth: depth + 1 + s.depth, hidden: 0))
+            }
+        }
         func walk(_ nodes: [FileTree.Node], depth: Int) {
             for n in nodes {
                 if n.isDirectory {
@@ -114,20 +122,20 @@ public struct TreeBrowser: Equatable, Sendable {
                     let open = expanded.contains(n.path)
                     rows.append(TreeRow(kind: .folder(open: open), path: n.path, name: n.name, depth: depth, hidden: below))
                     if open { walk(n.children, depth: depth + 1) }
-                } else {
-                    if isHidden(n) { continue }
-                    rows.append(TreeRow(kind: .file(.of(n.path)), path: n.path, name: n.name, depth: depth, hidden: 0))
-                    if showsSymbols(n.path) {
-                        for s in outline(n.path) {
-                            rows.append(TreeRow(kind: .symbol(s), path: n.path, name: s.name, depth: depth + 1 + s.depth, hidden: 0))
-                        }
-                    }
+                } else if !isHidden(n) {
+                    file(n, name: n.name, depth: depth)
                 }
             }
         }
-        walk(nodes, depth: 0)
-        let hiddenTotal = nodes.flatMap(files).filter(isHidden).count
-        return TreeLayout(rows: rows, hiddenTotal: hiddenTotal)
+        let all = nodes.flatMap(files)
+        let query = filter.lowercased()
+        if query.isEmpty {
+            walk(nodes, depth: 0)
+        } else {
+            let hits = all.filter { $0.path.lowercased().contains(query) && !isHidden($0) }.sorted { $0.path < $1.path }
+            for n in hits.prefix(Tuning.Tree.filterLimit) { file(n, name: n.path, depth: 0) }
+        }
+        return TreeLayout(rows: rows, hiddenTotal: all.filter(isHidden).count)
     }
 
     // MARK: Cursor, preview, keep
@@ -197,6 +205,14 @@ public struct TreeBrowser: Equatable, Sendable {
         if showsSymbols(row.path) != want { toggleSymbolsFlag(row.path) }
         // Hiding from a symbol row takes the cursor up to its file.
         if !want { cursor = row.path }
+    }
+
+    /// The chevron of a file: its symbols, shown or hidden, with the cursor where it is.
+    public mutating func toggleSymbols(of path: String) { toggleSymbolsFlag(path) }
+
+    /// Shows these files' symbols, leaving the others as they are.
+    public mutating func showSymbols(of paths: some Sequence<String>) {
+        for p in paths where !showsSymbols(p) { toggleSymbolsFlag(p) }
     }
 
     private mutating func toggleSymbolsFlag(_ path: String) {

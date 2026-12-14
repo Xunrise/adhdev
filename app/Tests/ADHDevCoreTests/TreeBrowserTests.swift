@@ -69,6 +69,33 @@ struct TreeLayoutTests {
         #expect(!b.showsSymbols("src/main.rs") && !b.showsSymbols("src/lib.rs"))
     }
 
+    @Test func aFilterListsMatchingFilesByPathWhateverIsFolded() {
+        let b = browser(open: [])
+        let l = b.layout(nodes, relevant: [], outline: outline, filter: "UTIL")
+        #expect(ids(l) == ["src/util/fmt.rs", "src/util/mod.rs"])
+        #expect(l.rows.map(\.name) == ["src/util/fmt.rs", "src/util/mod.rs"])
+        #expect(l.rows.allSatisfy { $0.depth == 0 })
+        #expect(b.layout(nodes, relevant: [], outline: outline, filter: "zzz").rows.isEmpty)
+    }
+
+    @Test func aFilterKeepsTrimmingAndSymbols() {
+        var b = browser(open: [])
+        b.toggleTrimAll()
+        b.showSymbols(of: ["src/main.rs"])
+        let l = b.layout(nodes, relevant: ["src/main.rs"], outline: outline, filter: "src")
+        #expect(ids(l) == ["src/main.rs", "src/main.rs#3", "src/main.rs#10", "src/main.rs#12", "src/main.rs#13"])
+        #expect(l.hiddenTotal == 6)
+    }
+
+    @Test func showSymbolsOnlyAddsAndToggleSymbolsOfFlipsOneFile() {
+        var b = browser()
+        b.showSymbols(of: ["src/main.rs", "src/lib.rs"])
+        b.showSymbols(of: ["src/main.rs"])
+        #expect(b.showsSymbols("src/main.rs") && b.showsSymbols("src/lib.rs"))
+        b.toggleSymbols(of: "src/lib.rs")
+        #expect(b.showsSymbols("src/main.rs") && !b.showsSymbols("src/lib.rs"))
+    }
+
     @Test func trimmingKeepsRelevantFilesAndTheFoldersAboveThem() {
         var b = browser()
         b.toggleTrimAll()

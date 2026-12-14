@@ -275,14 +275,48 @@ public enum Tuning {
         public static let minimapW = 176.0
     }
 
+    /// Marks in the gutter, at the caret and on the minimap.
+    public enum Marks {
+        /// How long the buffer rests before the daemon is asked what changed against HEAD.
+        public static let linesDelay = 0.4
+        /// The change bar's left edge in the gutter, and its width.
+        public static let changeBarX = 57.0
+        public static let changeBarW = 3.0
+        /// The widest the caret line's trailing text (the blame) may be.
+        public static let caretTextW = 380.0
+        /// SwiftUI sets 11 pt text a little looser than AppKit's `draw`, which the design was drawn with.
+        public static let caretTextKern = 0.08
+        /// A change tick on the minimap's right edge, and a deleted tick.
+        public static let tickW = 4.0
+        public static let deletedTickW = 6.0
+    }
+
+    /// Summaries over code: a block Claude summarised is blurred under a one-line card.
+    public enum Veil {
+        /// Blur radius in points, and how much of the code's own ink shows through the blur.
+        public static let blurRadius = 3.5
+        public static let opacity = 0.42
+        /// A body of this many lines or fewer (calls and braces aside) already reads well and stays sharp.
+        public static let shortBlock = 3
+        /// The card: height of its row in lines, the accent bar's width, the text size, the inset from the editor's text.
+        public static let cardBarWidth = 3.0
+        public static let cardFontSize = 12.5
+        public static let cardInset = 6.0
+        /// The gutter eye: its size and left edge.
+        public static let eyeSize = 11.0
+        public static let eyeLeft = 5.0
+    }
+
     /// The file tree over the editor's left margin, and the visit path beside its rows in Review.
     public enum Tree {
         /// The tree pinned in Review is this wide, so the tree and the path fit the margin beside the centred editor.
-        public static let reviewWidth = 196.0
+        public static let reviewWidth = 216.0
         public static let rowHeight = 22.0
         public static let indent = 12.0
         public static let stepWidth = 12.0
         /// A path keeps this many steps, the latest.
         public static let pathSteps = 14
+        /// A filter lists at most this many files.
+        public static let filterLimit = 200
     }
 }
