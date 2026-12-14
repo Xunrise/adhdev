@@ -538,8 +538,19 @@ final class LineRuler: NSRulerView {
             }
             let marks = sources.flatMap { $0.gutter(line: g.number - 1) }
             let eye = marks.contains { if case .eye = $0.shape { true } else { false } }
-            if g.test != nil { mark("▶", Skin.green) } else if g.error { mark("●", Skin.red) } else if l.line == caretLine, !eye { mark("▌", Skin.blue) }
-            for m in marks { draw(m, row: row, hidden: g.test != nil || g.error) }
+            // One thing in the first column: a test's ▶, else a source's badge (a problem), else the eye or
+            // the caret's ▌. The pseudo view has no sources, so its errors keep their own ●.
+            let first = marks.first { switch $0.shape { case .badge: true; default: false } }
+            if g.test != nil { mark("▶", Skin.green) }
+            else if let first {
+                switch first.shape {
+                case .badge(let s): mark(s, first.color)
+                default: break
+                }
+            }
+            else if g.error, sources.isEmpty { mark("●", Skin.red) }
+            else if l.line == caretLine, !eye { mark("▌", Skin.blue) }
+            for m in marks { draw(m, row: row, hidden: g.test != nil || first != nil) }
         }
     }
 
@@ -548,19 +559,10 @@ final class LineRuler: NSRulerView {
         NSColor(mark.color).setFill()
         switch mark.shape {
         case .eye(let blurred):
-            // The first column is a test's ▶ or an error's ● before it is an eye.
+            // The first column is a test's ▶ or a problem's ● before it is an eye.
             guard !hidden else { return }
-            let config = NSImage.SymbolConfiguration(pointSize: Tuning.Veil.eyeSize, weight: .regular)
-            guard let symbol = NSImage(systemSymbolName: blurred ? "eye.slash" : "eye", accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
-            // A single-colour symbol: the glyph's shape filled with the mark's colour.
-            let tint = NSColor(mark.color)
-            let image = NSImage(size: symbol.size, flipped: false) { r in
-                symbol.draw(in: r)
-                tint.set()
-                r.fill(using: .sourceIn)
-                return true
-            }
-            image.draw(in: NSRect(x: (18 - image.size.width) / 2, y: row.minY + (row.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
+            symbol(blurred ? "eye.slash" : "eye", color: mark.color, row: row)
+        case .badge: break
         case .bar(let x, let w):
             NSRect(x: x, y: row.minY, width: w, height: row.height).fill()
         case .dot(let x, let d):
@@ -574,6 +576,20 @@ final class LineRuler: NSRulerView {
             p.close()
             p.fill()
         }
+    }
+
+    /// An SF Symbol centred in the first column, filled with one colour (the glyph's shape filled with it).
+    private func symbol(_ name: String, color: Color, row: NSRect) {
+        let config = NSImage.SymbolConfiguration(pointSize: Tuning.Veil.eyeSize, weight: .regular)
+        guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
+        let tint = NSColor(color)
+        let image = NSImage(size: symbol.size, flipped: false) { r in
+            symbol.draw(in: r)
+            tint.set()
+            r.fill(using: .sourceIn)
+            return true
+        }
+        image.draw(in: NSRect(x: (18 - image.size.width) / 2, y: row.minY + (row.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
     }
 
     /// The line under a point of the ruler, when the point is on that line's wishlang mark: 9 pt wide beside the stripe, and

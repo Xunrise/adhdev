@@ -341,4 +341,10 @@ public enum Tuning {
         /// A filter lists at most this many files.
         public static let filterLimit = 200
     }
+
+    /// The language server's features in the editor.
+    public enum Intel {
+        /// A diagnostic's caret text is cut to this many characters (the line's end has room for one line of it).
+        public static let messageLimit = 120
+    }
 }

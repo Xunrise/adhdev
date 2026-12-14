@@ -18,6 +18,9 @@ extension CodeTextView {
         redraw()
     }
 
+    /// Puts the caret at an offset and brings it into view (a jump to the next problem).
+    func place(caret offset: Int) { moveCaret(to: min(max(0, offset), (string as NSString).length)) }
+
     /// Puts the caret on a 0-based line, as `:n` does, and brings it into view.
     func go(toLine line: Int) {
         let n = min(max(line, 0), lastLine)

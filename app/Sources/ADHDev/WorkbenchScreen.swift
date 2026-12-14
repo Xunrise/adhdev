@@ -53,6 +53,7 @@ struct WorkbenchScreen: View {
             await model.load(ticket: ticket, recentProjects: store.recent.map(\.project), choice: ws.repoChoice[ticket])
             ws.keys.bindWish(model.wish.active ? model.wish : nil)
             ws.keys.bindLanguages(model)
+            ws.keys.bindIntel(model)
             if let root = model.root { ws.remember(root: root, of: ticket) }
             tree.attach(model, ticket: model.ticket)
             tree.modeChanged(to: shownMode)

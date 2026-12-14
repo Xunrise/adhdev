@@ -12,6 +12,8 @@ struct GutterMark {
         case dot(x: CGFloat, diameter: CGFloat)
         /// The eye in the first column: slashed while the block under its card is blurred. Clicking it toggles the blur.
         case eye(blurred: Bool)
+        /// A glyph in the first column (a problem's ●), over the eye and the caret's ▌; a test's ▶ is over it.
+        case badge(String)
     }
 
     let line: Int

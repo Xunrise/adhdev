@@ -116,6 +116,11 @@ struct TuningTests {
         #expect(T.filterLimit == 200)
     }
 
+    @Test func intel() {
+        typealias T = Tuning.Intel
+        #expect(T.messageLimit == 120)
+    }
+
     @Test func spots() {
         typealias T = Tuning.Spots
         #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
