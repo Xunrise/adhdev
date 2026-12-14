@@ -367,4 +367,26 @@ public enum Tuning {
         public static let hintFontSize = 11.0
         public static let hintPad = 3.0
     }
+
+    /// The focus lanes: the callers, uses and tests round the function under the caret.
+    public enum Lanes {
+        /// How long the caret rests in another function before the lanes follow it.
+        public static let followDelay = 0.4
+        /// How many calls up the callers are followed looking for tests that reach the function.
+        public static let hops = 2
+        /// Callers followed per hop.
+        public static let callersPerHop = 12
+        /// Preview lines: a caller or reference shows its call site and this many lines either side; the others show this many from their name.
+        public static let previewAround = 1
+        public static let previewLines = 4
+        /// A card's code that Claude reads: at most this many lines of the function, or this many either side of a reference.
+        public static let contextLines = 40
+        public static let contextAround = 12
+        /// How far above a reference its enclosing function is looked for, and how far below a test's name its references are its own.
+        public static let ownerLookback = 30
+        public static let testSpan = 60
+        /// The width of a lane's column, and the opacity of the lanes while the code has the keys.
+        public static let columnW = 380.0
+        public static let dimmed = 0.55
+    }
 }

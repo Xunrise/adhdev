@@ -132,4 +132,11 @@ struct TuningTests {
         typealias T = Tuning.Spots
         #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
     }
+
+    @Test func lanes() {
+        typealias T = Tuning.Lanes
+        #expect(T.followDelay == 0.4 && T.hops == 2 && T.callersPerHop == 12)
+        #expect([T.previewAround, T.previewLines, T.contextLines, T.contextAround] == [1, 4, 40, 12])
+        #expect([T.columnW, T.dimmed] == [380, 0.55])
+    }
 }
