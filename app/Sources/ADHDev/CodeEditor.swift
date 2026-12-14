@@ -65,6 +65,7 @@ struct CodeEditor: NSViewRepresentable {
                 MainActor.assumeIsolated {
                     model.scrollY = scroll.contentView.bounds.origin.y
                     model.scrolled(.init(offset: scroll.contentView.bounds.minY, height: scroll.contentView.bounds.height))
+                    (scroll.documentView as? CodeTextView)?.veilOverlay.scrolled()
                 }
             }
         }

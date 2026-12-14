@@ -84,46 +84,68 @@ final class OverlayHost<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The views the editor lays over its text for the veils: a band and a card per blurred block, and the pill.
+/// The views the editor lays over its text for the veils: a band and a card per blurred block near the visible rect, and
+/// the pill. A long file has dozens of blocks, and each band costs the window server a blur pass and each card a hosting
+/// view, so only the blocks within a screen of what shows get theirs; scrolling brings in the rest.
 @MainActor
 final class VeilOverlay {
     private unowned let textView: CodeTextView
     private var shown: [Veil] = []
     private var pill: ClosedRange<Int>?
     private var onPill: (() -> Void)?
-    private var views: [NSView] = []
+    /// The band and card of each veil in `shown` that is near the visible rect, by its index there.
+    private var placed: [Int: [NSView]] = [:]
     private var pillView: NSView?
     private var caretView: NSView?
     private var width: CGFloat = 0
 
     init(textView: CodeTextView) { self.textView = textView }
 
-    /// The blurred veils to show. Unchanged veils leave the views alone.
+    /// The blurred veils to show. Unchanged veils leave the views alone, but those that came near the visible rect get theirs.
     func show(_ veils: [Veil]) {
         let width = textView.bounds.width
-        guard veils != shown || width != self.width else { return }
+        guard veils != shown || width != self.width else { return place() }
         shown = veils
         self.width = width
-        views.forEach { $0.removeFromSuperview() }
-        views = []
-        let rowH = Skin.codeLineH
-        let inset = CGFloat(Tuning.Veil.cardInset), trail = CGFloat(Tuning.Veil.cardTrail)
-        for v in veils {
-            let first = textView.rowRect(line: v.from), last = textView.rowRect(line: v.to)
-            let band = BlurBand(frame: NSRect(x: 0, y: first.minY, width: width, height: last.maxY - first.minY))
-            textView.addSubview(band)
-            views.append(band)
-            guard let summary = v.summary else { continue }
-            // The card is as tall as its text, centred on the row, so the host is taller than the row to hold it.
-            let pad: CGFloat = 4
-            let host = OverlayHost(rootView: VeilCard(kind: v.kind, summary: summary, hint: v.hint)
-                .frame(width: max(0, width - inset - trail), height: rowH + 2 * pad, alignment: .leading))
-            host.frame = NSRect(x: inset, y: first.minY - pad, width: max(0, width - inset - trail), height: rowH + 2 * pad)
-            textView.addSubview(host)
-            views.append(host)
-        }
+        placed.values.joined().forEach { $0.removeFromSuperview() }
+        placed = [:]
+        place()
         placePill()
         textView.redraw()
+    }
+
+    /// The text scrolled: blocks coming near the visible rect get their views, those far from it lose them.
+    func scrolled() { place() }
+
+    private func place() {
+        let visible = textView.visibleRect
+        let near = visible.insetBy(dx: 0, dy: -visible.height)
+        for (i, v) in shown.enumerated() {
+            let first = textView.rowRect(line: v.from), last = textView.rowRect(line: v.to)
+            let rect = NSRect(x: 0, y: first.minY, width: width, height: last.maxY - first.minY)
+            if !rect.intersects(near) {
+                placed.removeValue(forKey: i)?.forEach { $0.removeFromSuperview() }
+            } else if placed[i] == nil {
+                placed[i] = views(v, band: rect)
+            }
+        }
+    }
+
+    private func views(_ v: Veil, band rect: NSRect) -> [NSView] {
+        let band = BlurBand(frame: rect)
+        // Below every other overlay: the cards, the caret and the pill stay sharp over the blur.
+        textView.addSubview(band, positioned: .below, relativeTo: nil)
+        guard let summary = v.summary else { return [band] }
+        let rowH = Skin.codeLineH
+        let inset = CGFloat(Tuning.Veil.cardInset), trail = CGFloat(Tuning.Veil.cardTrail)
+        // The card is as tall as its text, centred on the row, so the host is taller than the row to hold it.
+        let pad: CGFloat = 4
+        let host = OverlayHost(rootView: VeilCard(kind: v.kind, summary: summary, hint: v.hint)
+            .frame(width: max(0, width - inset - trail), height: rowH + 2 * pad, alignment: .leading))
+        host.frame = NSRect(x: inset, y: rect.minY - pad, width: max(0, width - inset - trail), height: rowH + 2 * pad)
+        // Over the bands, under the caret and the pill.
+        if let top = caretView ?? pillView { textView.addSubview(host, positioned: .below, relativeTo: top) } else { textView.addSubview(host) }
+        return [band, host]
     }
 
     /// The caret in a block that is blurred by hand stays sharp, over the blur and the card, as the design draws it.
