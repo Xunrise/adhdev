@@ -1,7 +1,7 @@
 //! Pseudocode view of a file: Claude (`claude -p`, haiku, no tools) returns nested line ranges with one-line
 //! summaries. Results are cached by a hash of the prompt version and the file content.
 use crate::util::now_iso;
-use crate::{panes, tickets};
+use crate::panes;
 use anyhow::{anyhow, bail, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -30,9 +30,7 @@ fn resolve(conn: &Connection, a: &Value) -> Result<PathBuf> {
     if p.components().any(|c| matches!(c, Component::ParentDir)) {
         bail!("path must stay inside the repo");
     }
-    let t = tickets::get(conn, &ticket)?;
-    let root = tickets::repo_path(conn, &t.repo)?.ok_or_else(|| anyhow!("repo {} has no path", t.repo))?;
-    Ok(Path::new(&root).join(p))
+    Ok(crate::workbench::repo_root(conn, &ticket)?.join(p))
 }
 
 pub fn summarise(conn: &Connection, a: &Value) -> Result<Value> {
@@ -143,6 +141,7 @@ pub(crate) fn run_claude(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tickets;
     use crate::db::tempdir::Dir;
     use std::os::unix::fs::PermissionsExt;
 

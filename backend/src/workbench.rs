@@ -28,9 +28,17 @@ fn tail(output: &str) -> String {
     lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n")
 }
 
+/// The repo a "ticket" argument names: a ticket's own, or `repo:<name>` for the app's No task (a repo, no ticket).
+pub(crate) fn repo_of(conn: &Connection, ticket: &str) -> Result<String> {
+    match ticket.strip_prefix("repo:") {
+        Some(name) => Ok(name.to_string()),
+        None => Ok(tickets::get(conn, ticket)?.repo),
+    }
+}
+
 pub(crate) fn repo_root(conn: &Connection, ticket: &str) -> Result<PathBuf> {
-    let t = tickets::get(conn, ticket)?;
-    let path = tickets::repo_path(conn, &t.repo)?.ok_or_else(|| anyhow!("repo {} has no path", t.repo))?;
+    let repo = repo_of(conn, ticket)?;
+    let path = tickets::repo_path(conn, &repo)?.ok_or_else(|| anyhow!("repo {repo} has no path"))?;
     Ok(PathBuf::from(path))
 }
 
@@ -223,6 +231,15 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
         std::fs::remove_file(d.path().join("fx/Cargo.toml")).unwrap();
         let e = call(&c, "workbench.run", json!({"ticket": k, "kind": "test"})).unwrap_err();
         assert!(e.to_string().contains("Cargo.toml"), "{e}");
+    }
+
+    #[test]
+    fn a_repo_key_stands_in_for_a_ticket() {
+        let (d, c, _k) = crate_with("");
+        assert!(Command::new("git").arg("init").arg("-q").current_dir(d.path().join("fx")).status().unwrap().success());
+        let r = call(&c, "workbench.files", json!({"ticket": "repo:fx"})).unwrap();
+        assert!(r["files"].as_array().unwrap().iter().any(|f| f == "Cargo.toml"), "{r}");
+        assert!(call(&c, "workbench.files", json!({"ticket": "repo:nope"})).is_err());
     }
 
     #[test]
