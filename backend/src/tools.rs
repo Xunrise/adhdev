@@ -707,9 +707,15 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "pseudo.summarise",
-        desc: "Claude's pseudocode for a file as nested line ranges, cached by content: sections (summary = title) hold items (`head` = the declaration cut to its names, summary = a one-sentence outline) which hold steps (summary = one line of pseudocode, `depth` 1 for an outcome of the step above). `path` is absolute, or relative to the repo of `ticket` when that is given. Returns {summary, nodes: [{start, end, summary, head?, depth?, children}], secs, cached}; errors on a timeout (180 s) or a reply that is not the expected JSON. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
-        params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to")],
+        desc: "Claude's pseudocode for one item of a file (a function, method or type), cached by its text: `head` (the declaration cut to its names), `outline` (one sentence) and `steps` (one line of pseudocode per run of lines, `depth` 1 for an outcome of the step above). `code` is the item's text; `path` (absolute, or relative to the repo of `ticket`) is the file it is in. Returns {head, outline, steps: [{start, end, text, depth}], secs, cached}, lines counted in `code` from 1; errors on a timeout (120 s) or a reply that is not the expected JSON. Calls `claude -p` (haiku; ADHD_CLAUDE overrides the binary)",
+        params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to"), ("code", "the item's text")],
         run: |c, a| crate::pseudo::summarise(&c.db()?, &a),
+    },
+    Tool {
+        name: "pseudo.sections",
+        desc: "Claude's sections for a file, from its item list, cached by the list: `items` holds one `N| declaration` per item (N its first line, members indented under their container). Returns {summary, sections: [{start, title}], secs, cached}: each section starts at the N of its first item. Calls `claude -p` (haiku; ADHD_CLAUDE overrides the binary)",
+        params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to"), ("items", "one `N| declaration` per line")],
+        run: |c, a| crate::pseudo::sections(&c.db()?, &a),
     },
     Tool {
         name: "pseudo.rewrite",
@@ -1208,6 +1214,7 @@ mod tests {
             "wish.last_cycle",
             "code.provenance",
             "pseudo.summarise",
+            "pseudo.sections",
             "pseudo.rewrite",
             "lanes.summarise",
             "piece.add",

@@ -68,7 +68,7 @@ extension WorkbenchModel {
 
     /// The item's steps as editable text: one per line, outcomes indented two spaces.
     func itemPseudo(_ itemId: String) -> String? {
-        guard let it = item(itemId) else { return nil }
+        guard let it = item(itemId), !it.children.isEmpty else { return nil }
         return it.children.enumerated().map { i, s in String(repeating: "  ", count: s.depth ?? 0) + (editedSteps["\(itemId).t\(i)"] ?? s.summary) }.joined(separator: "\n")
     }
 
@@ -124,11 +124,11 @@ extension WorkbenchModel {
     }
 
     /// ⏎: the new code replaces the function's lines as one undoable edit that leaves the caret, and the item's steps become
-    /// the ones Claude returned, with every range below moved by the line delta.
+    /// the ones Claude returned: they are its answer for the new text, so the edit lays it out with no new question.
     func applyRewrite() {
-        guard let r = pendingRewrite, let tree = pseudo else { return }
-        let at = indexes(r.item)
+        guard let r = pendingRewrite, let old = item(r.item) else { return }
         let all = lines
+        pseudoMemo[r.code.joined(separator: "\n")] = ItemPseudo(head: old.head ?? "", outline: old.summary, steps: r.steps)
         let edit = LSP.TextEdit(span: .init(start: .init(line: r.lines.lowerBound, character: 0), end: .init(line: r.lines.upperBound, character: all[r.lines.upperBound].utf16.count)),
                                 newText: r.code.joined(separator: "\n"))
         applyingRewrite = true
@@ -137,7 +137,6 @@ extension WorkbenchModel {
         pendingRewrite = nil
         editedSteps = editedSteps.filter { !$0.key.hasPrefix(r.item + ".") }
         stepStatus[r.item] = "applied · unsaved, :w to keep"
-        pseudo = tree.splicing(section: at[0], item: at[1], lineCount: r.code.count, steps: r.steps)
     }
 
     func discardRewrite() {
@@ -154,7 +153,7 @@ extension WorkbenchModel {
         guard let e = env["ADHDEV_PSEUDO_EDIT"], let eq = e.range(of: "=") else { return }
         let (id, new) = (String(e[..<eq.lowerBound]), String(e[eq.upperBound...]))
         Task {
-            for _ in 0..<400 where pseudo == nil { try? await Task.sleep(for: .milliseconds(500)) }
+            for _ in 0..<400 where stepText(id) == nil { try? await Task.sleep(for: .milliseconds(500)) }
             try? await Task.sleep(for: .seconds(3))
             rewriteStep(id, to: new)
             guard env["ADHDEV_PSEUDO_APPLY"] == "1" else { return }

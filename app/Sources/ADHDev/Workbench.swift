@@ -170,11 +170,26 @@ final class WorkbenchModel {
     func zoomBy(_ step: Int) {
         if let z = Zoom(rawValue: zoom.rawValue + step) { zoom = z }
     }
-    /// Claude's sections, items and steps for the open file; nil until they are in, and again after a manual edit.
-    var pseudo: PseudoTree? { didSet { veilStates[openPath] = nil } }
-    /// Where the pseudocode came from, for the status line.
+    /// Claude's sections, items and steps for the open file, as far as they are in: an item waiting for Claude is a
+    /// placeholder that draws nothing. Nil for a file tree-sitter does not cut into items.
+    var pseudo: PseudoTree? { didSet { refreshLayout() } }
+    /// Where the pseudocode came from and how far it is, for the status line.
     private(set) var pseudoSource = ""
-    @ObservationIgnored private var pseudoTask: Task<Void, Never>?
+    /// Claude's answer per item text and sections per item list, for every file this session: an unchanged item is laid
+    /// out again at once wherever it moved. The daemon caches them across sessions.
+    // ponytail: grows for the session; a cap when a long session's memory shows it
+    @ObservationIgnored var pseudoMemo: [String: ItemPseudo] = [:]
+    @ObservationIgnored private var sectionsMemo: [String: FileSections] = [:]
+    /// The open buffer's items and item list, and what is still to ask Claude about them.
+    @ObservationIgnored private var pseudoUnits: [PseudoUnit] = []
+    @ObservationIgnored private var pseudoListing = ""
+    @ObservationIgnored private var pseudoQueue: [PseudoUnit] = []
+    @ObservationIgnored private var sectionsWanted = false
+    /// Item texts on their way to Claude (never asked twice at once), how many questions are out, and how many failed
+    /// for this buffer.
+    @ObservationIgnored private var pseudoInFlight: Set<String> = []
+    @ObservationIgnored private var pseudoBusy = 0
+    @ObservationIgnored private var pseudoFailed = 0
     /// What the editor draws: runs and their pseudocode, laid out again whenever one of their inputs changes.
     var layout = PseudoLayout()
     /// Step texts the reader changed, and notes standing in for an item's outline, by tree id; a rewrite in flight.
@@ -603,41 +618,101 @@ final class WorkbenchModel {
 
     // MARK: Seams for the pseudo view
 
-    private func fileOpened() { clearRewrite(); requestPseudo() }
-    /// A tree that is still there matches the buffer (an edit drops it), so only a missing one is asked for again.
-    private func fileSaved() { if pseudo == nil { requestPseudo() } }
+    private func fileOpened() { clearRewrite(); veilStates[openPath] = nil; requestPseudo() }
+    /// Saving asks Claude about the items an edit changed; the others are in already.
+    private func fileSaved() { requestPseudo() }
     private func textEdited() {
-        // An edit moves the line numbers Claude's ranges rest on, so they go; saving asks again. An applied rewrite is the
-        // exception: its tree is spliced by the caller.
-        guard !applyingRewrite, pseudo != nil else { return }
-        pseudo = nil
-        clearRewrite()
-        pseudoSource = "edited, :w to re-summarise"
+        // Questions about items the edit changed are dropped (saving asks again); those about unchanged items stay queued.
+        // Unchanged items keep their pseudocode at their new lines. An applied rewrite seeded its item's answer first.
+        if !applyingRewrite {
+            clearRewrite()
+            veilStates[openPath] = nil
+        }
+        let queued = Set(pseudoQueue.map(\.code))
+        let units = PseudoUnits.of(text, path: openPath).units
+        pseudoQueue = units.filter { queued.contains($0.code) }
+        assemblePseudo()
     }
 
     var lines: [String] { text.components(separatedBy: "\n") }
 
-    /// Claude's pseudocode for the saved file: plain code shows until it arrives. The daemon reads the saved file, so a
-    /// buffer edited meanwhile makes the answer stale and it is dropped.
+    /// The open buffer's tree from what is in, and the status: how many items have their steps, and whether saving would
+    /// ask about the rest.
+    private func assemblePseudo() {
+        let (units, listing) = PseudoUnits.of(text, path: openPath)
+        pseudoUnits = units
+        pseudoListing = listing
+        pseudo = units.isEmpty ? nil : PseudoUnits.tree(units, results: pseudoMemo, sections: sectionsMemo[listing], lineCount: lines.count)
+        let open = units.filter { pseudoMemo[$0.code] == nil }
+        let failed = pseudoFailed > 0 ? " · \(pseudoFailed) failed" : ""
+        let asking = pseudoInFlight.union(pseudoQueue.map(\.code))
+        let unasked = open.contains { !asking.contains($0.code) }
+        pseudoSource = units.isEmpty ? "" : open.isEmpty ? "Claude · \(units.count) items" + failed
+            : "steps \(units.count - open.count)/\(units.count)" + failed + (unasked ? " · :w asks Claude" : "")
+    }
+
+    /// Claude's pseudocode for the buffer, one item at a time: the items on screen first, then the file's sections, then the
+    /// rest, `Tuning.Pseudo.parallel` at once. Each item is laid over the code as it lands; plain code shows until then.
+    /// Another file replaces the queue, so a closed file's questions that have not gone out are dropped.
     private func requestPseudo() {
-        pseudoTask?.cancel()
-        pseudo = nil
-        pseudoSource = "waiting for Claude"
+        pseudoFailed = 0
+        let (units, listing) = PseudoUnits.of(text, path: openPath)
+        pseudoQueue = units.filter { pseudoMemo[$0.code] == nil && !pseudoInFlight.contains($0.code) }
+        sectionsWanted = !units.isEmpty && sectionsMemo[listing] == nil
+        assemblePseudo()
+        pumpPseudo()
+    }
+
+    /// Sends the next questions while fewer than `Tuning.Pseudo.parallel` are out. A question already out is never
+    /// cancelled: its answer is cached by the item's text, which outlives any edit.
+    private func pumpPseudo() {
         let path = openPath
-        struct Summary: Decodable { let summary: String; let nodes: [PseudoNode]; let secs: Double?; let cached: Bool? }
-        pseudoTask = Task {
-            do {
-                let r = try await api.tool("pseudo.summarise", ["path": path, "ticket": ticket], as: Summary.self)
-                guard !Task.isCancelled, path == openPath, !dirty else { return }
-                let nodes = PseudoRanges.validate(r.nodes, within: 1, lines.count)
-                guard !nodes.isEmpty else { pseudoSource = "Claude's ranges didn't fit"; return }
-                pseudo = PseudoTree(summary: r.summary, nodes: nodes)
-                pseudoSource = "Claude · " + (r.cached == true ? "cached" : String(format: "%.0fs", r.secs ?? 0))
-            } catch {
-                guard !Task.isCancelled, path == openPath else { return }
-                pseudoSource = "Claude failed: \(String(error.localizedDescription.prefix(80)))"
+        while pseudoBusy < Tuning.Pseudo.parallel, let job = nextPseudoJob() {
+            pseudoBusy += 1
+            if case .item(let u) = job { pseudoInFlight.insert(u.code) }
+            Task { [weak self] in
+                await self?.ask(job, path: path)
+                guard let self else { return }
+                self.pseudoBusy -= 1
+                self.pumpPseudo()
             }
         }
+    }
+
+    private enum PseudoJob { case item(PseudoUnit), sections }
+
+    /// The next question: an item on screen, else the sections, else the item nearest the screen.
+    private func nextPseudoJob() -> PseudoJob? {
+        let top = Int(viewport.offset / Skin.codeLineH)
+        let visible = top...(top + max(1, Int(viewport.height / Skin.codeLineH)))
+        let next = PseudoUnits.ordered(pseudoQueue, visible: visible).first
+        if sectionsWanted, next.map({ !$0.lines.overlaps(visible) }) ?? true {
+            sectionsWanted = false
+            return .sections
+        }
+        guard let next else { return nil }
+        pseudoQueue.removeAll { $0 == next }
+        return .item(next)
+    }
+
+    private func ask(_ job: PseudoJob, path: String) async {
+        struct ItemArgs: Encodable { let path, ticket, code: String }
+        struct SectionArgs: Encodable { let path, ticket, items: String }
+        do {
+            switch job {
+            case .item(let u):
+                let r = try await api.tool("pseudo.summarise", ItemArgs(path: path, ticket: ticket, code: u.code), as: ItemPseudo.self)
+                pseudoMemo[u.code] = r
+            case .sections:
+                let listing = pseudoListing
+                sectionsMemo[listing] = try await api.tool("pseudo.sections", SectionArgs(path: path, ticket: ticket, items: listing), as: FileSections.self)
+            }
+        } catch {
+            if case .item = job, path == openPath { pseudoFailed += 1 }
+        }
+        if case .item(let u) = job { pseudoInFlight.remove(u.code) }
+        guard path == openPath else { return }
+        assemblePseudo()
     }
 
     // MARK: Debug

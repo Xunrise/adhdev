@@ -43,7 +43,9 @@ final class OverlayHost<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// Draws the pseudocode marks at their line and column, in the code's font and coloured like code. Lets every click through.
+/// Draws the pseudocode marks at their line and column, in the code's font and coloured like code. A mark wider than the
+/// editor wraps onto the rows of the run it stands over and ends in … on the last one, so nothing runs past the right
+/// edge, whatever the window's width. Lets every click through.
 final class PseudoInkView: NSView {
     var marks: [PseudoLayout.Mark] = [] { didSet { needsDisplay = true } }
     weak var textView: CodeTextView?
@@ -52,19 +54,26 @@ final class PseudoInkView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let tv = textView else { return }
-        let x0 = tv.textContainerOrigin.x + (tv.textContainer?.lineFragmentPadding ?? 0)
+        let pad = tv.textContainer?.lineFragmentPadding ?? 0
+        let x0 = tv.textContainerOrigin.x + pad
+        // Where the code's own lines end in …: the text container's right edge.
+        let right = tv.textContainerOrigin.x + (tv.textContainer?.size.width ?? tv.bounds.width) - pad
         for m in marks {
             let row = tv.rowRect(line: m.line)
-            guard row.intersects(dirtyRect) else { continue }
-            let s = Self.attributed(m)
             let x = x0 + CGFloat(m.col) * Skin.codeCharW
-            let size = s.size()
+            let width = right - x
+            guard width > Skin.codeCharW, row.intersects(dirtyRect) || row.offsetBy(dx: 0, dy: row.height * CGFloat(m.rows - 1)).intersects(dirtyRect) else { continue }
+            let s = Self.attributed(m, rowHeight: row.height)
+            let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
+            let most = row.height * CGFloat(max(1, m.rows))
+            let fit = s.boundingRect(with: NSSize(width: width, height: most), options: options)
+            let height = min(most, max(row.height, (fit.height / row.height).rounded(.up) * row.height))
             // A backing as wide as the text, so the blurred code does not show through the letters.
             if m.style != .note, m.style != .outline {
                 NSColor(Skin.bg).withAlphaComponent(Tuning.Veil.markCover).setFill()
-                NSRect(x: x - 3, y: row.minY + 1, width: min(size.width + 6, bounds.width - x), height: row.height - 2).fill()
+                NSRect(x: x - 3, y: row.minY + 1, width: min(fit.width, width) + 6, height: height - 2).fill()
             }
-            s.draw(at: NSPoint(x: x, y: row.minY + (row.height - size.height) / 2))
+            s.draw(with: NSRect(x: x, y: row.minY, width: width, height: height), options: options)
         }
     }
 
@@ -79,16 +88,26 @@ final class PseudoInkView: NSView {
         return NSColor(c)
     }
 
+    /// The mark's text, one row per line of the editor and wrapped at word ends.
+    static func attributed(_ m: PseudoLayout.Mark, rowHeight: CGFloat) -> NSAttributedString {
+        let s = NSMutableAttributedString(attributedString: attributed(m))
+        let p = NSMutableParagraphStyle()
+        p.minimumLineHeight = rowHeight
+        p.maximumLineHeight = rowHeight
+        p.lineBreakMode = .byWordWrapping
+        let font = m.style == .section ? Skin.nsMono(12.5, .bold) : Skin.codeNS
+        s.addAttributes([.paragraphStyle: p, .baselineOffset: (rowHeight - (font.ascender - font.descender)) / 2], range: NSRange(location: 0, length: s.length))
+        return s
+    }
+
     static func attributed(_ m: PseudoLayout.Mark) -> NSAttributedString {
         let font = Skin.codeNS
         switch m.style {
         case .section:
             return NSAttributedString(string: m.text, attributes: [.font: Skin.nsMono(12.5, .bold), .foregroundColor: NSColor(Skin.ink)])
-        case .outline:
-            return NSAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.dim)])
         case .note:
             return NSAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.amber)])
-        case .head, .step:
+        case .head, .step, .outline:
             let s = NSMutableAttributedString(string: m.text, attributes: [.font: font, .foregroundColor: NSColor(Skin.soft)])
             for span in PseudoInk.spans(m.text) { s.addAttribute(.foregroundColor, value: color(span.kind), range: span.range) }
             // A head's outline, after the two spaces that part it from the declaration.
