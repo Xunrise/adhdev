@@ -157,6 +157,25 @@ struct SpotNamingTests {
     @Test func aPropertyInitialisedByACallIsNotAMethod() {
         #expect(Spots.function(at: 2, in: "private let x = foo(1)\nlet y = 2") == nil)
     }
+
+    @Test func rustSymbolsComeFromTheOutlineSoConstantsAndTypesCount() {
+        let rust = "pub struct Recent {\n    pub run: fn(i32) -> i32,\n}\n\npub const TOOLS: &[u8] = &[\n    1,\n];\n\nfn load() {\n    x();\n}\n"
+        #expect(Spots.symbol(at: 2, in: rust, path: "a.rs") == "Recent")
+        #expect(Spots.symbol(at: 6, in: rust, path: "a.rs") == "TOOLS")
+        #expect(Spots.symbol(at: 10, in: rust, path: "a.rs") == "load")
+        #expect(Spots.symbol(at: 1, in: "// c\nfn f() {}", path: "a.rs") == nil)
+        #expect(Spots.symbol(at: 4, in: code, path: "a.swift") == Spots.function(at: 4, in: code))
+    }
+
+    @Test func aStructFieldOfFunctionPointerTypeIsNotAMethod() {
+        #expect(Spots.function(at: 2, in: "pub run: fn(i32) -> i32,\nlet y = 2") == nil)
+    }
+
+    @Test func aConstantWithATupleTypeOrAVisibilityScopeIsNotAMethod() {
+        #expect(Spots.function(at: 2, in: "const PANE_KEY: (&str, &str) = (\"key\", \"k\");\nlet y = 2") == nil)
+        #expect(Spots.function(at: 2, in: "pub(crate) const MAX: usize = 3;\nlet y = 2") == nil)
+        #expect(Spots.function(at: 2, in: "public void run(int n) {\n  x()") == "run")
+    }
 }
 
 struct SpotAgeTests {

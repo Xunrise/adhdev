@@ -97,6 +97,14 @@ public struct Spots: Equatable, Sendable {
         return nil
     }
 
+    /// What the panel and the header say after "›": the nearest item at or above `line` (1-based). Rust and Java come
+    /// from the syntax outline, so a constant, a struct or an impl counts; other files fall back to `function(at:in:)`.
+    public static func symbol(at line: Int, in text: String, path: String) -> String? {
+        let outline = Syntax.outline(text, path: path)
+        guard !outline.isEmpty else { return function(at: line, in: text) }
+        return Syntax.enclosing(line: line - 1, in: outline)?.name
+    }
+
     private static func declared(_ t: String) -> String? {
         for key in ["fn ", "func ", "def "] {
             guard let r = t.range(of: key), t[..<r.lowerBound].split(separator: " ").map(String.init).allSatisfy(Self.modifiers.contains) else { continue }
@@ -104,8 +112,10 @@ public struct Spots: Equatable, Sendable {
             if !name.isEmpty { return String(name) }
         }
         let words = t.split(separator: " ")
-        guard words.count >= 2, Self.modifiers.contains(String(words[0])), let paren = t.firstIndex(of: "("), !t[..<paren].contains("=") else { return nil }
-        return t[..<paren].split(separator: " ").last.map(String.init)
+        guard words.count >= 2, Self.modifiers.contains(String(words[0])), let paren = t.firstIndex(of: "("), !t[..<paren].contains("="), !t[..<paren].contains(":"),
+              let name = t[..<paren].split(separator: " ").last, !Self.modifiers.contains(String(name)),
+              t[..<paren].last != " ", name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { return nil }
+        return String(name)
     }
 
     private static let modifiers: Set<String> = [

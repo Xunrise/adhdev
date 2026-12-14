@@ -35,6 +35,9 @@ enum Skin {
     static let hud = Color(hex: 0x1c202a).opacity(0xdb / 255)
     /// Behind a HUD: the window dimmed.
     static let scrim = Color(hex: 0x03050a).opacity(0xb8 / 255)
+    /// Behind the ⌃Tab panel, which sits over the code you are leaving: the window dimmed less.
+    static let scrimLight = Color(hex: 0x03050a).opacity(0.55)
+
     /// File-type tints in the file tree.
     static let tintSwift = Color(hex: 0xf0814f)
     static let tintRust = Color(hex: 0xdea584)
@@ -162,6 +165,24 @@ enum Skin {
         case .comment: dim
         case .macro, .attribute: amber
         case .function, .type, .number, .lifetime: ink
+        }
+    }
+
+    /// An SF Symbol and tint by file kind, for the lists that name files (spots, the tree).
+    static func fileIcon(_ path: String) -> (symbol: String, tint: Color) {
+        let name = (path as NSString).lastPathComponent.lowercased()
+        switch (name as NSString).pathExtension {
+        case "swift": return ("swift", Color(hex: 0xf0814f))
+        case "rs": return ("gearshape.2", Color(hex: 0xdea584))
+        case "ts", "tsx", "js", "jsx", "mjs": return ("curlybraces", Color(hex: 0xe8c547))
+        case "py": return ("chevron.left.forwardslash.chevron.right", Color(hex: 0x6fa8dc))
+        case "json", "toml", "yml", "yaml", "plist", "lock": return ("slider.horizontal.3", soft)
+        case "md", "txt": return ("doc.text", soft)
+        case "sh", "zsh": return ("terminal", green)
+        case "html", "css": return ("globe", Color(hex: 0x6fa8dc))
+        case "png", "jpg", "svg", "icns": return ("photo", Color(hex: 0xb48ead))
+        case "sql": return ("cylinder", Color(hex: 0x6fa8dc))
+        default: return (name.hasPrefix(".") ? "eye.slash" : "doc", dim)
         }
     }
 
