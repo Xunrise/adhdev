@@ -112,6 +112,12 @@ public enum Tuning {
         public static let pickerRows = 60
     }
 
+    /// The workbench shell: Plan · Code · Review.
+    public enum Shell {
+        /// Tickets the ⌥Tab switcher offers at most.
+        public static let switcherLimit = 6
+    }
+
     /// The editor's vim layer.
     public enum Vim {
         /// Lines ⌃f and ⌃b keep from the page they leave.

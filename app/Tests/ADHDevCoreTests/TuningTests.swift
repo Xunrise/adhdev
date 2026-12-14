@@ -92,6 +92,11 @@ struct TuningTests {
         #expect([Tuning.Cozy.manageResponse, Tuning.Cozy.manageDamping, Tuning.Cozy.manageStagger] == [0.75, 1, 0.1])
     }
 
+    @Test func shell() {
+        typealias T = Tuning.Shell
+        #expect(T.switcherLimit == 6)
+    }
+
     @Test func tree() {
         typealias T = Tuning.Tree
         #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [196, 22, 12, 12])
