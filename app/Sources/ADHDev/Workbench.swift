@@ -648,7 +648,7 @@ final class WorkbenchModel {
     // MARK: Debug
 
     #if DEBUG
-    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<file[:line]>,…` opens those one second apart (what the spots remember).
+    /// `ADHDEV_WB_CARET=<line>[:<col>]` (1-based) puts the caret there; `ADHDEV_WB_RUN=<unit|check|test|lint>` runs once; `ADHDEV_WB_ZOOM=<1-4>` sets the zoom (⌘1 to ⌘4); `ADHDEV_WB_TOGGLE=<rows>` and `ADHDEV_WB_EDIT=<row>` click and double-click pseudo rows; `ADHDEV_WB_DEFINE=1` goes to the definition at the caret; `ADHDEV_WB_OPEN=<file[:line]>,…` opens those one second apart (what the spots remember), or `ADHDEV_WB_OPEN_GAP=<seconds>` apart.
     private func applyDebug(_ env: [String: String]) {
         if let c = env["ADHDEV_WB_CARET"] {
             let p = c.split(separator: ":").compactMap { Int($0) }
@@ -672,7 +672,7 @@ final class WorkbenchModel {
         if let list = env["ADHDEV_WB_OPEN"]?.split(separator: ",") {
             Task {
                 for f in list {
-                    try? await Task.sleep(for: .seconds(1))
+                    try? await Task.sleep(for: .seconds(Double(env["ADHDEV_WB_OPEN_GAP"] ?? "1") ?? 1))
                     let p = f.split(separator: ":")
                     jump(to: String(p[0]), line: (p.count > 1 ? Int(p[1]) ?? 1 : 1) - 1, character: 0)
                 }

@@ -26,7 +26,8 @@ import SwiftUI
 ///   and a space waits 1.5 s;
 /// - `ADHDEV_SNAP_WS=1` writes the window server's copy of this app's own window (`screencapture -l`, read-only) instead of
 ///   `cacheDisplay`, which keeps layer effects like the blur; the headless window then is 1 % opaque instead of 0 (a fully
-///   transparent window cannot be captured).
+///   transparent window cannot be captured). At 1 % the captured colours keep only a few levels; `ADHDEV_SNAP_WS=2` keeps
+///   the window opaque and moves it far off every screen instead, so the capture has its real colours.
 @MainActor
 enum DebugHooks {
     private static var timer: Timer?
@@ -60,8 +61,11 @@ enum DebugHooks {
         NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in
             guard let w = n.object as? NSWindow else { return }
             MainActor.assumeIsolated {
-                let alpha: CGFloat = ProcessInfo.processInfo.environment["ADHDEV_SNAP_WS"].flatMap { Double($0) }.map { CGFloat($0 < 1 ? $0 : 0.01) } ?? 0
+                let ws = ProcessInfo.processInfo.environment["ADHDEV_SNAP_WS"].flatMap { Double($0) }
+                let alpha: CGFloat = ws.map { CGFloat($0 == 2 ? 1 : $0 < 1 ? $0 : 0.01) } ?? 0
                 if w.alphaValue != alpha { w.alphaValue = alpha }
+                // Off every screen, so an opaque window still takes nothing from the user's.
+                if ws == 2, w.frame.minX > -20000 { w.setFrameOrigin(NSPoint(x: -30000, y: w.frame.minY)) }
                 if !w.ignoresMouseEvents { w.ignoresMouseEvents = true }
             }
         }
