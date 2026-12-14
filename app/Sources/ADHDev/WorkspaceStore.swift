@@ -18,6 +18,9 @@ final class WorkspaceStore {
     var ladderShown = false
     /// Each ticket's repo on disk, for the switcher's previews.
     private(set) var roots: [String: URL] = [:]
+    /// Each unit's chosen repo (a repo name or a folder path); a unit without one works in the automatic repo.
+    private(set) var repoChoice: [String: String] = [:]
+    private(set) var repoPicker: RepoPicker?
     private var shapes: [String: ShapeModel] = [:]
     private var trees: [String: TreeModel] = [:]
 
@@ -29,6 +32,7 @@ final class WorkspaceStore {
                 self?.pick(m)
             }
         }
+        keys.bind("␣o", "repo") { [weak self] _ in self?.openRepoPicker() }
         keys.bind("␣h", "who wrote it") { $0.model?.toggleWho() }
         // ␣f and - take the keys into the file tree; ␣g steps My path, Claude, Team in Review.
         keys.bind("␣f", "files") { [weak self] _ in self?.toggleTree() }
@@ -97,6 +101,41 @@ final class WorkspaceStore {
         tree(for: ticket).toggle(in: mode(ticket))
     }
 
+    // MARK: Repo picker
+
+    /// ␣o and the unit chip: which repo the unit on screen works in.
+    func openRepoPicker() {
+        guard repoPicker == nil, switcher == nil else { return }
+        let unit = active ?? NoTask.unit
+        Task {
+            let projects = (try? await API().tool("project.list", as: [ProjectInfo].self)) ?? []
+            repoPicker = RepoPicker.open(projects: projects, current: repoChoice[unit])
+        }
+    }
+
+    func moveRepoPicker(by step: Int) { repoPicker?.move(by: step) }
+    func cancelRepoPicker() { repoPicker = nil }
+
+    /// ⏎: the selected repo becomes the unit's; "Choose folder…" asks for one.
+    func commitRepoPicker() {
+        guard let item = repoPicker?.selected else { return }
+        repoPicker = nil
+        let unit = active ?? NoTask.unit
+        switch item {
+        case .automatic: repoChoice[unit] = nil
+        case .project(_, let repo, _): repoChoice[unit] = repo
+        case .folder:
+            #if DEBUG
+            if let dir = ProcessInfo.processInfo.environment["ADHDEV_PICK_DIR"] { repoChoice[unit] = dir; return }
+            #endif
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.prompt = "Work here"
+            if panel.runModal() == .OK, let url = panel.url { repoChoice[unit] = url.path }
+        }
+    }
+
     // MARK: ⌥Tab
 
     /// ⌥Tab: opens the switcher on the previous ticket, or moves along it.
@@ -136,6 +175,19 @@ enum ShellKeys {
             guard ws.switcher != nil, !flags.contains(.option) else { return false }
             if let key = ws.commitSwitch() { nav.go(.workbench(key)) }
             return false
+        }
+        if ws.repoPicker != nil {
+            let ctrl = flags == .control, ch = e.charactersIgnoringModifiers ?? ""
+            switch (e.keyCode, ch) {
+            case (53, _): ws.cancelRepoPicker()
+            case (36, _): ws.commitRepoPicker()
+            case (125, _), (_, "j") where flags.isEmpty || ctrl, (_, "n") where ctrl: ws.moveRepoPicker(by: 1)
+            case (126, _), (_, "k") where flags.isEmpty || ctrl, (_, "p") where ctrl: ws.moveRepoPicker(by: -1)
+            case (_, "G"): ws.moveRepoPicker(by: .max / 2)
+            case (_, "g"): ws.moveRepoPicker(by: .min / 2)
+            default: break
+            }
+            return true
         }
         if ws.switcher != nil {
             switch e.keyCode {

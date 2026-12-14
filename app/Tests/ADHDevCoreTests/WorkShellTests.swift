@@ -112,4 +112,27 @@ struct WorkShellTests {
         let s = try #require(Switcher.open(current: "A-1", mru: ["A-1"], recent: ["A-2", NoTask.unit]))
         #expect(s.items == ["A-1", "A-2", NoTask.unit])
     }
+
+    @Test func tilesFitOnlyWhenTheWindowIsWideEnough() {
+        // 6 tiles: 5 × 290 + 320 + 5 × 10 gaps = 1820, plus 36 padding and 48 margin.
+        #expect(Switcher.tilesFit(count: 6, width: 1904))
+        #expect(!Switcher.tilesFit(count: 6, width: 1903))
+        #expect(Switcher.tilesFit(count: 2, width: 704))
+        #expect(!Switcher.tilesFit(count: 3, width: 1003))
+        #expect(Switcher.tilesFit(count: 0, width: 0))
+    }
+
+    @Test func theRepoPickerListsAutomaticThenProjectsWithARepoThenFolder() {
+        let a = ProjectInfo(name: "Alpha", repo: "alpha", repoPath: "/r/alpha")
+        let none = ProjectInfo(name: "Inbox")
+        let half = ProjectInfo(name: "Half", repo: "half")   // no path: nothing to open
+        var p = RepoPicker.open(projects: [none, a, half], current: nil)
+        #expect(p.items == [.automatic, .project(name: "Alpha", repo: "alpha", path: "/r/alpha"), .folder])
+        #expect(p.selected == .automatic)
+        p.move(by: 1); #expect(p.selected.choice == "alpha")
+        p.move(by: 5); #expect(p.selected == .folder)
+        p.move(by: -9); #expect(p.selected == .automatic)
+        #expect(RepoPicker.open(projects: [a], current: "alpha").selected.choice == "alpha")
+        #expect(RepoPicker.label("/Users/me/code/x") == "x" && RepoPicker.label("alpha") == "alpha")
+    }
 }

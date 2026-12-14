@@ -41,6 +41,7 @@ final class WorkbenchModel {
     /// No task, and no project has a repo to explore.
     private(set) var noRepo = false
     private(set) var repoName = ""
+    @ObservationIgnored private var loadedChoice: String?
     private(set) var title: String?
     /// The ticket's body: Plan shows it as the goal.
     private(set) var brief: String?
@@ -226,16 +227,30 @@ final class WorkbenchModel {
     // MARK: Loading
 
     /// `recentProjects`: the projects of the tickets worked on lately, newest first; No task explores the first one's repo.
-    func load(ticket unit: String, recentProjects: [String] = []) async {
-        guard self.unit != unit else { return }
+    /// `choice`: the repo the unit was told to work in (a repo name or an absolute folder), over the automatic one.
+    func load(ticket unit: String, recentProjects: [String] = [], choice: String? = nil) async {
+        guard self.unit != unit || loadedChoice != choice else { return }
         stop()
         self.unit = unit
         self.ticket = unit
+        loadedChoice = choice
         noRepo = false
         error = nil
         do {
             let repo: String
-            if unit == NoTask.unit {
+            if let choice {
+                // A chosen repo: the daemon's tools take `repo:<name or folder>` in the unit's place.
+                if unit != NoTask.unit {
+                    let detail = try await api.tool("ticket.get", ["key": unit], as: TicketDetail.self)
+                    title = detail.title
+                    brief = detail.body
+                    project = detail.project
+                } else {
+                    title = "No task"
+                }
+                repo = choice
+                ticket = NoTask.key(repo: choice)
+            } else if unit == NoTask.unit {
                 let projects = try await api.tool("project.list", as: [ProjectInfo].self)
                 guard let name = NoTask.repo(recentProjects: recentProjects, projects: projects) else { noRepo = true; return }
                 repo = name
@@ -248,8 +263,8 @@ final class WorkbenchModel {
                 brief = detail.body
                 project = detail.project
             }
-            repoName = repo
-            guard let path = try await api.repos().first(where: { $0.name == repo })?.path else {
+            repoName = RepoPicker.label(repo)
+            guard let path = repo.hasPrefix("/") ? repo : try await api.repos().first(where: { $0.name == repo })?.path else {
                 throw APIError.server(status: 404, message: "repo \(repo) has no path")
             }
             root = URL(fileURLWithPath: path)

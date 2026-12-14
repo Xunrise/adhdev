@@ -412,3 +412,15 @@ struct SyntaxOutlineTests {
         #expect(Syntax.enclosing(line: 30, in: s)?.name == "b")
     }
 }
+
+struct VisitPathsTests {
+    @Test func eachModeKeepsItsOwnPath() {
+        var p = VisitPaths()
+        p.record(mode: .code, path: "src/main.rs", line: 0, symbols: [])
+        p.record(mode: .code, path: "src/lib.rs", line: 0, symbols: [])
+        p.record(mode: .review, path: "src/util/fmt.rs", line: 0, symbols: [])
+        #expect(p[.review].visits.map(\.path) == ["src/util/fmt.rs"])
+        #expect(p[.code].visits.map(\.path) == ["src/main.rs", "src/lib.rs"])
+        #expect(p[.plan].visits.isEmpty)
+    }
+}

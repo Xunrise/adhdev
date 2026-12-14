@@ -291,3 +291,16 @@ public struct VisitPath: Equatable, Sendable {
         }
     }
 }
+
+/// One `VisitPath` per mode: Code and Review each walk the ticket on their own, and only Review draws its path.
+public struct VisitPaths: Equatable, Sendable {
+    private var byMode: [WorkMode: VisitPath] = [:]
+
+    public init() {}
+
+    public subscript(mode: WorkMode) -> VisitPath { byMode[mode] ?? VisitPath() }
+
+    public mutating func record(mode: WorkMode, path: String, line: Int, symbols: [Syntax.Symbol]) {
+        byMode[mode, default: VisitPath()].record(path: path, line: line, symbols: symbols)
+    }
+}

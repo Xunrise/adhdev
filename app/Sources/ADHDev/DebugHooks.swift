@@ -154,6 +154,11 @@ extension DebugHooks {
                     }
                 }
                 if s.first?.isUppercase == true { flags.insert(.shift) }
+                if c == "&" {
+                    // ⌥ up: a flagsChanged event cannot be made with keyEvent, so it comes from a CGEvent with no flags.
+                    if let cg = CGEvent(source: nil) { cg.type = .flagsChanged; cg.flags = []; if let e = NSEvent(cgEvent: cg) { NSApp.postEvent(e, atStart: false) } }
+                    continue
+                }
                 for t in types {
                     if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: w.windowNumber,
                                                 context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: code) {
