@@ -77,6 +77,45 @@ fn summarise_with(conn: &Connection, bin: &str, file: &Path, timeout: Duration) 
     Ok(v)
 }
 
+const REWRITE_TIMEOUT: Duration = Duration::from_secs(240);
+const REWRITE_SCHEMA: &str = r##"{"type":"object","properties":{"code":{"type":"string"},"steps":{"type":"array","items":{"type":"object","properties":{"start":{"type":"integer"},"end":{"type":"integer"},"text":{"type":"string"},"depth":{"type":"integer"}},"required":["start","end","text","depth"]}}},"required":["code","steps"]}"##;
+
+/// The reader changed the pseudocode of one function; Claude rewrites the function to match. Args: `path`, `ticket`,
+/// `text` (the buffer), `start` and `end` (1-based lines of the function), `pseudo` (the function's pseudocode as the
+/// reader now has it, one step per line, `>` marking the changed lines), `model` (sonnet by default).
+/// Returns {code, steps, secs}: the new text of those lines and its steps, counted in that text.
+pub fn rewrite(conn: &Connection, a: &Value) -> Result<Value> {
+    rewrite_with(&panes::claude_bin()?, &resolve(conn, a)?, a, REWRITE_TIMEOUT)
+}
+
+fn rewrite_prompt(file: &Path, start: usize, end: usize, pseudo: &str) -> String {
+    format!(
+        "The file {} is on stdin with line numbers (`N| `). Lines {start} to {end} are one function. Its pseudocode, as the reader now wants it, one step per line (lines starting with `>` are the ones the reader changed):\n\n{pseudo}\n\nRewrite lines {start} to {end} so the function does what this pseudocode says. Change only what the changed steps require; keep names, style, indentation and comments otherwise. If the change needs a new parameter, a new import or a change elsewhere, do only what fits inside these lines and say nothing. Return `code`: the complete new text of those lines, without line numbers or code fences. Return `steps`: the function's pseudocode for the new code, one entry per step, with `start` and `end` counted in the returned code (1 = its first line), covering the body; use the reader's wording verbatim for every step, and `depth` 1 for an outcome of the step above.",
+        file.display()
+    )
+}
+
+fn rewrite_with(bin: &str, file: &Path, a: &Value, timeout: Duration) -> Result<Value> {
+    let text = crate::tools::str_arg(a, "text")?;
+    let pseudo = crate::tools::str_arg(a, "pseudo")?;
+    let (start, end) = (a["start"].as_u64().unwrap_or(0) as usize, a["end"].as_u64().unwrap_or(0) as usize);
+    let numbered: String = text.lines().enumerate().map(|(i, l)| format!("{}| {l}\n", i + 1)).collect();
+    let prompt = rewrite_prompt(file, start, end, &pseudo);
+    let model = crate::tools::opt_str(a, "model").unwrap_or_else(|| "sonnet".into());
+    let args = ["--setting-sources", "project", "--strict-mcp-config", "--output-format", "json", "--json-schema", REWRITE_SCHEMA, prompt.as_str()];
+    let t = Instant::now();
+    let out = run_claude(&model, bin, &args, &numbered, file.parent(), timeout)?;
+    let reply: Value = serde_json::from_str(&out).map_err(|e| anyhow!("claude replied with non-JSON: {e}"))?;
+    let v = &reply["structured_output"];
+    let Some(code) = v["code"].as_str() else { bail!("claude returned no code: {}", reply["result"]) };
+    let lines = code.lines().count() as i64;
+    let steps: Vec<&Value> = v["steps"]
+        .as_array()
+        .map(|s| s.iter().filter(|s| matches!((s["start"].as_i64(), s["end"].as_i64()), (Some(b), Some(e)) if 1 <= b && b <= e && e <= lines)).collect())
+        .unwrap_or_default();
+    Ok(json!({"code": code, "steps": steps, "secs": t.elapsed().as_secs_f64()}))
+}
+
 /// The wire shape the app reads: a section is a node titled by `summary`, its items are children with a `head` and the
 /// outline as `summary`, their steps are children with a `depth`.
 fn nodes(sections: &Value) -> Value {
@@ -243,6 +282,36 @@ mod tests {
         let t = Instant::now();
         let e = summarise_with(&c, &bin, &file, Duration::from_millis(300)).unwrap_err();
         assert!(e.to_string().contains("timed out") && t.elapsed() < Duration::from_secs(4), "{e}");
+    }
+
+    #[test]
+    fn a_rewrite_returns_the_code_and_only_the_steps_inside_it() {
+        let d = Dir::new();
+        let bin = fake(&d, r#"printf %s '{"result":"","structured_output":{"code":"fn a() {\n    b();\n}","steps":[{"start":2,"end":2,"text":"call b","depth":0},{"start":2,"end":9,"text":"too long","depth":0},{"start":0,"end":1,"text":"zero","depth":0}]}}'"#);
+        let a = json!({"text": "fn a() {}\n", "start": 1, "end": 1, "pseudo": "> call b"});
+        let v = rewrite_with(&bin, &d.path().join("a.rs"), &a, Duration::from_secs(10)).unwrap();
+        assert_eq!(v["code"], "fn a() {\n    b();\n}");
+        assert_eq!(v["steps"].as_array().unwrap().len(), 1);
+        assert_eq!(v["steps"][0]["text"], "call b");
+    }
+
+    #[test]
+    fn a_rewrite_without_code_or_json_errors() {
+        let d = Dir::new();
+        let a = json!({"text": "x\n", "start": 1, "end": 1, "pseudo": "p"});
+        let f = d.path().join("a.rs");
+        let t = Duration::from_secs(10);
+        let bin = fake(&d, "echo 'not json'");
+        assert!(rewrite_with(&bin, &f, &a, t).unwrap_err().to_string().contains("non-JSON"));
+        let bin = fake(&d, r#"echo '{"result":"no"}'"#);
+        assert!(rewrite_with(&bin, &f, &a, t).unwrap_err().to_string().contains("no code"));
+        assert!(rewrite_with(&bin, &f, &json!({"text": "x"}), t).is_err(), "pseudo is required");
+    }
+
+    #[test]
+    fn the_rewrite_prompt_carries_the_range_and_the_pseudocode() {
+        let p = rewrite_prompt(Path::new("/r/a.rs"), 3, 9, "> swap instead of fail\nload");
+        assert!(p.contains("/r/a.rs") && p.contains("Lines 3 to 9") && p.contains("> swap instead of fail\nload"));
     }
 
     #[test]

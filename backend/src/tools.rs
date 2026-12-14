@@ -712,6 +712,12 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| crate::pseudo::summarise(&c.db()?, &a),
     },
     Tool {
+        name: "pseudo.rewrite",
+        desc: "Rewrites lines start..end (1-based) of the buffer `text` so the function does what `pseudo` says, the reader's edited pseudocode with `>` before changed lines. Returns {code, steps: [{start, end, text, depth}], secs}: the new text of those lines and its steps counted in that text. Calls `claude -p` (sonnet, 240 s; ADHD_CLAUDE overrides the binary)",
+        params: &[("path", "absolute file path, or relative to the ticket's repo"), ("ticket", "optional ticket key whose repo `path` is relative to"), ("text", "the buffer"), ("start", "first line of the function, 1-based"), ("end", "last line of the function, 1-based"), ("pseudo", "the function's pseudocode, one step per line, `>` before changed lines"), ("model", "optional claude model, sonnet by default")],
+        run: |c, a| crate::pseudo::rewrite(&c.db()?, &a),
+    },
+    Tool {
         name: "piece.add",
         desc: "Blur lines of a file as one piece, with Claude's one-line summary of them. `start` and `end` are 0-based lines of `text`, the lines as the editor shows them; the piece is found again later by its first line's text. Returns {id, start, end, first, summary, error?}: `summary` is empty when Claude failed (then `error` says why) and the piece is kept. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
         params: &[("ticket", "ticket key, whose repo the file is in"), ("path", "file path relative to the repo"), ("start", "first line, 0-based"), ("end", "last line, 0-based, inclusive"), ("text", "the lines start..end")],
@@ -1196,6 +1202,7 @@ mod tests {
             "wish.last_cycle",
             "code.provenance",
             "pseudo.summarise",
+            "pseudo.rewrite",
             "piece.add",
             "piece.list",
             "piece.delete",
