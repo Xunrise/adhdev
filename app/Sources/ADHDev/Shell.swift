@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 /// The window root: the top bar (unit chip, mode pill), the role band, the unit in its mode, the hint bar, and the
-/// ⌥Tab HUD over everything. A unit is a ticket; with none it is No task, whose only mode is Plan (the board).
+/// ⌥Tab HUD over everything. A unit is a ticket, or No task (`NoTask.unit`): Plan is the board, Code and Review explore a repo.
 struct Shell: View {
     @Environment(Navigator.self) private var nav
     @Environment(BoardStore.self) private var store
@@ -11,7 +11,7 @@ struct Shell: View {
     @Environment(SpotStore.self) private var spots
 
     var body: some View {
-        let unit = ShellUnit.of(ws.active, store: store)
+        let unit = ShellUnit.of(ws.active == NoTask.unit ? nil : ws.active, store: store)
         Group {
             // A fight fills the window, as it always has.
             if case .battle(let id) = nav.screen {
@@ -142,9 +142,7 @@ struct ShellTopBar: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
-            ModePill(current: ws.mode) { m in
-                if let t = ws.active { ws.setMode(m, for: t) } else if m == .plan { nav.go(.workbench(nil)) }
-            }
+            ModePill(current: ws.mode) { ws.pick($0) }
         }
         .frame(height: Skin.topbarH)
         .background(Skin.bar)
@@ -302,7 +300,7 @@ struct SwitcherHUD: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top, spacing: 10) {
                         ForEach(Array(s.items.enumerated()), id: \.element) { i, key in
-                            SwitcherTile(key: key, unit: ShellUnit.of(key, store: store), selected: i == s.index, current: key == ws.active)
+                            SwitcherTile(key: key, unit: ShellUnit.of(key == NoTask.unit ? nil : key, store: store), selected: i == s.index, current: key == ws.active)
                         }
                     }
                     HStack(spacing: 18) {

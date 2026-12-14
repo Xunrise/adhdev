@@ -85,4 +85,31 @@ struct WorkShellTests {
         w.setMode(.plan, for: "A-1")
         #expect(w.lastFocus("A-1") == "Last: planning")
     }
+
+    @Test func noTaskIsAUnitWithItsOwnPlacePerMode() {
+        var w = Workspace()
+        #expect(w.mode(of: NoTask.unit) == .code)
+        w.save(WorkState(file: "a.rs", line: 4), ticket: NoTask.unit, mode: .code)
+        w.save(WorkState(file: "b.rs"), ticket: NoTask.unit, mode: .review)
+        w.save(WorkState(file: "c.rs"), ticket: "A-1", mode: .code)
+        #expect(w.restore(ticket: NoTask.unit, mode: .code, files: ["a.rs", "b.rs"])?.line == 4)
+        #expect(w.restore(ticket: NoTask.unit, mode: .review, files: ["a.rs", "b.rs"])?.file == "b.rs")
+        w.enter(NoTask.unit)
+        #expect(w.mru == [NoTask.unit] && w.lastFocus(NoTask.unit) == "Last: code · a.rs, line 5")
+    }
+
+    @Test func noTaskExploresTheRepoOfTheMostRecentProjectThatHasOne() {
+        func p(_ n: String, _ repo: String?) -> ProjectInfo { ProjectInfo(name: n, repo: repo, repoPath: repo.map { "/r/" + $0 }) }
+        let projects = [p("a", "ra"), p("b", nil), p("c", "rc")]
+        #expect(NoTask.repo(recentProjects: ["b", "c", "a"], projects: projects) == "rc")
+        #expect(NoTask.repo(recentProjects: ["zzz"], projects: projects) == "ra")
+        #expect(NoTask.repo(recentProjects: [], projects: projects) == "ra")
+        #expect(NoTask.repo(recentProjects: ["b"], projects: [p("b", nil)]) == nil)
+        #expect(NoTask.key(repo: "ra") == "repo:ra")
+    }
+
+    @Test func noTaskIsOfferedByTheSwitcherAfterTheTickets() throws {
+        let s = try #require(Switcher.open(current: "A-1", mru: ["A-1"], recent: ["A-2", NoTask.unit]))
+        #expect(s.items == ["A-1", "A-2", NoTask.unit])
+    }
 }

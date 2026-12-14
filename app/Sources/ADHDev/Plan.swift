@@ -42,7 +42,7 @@ struct UnitsBoard: View {
 
     /// Tickets opened in this run, newest first; before any, the recent tickets in progress.
     private var open: [String] {
-        let mru = ws.workspace.mru
+        let mru = ws.workspace.mru.filter { $0 != NoTask.unit }
         let keys = mru.isEmpty ? store.recent.filter { $0.item.status == .doing }.compactMap { $0.item.ref.ticketKey } : mru
         return Array(keys.prefix(Tuning.Shell.switcherLimit))
     }

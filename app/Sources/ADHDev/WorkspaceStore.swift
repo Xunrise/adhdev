@@ -26,8 +26,7 @@ final class WorkspaceStore {
         for m in WorkMode.allCases {
             let key = String(m.leaderKey)
             keys.bind("␣" + key, m.label.lowercased(), whichKey: m == .plan ? .merged(key: "p c r", label: "plan code review") : .hidden) { [weak self] _ in
-                guard let self, let t = self.active else { return }
-                self.setMode(m, for: t)
+                self?.pick(m)
             }
         }
         keys.bind("␣h", "who wrote it") { $0.model?.toggleWho() }
@@ -46,6 +45,22 @@ final class WorkspaceStore {
     var mode: WorkMode { active.map(mode) ?? .plan }
 
     func setMode(_ mode: WorkMode, for ticket: String) { workspace.setMode(mode, for: ticket) }
+
+    /// Opens a unit's screen: a ticket's workbench, or the board for nil. Set by the app root.
+    @ObservationIgnored var navigate: ((String?) -> Void)?
+
+    /// The mode pill, ⌘1–3 and ␣p ␣c ␣r: the unit on screen goes to `mode`. With no ticket that is No task: its Plan is
+    /// the board, its Code and Review are the editor on a repo.
+    func pick(_ mode: WorkMode) {
+        let unit = active ?? NoTask.unit
+        if unit == NoTask.unit {
+            if mode == .plan { navigate?(nil); return }
+            setMode(mode, for: unit)
+            if active == nil { navigate?(unit) }
+        } else {
+            setMode(mode, for: unit)
+        }
+    }
 
     /// The workbench of `ticket` came on screen.
     func enter(_ ticket: String) {
@@ -87,7 +102,8 @@ final class WorkspaceStore {
     /// ⌥Tab: opens the switcher on the previous ticket, or moves along it.
     func switchStep(by step: Int, recent: [String]) {
         if switcher != nil { switcher?.advance(by: step); return }
-        switcher = Switcher.open(current: active, mru: workspace.mru, recent: recent)
+        // No task is always on offer, after the tickets.
+        switcher = Switcher.open(current: active, mru: workspace.mru, recent: Array(recent.prefix(Tuning.Shell.switcherLimit - 1)) + [NoTask.unit])
         if step < 0 { switcher?.advance(by: step) }
     }
 
@@ -108,6 +124,7 @@ enum ShellKeys {
 
     static func install(workspace: WorkspaceStore, store: BoardStore, nav: Navigator) {
         guard monitor == nil else { return }
+        workspace.navigate = { nav.go(.workbench($0)) }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { e in
             MainActor.assumeIsolated { handle(e, workspace: workspace, store: store, nav: nav) } ? nil : e
         }
@@ -131,8 +148,7 @@ enum ShellKeys {
         if flags == .command {
             let ch = e.charactersIgnoringModifiers ?? ""
             if let digit = Int(ch), let m = WorkMode.forDigit(digit) {
-                // With no task there is only Plan, the board.
-                if let ticket = ws.active { ws.setMode(m, for: ticket) } else if m == .plan { nav.go(.workbench(nil)) }
+                ws.pick(m)
                 return true
             }
             guard ws.active != nil else { return false }

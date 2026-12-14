@@ -10,6 +10,7 @@ struct WorkbenchScreen: View {
     @Environment(FightStore.self) private var fights
     @Environment(WorkspaceStore.self) private var ws
     @Environment(SpotStore.self) private var spots
+    @Environment(BoardStore.self) private var store
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
     /// The mode whose editor state is live, so a switch saves the right one.
@@ -26,6 +27,10 @@ struct WorkbenchScreen: View {
             ZStack {
                 if mode == .plan {
                     PlanTaskView(ticket: ticket, model: model, ladder: ladder, shape: ws.shape(for: ticket)) { startCode(at: $0) }
+                } else if model.noRepo {
+                    Text("No project has a repo yet, so there is nothing to explore. Give a project a repo and it shows up here.")
+                        .font(Skin.ui).foregroundStyle(Skin.dim).multilineTextAlignment(.center)
+                        .frame(width: Skin.editorW).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     editorArea
                 }
@@ -45,10 +50,10 @@ struct WorkbenchScreen: View {
             ws.enter(ticket)
             shownMode = ws.mode(ticket)
             ws.keys.bindBlur(allSharp: false)
-            await model.load(ticket: ticket)
+            await model.load(ticket: ticket, recentProjects: store.recent.map(\.project))
             ws.keys.bindWish(model.wish.active ? model.wish : nil)
             if let root = model.root { ws.remember(root: root, of: ticket) }
-            tree.attach(model, ticket: ticket)
+            tree.attach(model, ticket: model.ticket)
             tree.modeChanged(to: shownMode)
             restore(shownMode)
             // Spots start here, so the file `load` opened before the saved place came back is not remembered.
@@ -57,7 +62,8 @@ struct WorkbenchScreen: View {
             bindSpotKeys()
             tree.opened(model.openPath)
             ladder.onTick = { [model] in model.reloadFromDisk() }
-            await ladder.load(ticket: ticket)
+            // No task has no ladder: it is no ticket's unit of work.
+            if ticket != NoTask.unit { await ladder.load(ticket: ticket) }
             #if DEBUG
             applyDebug()
             #endif
@@ -106,7 +112,7 @@ struct WorkbenchScreen: View {
     /// Saves where the editor is for the ticket's mode; Plan has no editor.
     private func capture(_ mode: WorkMode) {
         // While a file is previewed, the editor shows it: the place to save is the kept file's.
-        guard mode != .plan, model.ticket == ticket, let place = ws.tree(for: ticket).keptPlace ?? model.place else { return }
+        guard mode != .plan, model.unit == ticket, let place = ws.tree(for: ticket).keptPlace ?? model.place else { return }
         ws.save(place, ticket: ticket, mode: mode)
     }
 

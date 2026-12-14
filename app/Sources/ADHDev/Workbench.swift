@@ -34,7 +34,12 @@ final class WorkbenchModel {
         var text: String { "\(path):\(diagnostic.line + 1):\(diagnostic.character + 1) \(diagnostic.message)" }
     }
 
+    /// The unit on screen (a ticket key or `NoTask.unit`) and the key the daemon's tools take for it: the same for a
+    /// ticket, `repo:<name>` for No task.
+    private(set) var unit = ""
     private(set) var ticket = ""
+    /// No task, and no project has a repo to explore.
+    private(set) var noRepo = false
     private(set) var repoName = ""
     private(set) var title: String?
     /// The ticket's body: Plan shows it as the goal.
@@ -207,19 +212,32 @@ final class WorkbenchModel {
 
     // MARK: Loading
 
-    func load(ticket: String) async {
-        guard self.ticket != ticket else { return }
+    /// `recentProjects`: the projects of the tickets worked on lately, newest first; No task explores the first one's repo.
+    func load(ticket unit: String, recentProjects: [String] = []) async {
+        guard self.unit != unit else { return }
         stop()
-        self.ticket = ticket
+        self.unit = unit
+        self.ticket = unit
+        noRepo = false
         error = nil
         do {
-            let detail = try await api.tool("ticket.get", ["key": ticket], as: TicketDetail.self)
-            repoName = detail.repo
-            title = detail.title
-            brief = detail.body
-            project = detail.project
-            guard let path = try await api.repos().first(where: { $0.name == detail.repo })?.path else {
-                throw APIError.server(status: 404, message: "repo \(detail.repo) has no path")
+            let repo: String
+            if unit == NoTask.unit {
+                let projects = try await api.tool("project.list", as: [ProjectInfo].self)
+                guard let name = NoTask.repo(recentProjects: recentProjects, projects: projects) else { noRepo = true; return }
+                repo = name
+                ticket = NoTask.key(repo: name)
+                title = "No task"
+            } else {
+                let detail = try await api.tool("ticket.get", ["key": unit], as: TicketDetail.self)
+                repo = detail.repo
+                title = detail.title
+                brief = detail.body
+                project = detail.project
+            }
+            repoName = repo
+            guard let path = try await api.repos().first(where: { $0.name == repo })?.path else {
+                throw APIError.server(status: 404, message: "repo \(repo) has no path")
             }
             root = URL(fileURLWithPath: path)
             wish.start(root: URL(fileURLWithPath: path), ticket: ticket, reload: { [weak self] in self?.cycleEnded() })

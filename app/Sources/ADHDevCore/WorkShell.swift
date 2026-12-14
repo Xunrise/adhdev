@@ -16,6 +16,23 @@ public enum WorkMode: Int, CaseIterable, Sendable {
     public static func forDigit(_ digit: Int) -> WorkMode? { allCases.first { $0.rawValue + 1 == digit } }
 }
 
+/// No task: the unit with no ticket. It has the three modes like any ticket (Plan is the board) and explores a repo.
+public enum NoTask {
+    /// Its id in `Workspace`, the switcher and the screen.
+    public static let unit = "none"
+
+    /// What the daemon's workbench tools take in place of a ticket key: a repo by name.
+    public static func key(repo: String) -> String { "repo:" + repo }
+
+    /// The repo No task explores: the project of the most recently active ticket that has one (`recentProjects`, newest
+    /// first), else the first project with a repo path. Nil when no project has one.
+    public static func repo(recentProjects: [String], projects: [ProjectInfo]) -> String? {
+        let withRepo = projects.filter { $0.repoPath != nil && $0.repo != nil }
+        for name in recentProjects { if let r = withRepo.first(where: { $0.name == name })?.repo { return r } }
+        return withRepo.first?.repo
+    }
+}
+
 /// Where a ticket's editor was left in one mode.
 public struct WorkState: Equatable, Sendable {
     public var file: String

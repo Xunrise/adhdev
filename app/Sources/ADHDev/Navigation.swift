@@ -77,7 +77,7 @@ final class Navigator {
     func go(_ s: Screen) {
         prepColumn = .pick
         if case .task(let ref) = s { onOpen?(ref) }
-        if case .workbench(let key?) = s { onOpen?("adhd:" + key) }
+        if case .workbench(let key?) = s, key != NoTask.unit { onOpen?("adhd:" + key) }
         guard s != screen else { return }
         back.append(screen)
         if back.count > Tuning.Feedback.historyLimit { back.removeFirst() }
