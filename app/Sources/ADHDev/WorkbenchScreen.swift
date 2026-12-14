@@ -44,6 +44,7 @@ struct WorkbenchScreen: View {
         .task(id: ticket) {
             ws.enter(ticket)
             shownMode = ws.mode(ticket)
+            ws.keys.bindBlur(allSharp: false)
             await model.load(ticket: ticket)
             if let root = model.root { ws.remember(root: root, of: ticket) }
             tree.attach(model, ticket: ticket)
@@ -60,6 +61,7 @@ struct WorkbenchScreen: View {
             applyDebug()
             #endif
         }
+        .onChange(of: model.veilState.all) { _, all in ws.keys.bindBlur(allSharp: all) }
         .onChange(of: ws.mode(ticket)) { _, new in
             guard new != shownMode else { return }
             capture(shownMode)
@@ -193,6 +195,8 @@ struct WorkbenchScreen: View {
             }
             if model.dirty { Text("● unsaved · ⌘S").font(Skin.caption).foregroundStyle(Skin.faint) }
             Spacer()
+            // Where the summaries came from: Claude, its cache, or the indentation standing in.
+            if !model.veilState.all, !model.pseudoSource.isEmpty { Text(model.pseudoSource).font(Skin.caption).foregroundStyle(Skin.faint).lineLimit(1) }
             if model.showWho {
                 HStack(spacing: 8) {
                     HStack(spacing: 3) { Rectangle().fill(Skin.blue).frame(width: 2, height: 10); Text("Claude") }

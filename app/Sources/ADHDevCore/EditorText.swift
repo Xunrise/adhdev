@@ -13,6 +13,16 @@ public enum TextLines {
         return out
     }
 
+    /// The lines a mouse drag covered, as visual line mode takes them: the line the drag began on (`start`, an offset)
+    /// and the line it ended on. `selection` is the text it selected, as offsets; a selection that ends at the very
+    /// start of a line does not include that line.
+    public static func dragged(selection: Range<Int>, from start: Int, starts: [Int]) -> (anchor: Int, caret: Int) {
+        let first = line(containing: selection.lowerBound, starts: starts)
+        let last = line(containing: max(selection.lowerBound, selection.upperBound - 1), starts: starts)
+        let anchor = line(containing: start, starts: starts)
+        return (anchor, anchor == first ? last : first)
+    }
+
     /// The line an offset is on, by binary search; `starts` is never empty.
     public static func line(containing offset: Int, starts: [Int]) -> Int {
         var lo = 0, hi = starts.count - 1
