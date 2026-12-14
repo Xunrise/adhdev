@@ -124,6 +124,8 @@ const MIGRATIONS: &[&str] = &[
     "CREATE TABLE pieces(id INTEGER PRIMARY KEY, repo TEXT NOT NULL, path TEXT NOT NULL, first_line TEXT NOT NULL,
        start_line INTEGER NOT NULL, end_line INTEGER NOT NULL, summary TEXT NOT NULL DEFAULT '', created TEXT NOT NULL);
      CREATE INDEX pieces_file ON pieces(repo, path);",
+    // v19: Claude's one-line notes on focus-lane cards, keyed by a hash of the prompt version, the card and (for task notes) the ticket
+    "CREATE TABLE lane_cache(hash TEXT PRIMARY KEY, prompt_version TEXT NOT NULL, json TEXT NOT NULL, created TEXT NOT NULL);",
 ];
 
 pub fn open(path: &Path) -> Result<Connection> {
@@ -341,6 +343,23 @@ mod tests {
         assert!(c
             .execute("INSERT INTO pseudo_cache(hash, prompt_version, json, created) VALUES('h','1','{}','x')", [])
             .is_err());
+        let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(v, MIGRATIONS.len());
+    }
+
+    #[test]
+    fn v19_adds_the_lane_cache_to_a_v18_database() {
+        let d = tempdir::Dir::new();
+        let path = d.path().join("old.db");
+        let c = Connection::open(&path).unwrap();
+        for (i, sql) in MIGRATIONS.iter().take(18).enumerate() {
+            c.execute_batch(&format!("BEGIN;{sql};PRAGMA user_version={};COMMIT;", i + 1)).unwrap();
+        }
+        drop(c);
+        let c = open(&path).unwrap();
+        let ins = "INSERT INTO lane_cache(hash, prompt_version, json, created) VALUES('h','1','{}','x')";
+        c.execute(ins, []).unwrap();
+        assert!(c.execute(ins, []).is_err());
         let v: usize = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         assert_eq!(v, MIGRATIONS.len());
     }

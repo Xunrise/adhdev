@@ -712,6 +712,12 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| crate::pseudo::summarise(&c.db()?, &a),
     },
     Tool {
+        name: "lanes.summarise",
+        desc: "Claude's one-line notes for the cards of the focus lanes (code that calls, is called by or tests the `symbol` in focus), in one call for the cards not cached. `what` is cached per card; `task`, a note on why the card matters for the ticket, per card and the ticket's title and body. Returns {cards: [{id, what, task?}], secs, cached}: `cached` counts the cards answered without Claude; ids Claude invents are dropped; errors on a timeout (90 s) or a reply without `cards`. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
+        params: &[("ticket", "ticket key, whose title and body the task notes are for (none: no task notes)"), ("symbol", "the function in focus"), ("cards", "[{id, relation, code}]: a short id, how it relates to the symbol, its code")],
+        run: |c, a| crate::lanes::summarise(&c.db()?, &a),
+    },
+    Tool {
         name: "piece.add",
         desc: "Blur lines of a file as one piece, with Claude's one-line summary of them. `start` and `end` are 0-based lines of `text`, the lines as the editor shows them; the piece is found again later by its first line's text. Returns {id, start, end, first, summary, error?}: `summary` is empty when Claude failed (then `error` says why) and the piece is kept. Calls `claude -p` (ADHD_CLAUDE overrides the binary)",
         params: &[("ticket", "ticket key, whose repo the file is in"), ("path", "file path relative to the repo"), ("start", "first line, 0-based"), ("end", "last line, 0-based, inclusive"), ("text", "the lines start..end")],
@@ -1196,6 +1202,7 @@ mod tests {
             "wish.last_cycle",
             "code.provenance",
             "pseudo.summarise",
+            "lanes.summarise",
             "piece.add",
             "piece.list",
             "piece.delete",
