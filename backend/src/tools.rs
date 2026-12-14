@@ -682,6 +682,12 @@ pub const TOOLS: &[Tool] = &[
         run: |c, a| crate::workbench::files(&c.db()?, &str_arg(&a, "ticket")?),
     },
     Tool {
+        name: "workbench.changes",
+        desc: "What the ticket's branch changed: tracked files that differ from where it left main (or master; else HEAD) and untracked files, as {changes: {path: \"M\" | \"A\"}}",
+        params: &[("ticket", "ticket key")],
+        run: |c, a| crate::workbench::changes(&c.db()?, &str_arg(&a, "ticket")?),
+    },
+    Tool {
         name: "code.lines",
         desc: "Per-line git facts for a buffer as sent (unsaved edits included): which lines are added or modified against HEAD, which have removed text just above them, and the blame of the rest. `path` is relative to the ticket's repo. Returns {lines, added, modified, deleted (0-based lines), blame (one commit id or null per line; null = not in HEAD), commits: {id: {author, time, summary}}}",
         params: &[("ticket", "ticket key"), ("path", "file path relative to the repo root"), ("text", "the buffer's text")],
@@ -1185,6 +1191,7 @@ mod tests {
             "unit.delete",
             "workbench.run",
             "workbench.files",
+            "workbench.changes",
             "code.lines",
             "wish.last_cycle",
             "code.provenance",
