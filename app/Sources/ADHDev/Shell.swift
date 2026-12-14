@@ -142,7 +142,7 @@ struct ShellTopBar: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
-            ModePill(current: ws.mode) { ws.pick($0) }
+            ModePill()
         }
         .frame(height: Skin.topbarH)
         .background(Skin.bar)
@@ -175,13 +175,14 @@ struct UnitChip: View {
     }
 }
 
+/// Always `ws.mode` of the unit on screen, read here so a change from ⌘1–3, ␣p ␣c ␣r, the pill or a unit switch redraws it.
 struct ModePill: View {
-    let current: WorkMode
-    let pick: (WorkMode) -> Void
+    @Environment(WorkspaceStore.self) private var ws
     var body: some View {
+        let current = ws.mode
         HStack(spacing: 2) {
             ForEach(WorkMode.allCases, id: \.self) { m in
-                Button { pick(m) } label: {
+                Button { ws.pick(m) } label: {
                     Text(m.label).font(Skin.caption).foregroundStyle(m == current ? Skin.blue : Skin.dim)
                         .padding(.horizontal, 12).padding(.vertical, 3)
                         .background(m == current ? Skin.selection : .clear, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
