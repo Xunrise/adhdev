@@ -124,4 +124,19 @@ struct LSPAnswersTests {
         #expect(LSP.nextDiagnostic(from: pos(2, 1), in: [pos(2, 1)], forward: true) == nil)
         #expect(LSP.nextDiagnostic(from: pos(0, 0), in: [], forward: false) == nil)
     }
+
+    @Test func signatureHelpLightsTheActiveParameter() throws {
+        let byName = try #require(LSP.signature(json(#"""
+        {"signatures": [{"label": "fn add(a: i32, b: i32) -> i32", "parameters": [{"label": "a: i32"}, {"label": "b: i32"}]}], "activeParameter": 1}
+        """#)))
+        #expect(byName.active == 15..<21)
+        let byOffsets = try #require(LSP.signature(json(#"""
+        {"signatures": [{"label": "x", "parameters": []}, {"label": "fn f(s: &str)", "activeParameter": 0, "parameters": [{"label": [5, 12]}]}], "activeSignature": 1}
+        """#)))
+        #expect(byOffsets.label == "fn f(s: &str)" && byOffsets.active == 5..<12)
+        // The function's own name is not taken for a parameter of the same name.
+        #expect(LSP.signature(json(#"{"signatures": [{"label": "fn a(a: u8)", "parameters": [{"label": "a"}]}]}"#))?.active == 5..<6)
+        #expect(LSP.signature(json(#"{"signatures": []}"#)) == nil)
+        #expect(LSP.signature(json(#"{"signatures": [{"label": "fn g()"}], "activeParameter": 3}"#))?.active == nil)
+    }
 }

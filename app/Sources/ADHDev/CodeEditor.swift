@@ -101,7 +101,7 @@ struct CodeEditor: NSViewRepresentable {
             if let projection { paint(projection, storage) } else { paint(storage) }
         }
         // The cards at the caret follow what the server answered.
-        _ = (model.intel.completion?.index, model.intel.completion?.shown.count)
+        _ = (model.intel.completion?.index, model.intel.completion?.shown.count, model.intel.signature)
         tv.intelOverlay.place()
         tv.veilOverlay.show(projection == nil && !model.veilState.all ? model.blurredVeils : [])
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {

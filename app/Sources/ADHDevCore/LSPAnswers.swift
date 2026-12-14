@@ -137,4 +137,32 @@ extension LSP {
         if forward { return sorted.first { $0 > from } ?? sorted.first { $0 != from } }
         return sorted.last { $0 < from } ?? sorted.last { $0 != from }
     }
+
+    // MARK: Signature help
+
+    public struct Signature: Equatable, Sendable {
+        public var label: String
+        /// The active parameter's place in `label`, in UTF-16 offsets.
+        public var active: Range<Int>?
+    }
+
+    /// The active signature of a `SignatureHelp`, with its active parameter located in the label (a parameter's label is a
+    /// substring of it, or a pair of offsets). Nil for no signatures.
+    public static func signature(_ any: Any?) -> Signature? {
+        guard let h = any as? [String: Any], let sigs = h["signatures"] as? [[String: Any]], !sigs.isEmpty else { return nil }
+        let sig = sigs[min(max(0, h["activeSignature"] as? Int ?? 0), sigs.count - 1)]
+        guard let label = sig["label"] as? String else { return nil }
+        let params = sig["parameters"] as? [[String: Any]] ?? []
+        let index = sig["activeParameter"] as? Int ?? h["activeParameter"] as? Int ?? 0
+        guard index >= 0, index < params.count else { return Signature(label: label, active: nil) }
+        let p = params[index]["label"]
+        if let pair = p as? [Int], pair.count == 2, pair[0] <= pair[1], pair[1] <= label.utf16.count { return Signature(label: label, active: pair[0]..<pair[1]) }
+        guard let name = p as? String, !name.isEmpty else { return Signature(label: label, active: nil) }
+        let ns = label as NSString
+        // Parameters are inside the parentheses: look from the first `(`, so a name that is also the function's is not hit.
+        let open = ns.range(of: "(").location
+        let from = open == NSNotFound ? 0 : open
+        let r = ns.range(of: name, range: NSRange(location: from, length: ns.length - from))
+        return Signature(label: label, active: r.location == NSNotFound ? nil : r.location..<NSMaxRange(r))
+    }
 }

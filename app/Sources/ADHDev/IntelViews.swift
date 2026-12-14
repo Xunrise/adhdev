@@ -17,12 +17,13 @@ extension EditorKeys {
 
 // MARK: At the caret
 
-/// The card at the caret: a list below the caret's row (above it when the view ends first). It is laid over the text, so
-/// the editor never moves; the mouse goes through it.
+/// The cards at the caret: a list below the caret's row (above it when the view ends first), the signature above it. They
+/// are laid over the text, so the editor never moves; the mouse goes through them.
 @MainActor
 final class IntelOverlay {
     private unowned let textView: CodeTextView
     private var card: OverlayHost<IntelCard>?
+    private var signature: OverlayHost<SignatureCard>?
     private var up = false
     /// Room round a card for its shadow.
     private let margin: CGFloat = 12
@@ -32,6 +33,7 @@ final class IntelOverlay {
     func place() {
         guard let intel = textView.model?.intel, textView.model?.projection == nil, textView.caretRect() != nil else {
             card?.isHidden = true
+            signature?.isHidden = true
             return
         }
         let caret = textView.caretRect()!
@@ -39,7 +41,8 @@ final class IntelOverlay {
         let visible = textView.visibleRect
         let gap = CGFloat(Tuning.Intel.popupGap)
         let x = min(max(0, caret.minX - 8 - margin), max(0, textView.bounds.width - CGFloat(Tuning.Intel.popupW) - 2 * margin))
-        if intel.completion != nil {
+        let showCard = intel.completion != nil
+        if showCard {
             let h = CGFloat(Tuning.Intel.popupRows) * IntelRows.rowH + 30 + 2 * margin
             let goUp = row.maxY + h - margin > visible.maxY && row.minY - h + margin >= visible.minY
             let host = card ?? {
@@ -54,6 +57,21 @@ final class IntelOverlay {
             host.isHidden = false
         } else {
             card?.isHidden = true
+        }
+        if intel.signature != nil {
+            let h = 2 * IntelRows.rowH + 2 * margin
+            let host = signature ?? {
+                let h = OverlayHost(rootView: SignatureCard(intel: intel))
+                textView.addSubview(h)
+                signature = h
+                return h
+            }()
+            // Above the row, unless the card went there.
+            let above = !(showCard && up)
+            host.frame = NSRect(x: x, y: above ? row.minY - gap - h + margin : row.maxY + gap - margin, width: max(0, textView.bounds.width - x), height: h)
+            host.isHidden = false
+        } else {
+            signature?.isHidden = true
         }
     }
 }
@@ -109,6 +127,31 @@ struct IntelCard: View {
                 }
             }
             if !up { Spacer(minLength: 0) }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+/// The call being typed: its signature with the active parameter lit, just above the caret's row.
+struct SignatureCard: View {
+    let intel: CodeIntel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 0)
+            if let s = intel.signature {
+                let ns = s.label as NSString
+                let a = s.active ?? 0..<0
+                let before = ns.substring(to: a.lowerBound), active = ns.substring(with: NSRange(location: a.lowerBound, length: a.count))
+                let after = ns.substring(from: a.upperBound)
+                (Text(before).foregroundStyle(Skin.soft) + Text(active).foregroundStyle(Skin.blue).bold() + Text(after).foregroundStyle(Skin.soft))
+                    .font(Skin.mono(12)).lineLimit(2)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Skin.win, in: RoundedRectangle(cornerRadius: Skin.radiusLg))
+                    .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(Skin.hairline, lineWidth: 1))
+                    .shadow(color: Skin.shadow.opacity(0.5), radius: 12, y: 6)
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

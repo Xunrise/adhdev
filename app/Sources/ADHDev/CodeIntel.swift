@@ -38,6 +38,7 @@ final class CodeIntel {
 
     private(set) var list: List? { didSet { syncHints() } }
     private(set) var completion: Completion? { didSet { syncHints() } }
+    private(set) var signature: LSP.Signature?
 
     @ObservationIgnored weak var model: WorkbenchModel?
     private enum Target { case place(String, Int, Int) }
@@ -45,6 +46,7 @@ final class CodeIntel {
     /// Bumped by every edit: an answer asked for an older buffer is dropped.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var completionTask: Task<Void, Never>?
+    @ObservationIgnored private var signatureTask: Task<Void, Never>?
     typealias T = Tuning.Intel
 
     // MARK: Plumbing
@@ -99,6 +101,7 @@ final class CodeIntel {
     func fileOpened() {
         list = nil
         completion = nil
+        signature = nil
         generation += 1
     }
 
@@ -120,7 +123,9 @@ final class CodeIntel {
     func modeChanged(_ mode: Vim.Mode) {
         guard mode != .insert else { return }
         completionTask?.cancel()
+        signatureTask?.cancel()
         completion = nil
+        signature = nil
     }
 
     // MARK: Keys
@@ -156,8 +161,8 @@ final class CodeIntel {
         return false
     }
 
-    /// After the text view took a key in insert mode: the completion filters or closes, and a trigger character asks the
-    /// server for one.
+    /// After the text view took a key in insert mode: the completion filters or closes, and trigger characters ask the
+    /// server for a completion or the signature.
     func typed(_ e: NSEvent, in tv: CodeTextView) {
         guard tv.keys?.vim.mode == .insert, let s = server, let ch = e.characters?.last else { return }
         let word = e.keyCode == 51 || String(ch).utf16.allSatisfy(LSP.isWord)
@@ -171,6 +176,10 @@ final class CodeIntel {
         }
         if completion == nil, s.supports("completionProvider"), triggers(s, "completionProvider", "triggerCharacters").contains(String(ch)) {
             complete(in: tv, trigger: ch, delay: T.typingDelay)
+        }
+        if s.supports("signatureHelpProvider"),
+           signature != nil || triggers(s, "signatureHelpProvider", "triggerCharacters", "retriggerCharacters").contains(String(ch)) {
+            askSignature(in: tv, trigger: ch)
         }
     }
 
@@ -331,6 +340,23 @@ final class CodeIntel {
         let all = [main] + item.additionalEdits
         let splices = LSP.splices(all, starts: m.lineStarts, length: m.text.utf16.count)
         tv.apply(all, caret: LSP.map(offset(main.span.start), through: splices) + main.newText.utf16.count)
+    }
+
+    // MARK: Signature help
+
+    private func askSignature(in tv: CodeTextView, trigger: Character) {
+        guard let s = server else { return }
+        var params = at(s, tv.caretOffset)
+        params["context"] = ["triggerKind": 2, "triggerCharacter": String(trigger), "isRetrigger": signature != nil]
+        let gen = generation
+        signatureTask?.cancel()
+        signatureTask = Task {
+            try? await Task.sleep(for: .seconds(T.typingDelay))
+            guard !Task.isCancelled else { return }
+            let sig = LSP.signature(await s.request("textDocument/signatureHelp", params))
+            guard !Task.isCancelled, gen == generation, tv.keys?.vim.mode == .insert else { return }
+            signature = sig
+        }
     }
 
 }
