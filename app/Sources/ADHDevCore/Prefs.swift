@@ -106,7 +106,7 @@ public enum Prefs {
 
     /// The settings screen's panels, each resettable on its own.
     public enum Section: CaseIterable, Sendable {
-        case sound, motion, focus, battle, navigation
+        case sound, motion, focus, battle, navigation, languages
 
         /// Every key of the section with its default.
         public var defaults: [(String, Any)] {
@@ -122,6 +122,8 @@ public enum Prefs {
                 [(Key.typeRate, Tuning.Battle.revealRate), (Key.logSize, Tuning.Battle.logSizeDefault), (Key.logTargetOnly, false), (Key.readerClean, true)]
             case .navigation:
                 [(Key.swipe, true), (Key.undoSeconds, Tuning.Feedback.undoToast), (Key.levelBanner, true)]
+            case .languages:
+                Languages.all.flatMap { [(LanguageSettings.enabledKey($0.id), true), (LanguageSettings.pathKey($0.id), "")] as [(String, Any)] }
             }
         }
     }

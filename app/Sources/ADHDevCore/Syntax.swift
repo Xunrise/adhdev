@@ -38,16 +38,17 @@ public enum Syntax {
         return nil
     }
 
-    static func config(for path: String) -> LanguageConfiguration? {
-        switch (path as NSString).pathExtension {
-        case "rs": rust
+    static func config(for path: String, override: String? = nil) -> LanguageConfiguration? {
+        // The registry decides (the user's per-file override included), not the bare extension.
+        switch Languages.detect(path, override: override)?.syntax {
+        case "rust": rust
         case "java": java
         default: nil
         }
     }
 
     /// "Rust" or "Java"; nil for a file tree-sitter doesn't cover here.
-    public static func language(for path: String) -> String? { config(for: path)?.name }
+    public static func language(for path: String, override: String? = nil) -> String? { config(for: path, override: override)?.name }
 
     static func parse(_ text: String, _ config: LanguageConfiguration) -> MutableTree? {
         let parser = Parser()
@@ -55,8 +56,9 @@ public enum Syntax {
         return parser.parse(text)
     }
 
-    public static func highlights(_ text: String, path: String) -> [Highlight] {
-        guard let config = config(for: path), let query = config.queries[.highlights], let tree = parse(text, config) else { return [] }
+    /// `override` is the user's language choice for the file (`LanguageSettings.override`); nil goes by the name.
+    public static func highlights(_ text: String, path: String, override: String? = nil) -> [Highlight] {
+        guard let config = config(for: path, override: override), let query = config.queries[.highlights], let tree = parse(text, config) else { return [] }
         return query.execute(in: tree).resolve(with: .init(string: text)).highlights().compactMap { h in
             kind(of: h.name).map { Highlight(range: h.range, kind: $0) }
         }

@@ -61,7 +61,6 @@ final class WorkbenchModel {
 
     private(set) var diagnosticsByPath: [String: [LSPClient.Diagnostic]] = [:]
     private(set) var hover: String?
-    private(set) var lspStatus = "no language server"
     private(set) var running: RunKind?
     private(set) var last: (kind: RunKind, result: RunResult)?
     var panel: Panel?
@@ -186,11 +185,22 @@ final class WorkbenchModel {
     init() {
         extraMarks = [VeilEyes(model: self)]
         wish.onChange = { [weak self] in self?.rebuildWish() }
+        hub.onDiagnostics = { [weak self] path, list in
+            if list.isEmpty { self?.diagnosticsByPath[path] = nil } else { self?.diagnosticsByPath[path] = list }
+        }
+        hub.onReady = { [weak self] server in
+            guard let self, hub.server(for: openPath) === server else { return }
+            hub.open(openPath, text: text)
+            refreshTokens()
+            caretMoved(to: caret)
+        }
+        hub.onTokensStale = { [weak self] in self?.refreshTokens() }
+        hub.onRoutesChanged = { [weak self] in self?.languageChanged() }
     }
 
     @ObservationIgnored let api = API(timeout: 900)
-    @ObservationIgnored private var lsp: LSPClient?
-    @ObservationIgnored private var lspReady = false
+    /// The language servers of this repo, one per language; see `LSPHub` for the API features build on.
+    @ObservationIgnored let hub = LSPHub()
     @ObservationIgnored private var syntaxTokens: [Syntax.Highlight] = []
     @ObservationIgnored private var semanticTokens: [Syntax.Highlight] = []
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
@@ -204,7 +214,10 @@ final class WorkbenchModel {
     /// 1-based lines of test functions in the open file, with their names.
     private(set) var testLines: [Int: String] = [:]
     var errorLines: Set<Int> { Set(diagnostics.filter { $0.severity == 1 }.map { $0.line + 1 }) }
-    var language: String { Syntax.language(for: openPath) ?? "plain text" }
+    /// The open file's language: the user's per-file choice, else by its name.
+    var fileLanguage: Language? { hub.language(for: openPath) }
+    var language: String { Syntax.language(for: openPath, override: hub.override(for: openPath)) ?? "plain text" }
+    var lspStatus: String { hub.status(for: openPath) }
     var languageState: String { "tree-sitter \(language) · \(lspStatus)" }
 
     /// The header's language line is the whole story: tree-sitter, then the server.
@@ -240,6 +253,7 @@ final class WorkbenchModel {
                 throw APIError.server(status: 404, message: "repo \(repo) has no path")
             }
             root = URL(fileURLWithPath: path)
+            hub.attach(root: root)
             wish.start(root: URL(fileURLWithPath: path), ticket: ticket, reload: { [weak self] in self?.cycleEnded() })
             struct Files: Decodable { let files: [String] }
             files = try await api.tool("workbench.files", ["ticket": ticket], as: Files.self).files.sorted()
@@ -262,10 +276,7 @@ final class WorkbenchModel {
     func stop() {
         wish.stop()
         wishFile = nil
-        lsp?.stop()
-        lsp = nil
-        lspReady = false
-        lspStatus = "no language server"
+        hub.stopAll()
         hoverTask?.cancel()
         tokenTask?.cancel()
         linesTask?.cancel()
@@ -321,7 +332,7 @@ final class WorkbenchModel {
         pendingSelection = selection
         hover = nil
         semanticTokens = []
-        syntaxTokens = Syntax.highlights(text, path: path)
+        syntaxTokens = Syntax.highlights(text, path: path, override: hub.override(for: path))
         mergeTokens()
         changes = nil
         provenance = nil
@@ -329,8 +340,7 @@ final class WorkbenchModel {
         wish.opened(path: path, text: content)
         loadPieces(of: path)
         refreshWho(delay: 0)
-        ensureLSP(for: path)
-        if lspReady { didOpen(path) }
+        hub.open(path, text: text)
         refreshTokens()
         fileOpened()
     }
@@ -369,10 +379,10 @@ final class WorkbenchModel {
     func edited(_ new: String) {
         guard new != text else { return }
         text = new
-        syntaxTokens = Syntax.highlights(text, path: openPath)
+        syntaxTokens = Syntax.highlights(text, path: openPath, override: hub.override(for: openPath))
         semanticTokens = []
         mergeTokens()
-        if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didChange(uri(openPath), text: text) }
+        hub.changed(openPath, text: text)
         refreshTokens()
         refreshLines()
         wish.changed(text: text)
@@ -385,13 +395,13 @@ final class WorkbenchModel {
         guard projection == nil else { hoverTask?.cancel(); hover = nil; return }
         caret = offset
         hoverTask?.cancel()
-        guard lspReady, LanguageServers.languageID(for: openPath) != nil else { hover = nil; return }
+        guard let server = hub.ready(for: openPath) else { hover = nil; return }
         let (line, character) = TextLines.position(of: min(offset, text.utf16.count), starts: lineStarts)
         let target = uri(openPath)
         hoverTask = Task {
             try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled, let lsp else { return }
-            let h = await lsp.hover(target, line: line, character: character)
+            guard !Task.isCancelled else { return }
+            let h = await server.client.hover(target, line: line, character: character)
             if !Task.isCancelled { hover = h.map(Self.plain) }
         }
     }
@@ -407,7 +417,7 @@ final class WorkbenchModel {
             try text.write(to: root.appendingPathComponent(openPath), atomically: true, encoding: .utf8)
             saved = text
             wish.saved()
-            if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didSave(uri(openPath)) }
+            hub.saved(openPath)
             refreshWho(delay: 0)
             fileSaved()
         } catch { self.error = "save failed: \(error.localizedDescription)" }
@@ -416,9 +426,9 @@ final class WorkbenchModel {
     // MARK: Definition
 
     func definition(at offset: Int) async {
-        guard let root, lspReady, let lsp, LanguageServers.languageID(for: openPath) != nil else { return }
+        guard let root, let server = hub.ready(for: openPath) else { return }
         let (line, character) = TextLines.position(of: offset, starts: lineStarts)
-        guard let loc = await lsp.definition(uri(openPath), line: line, character: character), loc.uri.hasPrefix(root.absoluteString) else { return }
+        guard let loc = await server.client.definition(uri(openPath), line: line, character: character), loc.uri.hasPrefix(root.absoluteString) else { return }
         let path = String(loc.uri.dropFirst(root.absoluteString.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         jump(to: path, line: loc.line, character: loc.character)
     }
@@ -463,49 +473,34 @@ final class WorkbenchModel {
 
     // MARK: Language server and tokens
 
-    private func ensureLSP(for path: String) {
-        guard lsp == nil, LanguageServers.languageID(for: path) != nil, let root, let exe = Self.rustAnalyzer() else {
-            if lsp == nil, LanguageServers.languageID(for: path) != nil { lspStatus = "rust-analyzer not found" }
-            return
-        }
-        guard let client = try? LSPClient(executable: exe, root: root) else { lspStatus = "rust-analyzer failed to start"; return }
-        lsp = client
-        lspStatus = "rust-analyzer starting"
-        client.onDiagnostics = { [weak self] uri, list in
-            guard let self, let root = self.root, uri.hasPrefix(root.absoluteString) else { return }
-            let path = String(uri.dropFirst(root.absoluteString.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            if list.isEmpty { self.diagnosticsByPath[path] = nil } else { self.diagnosticsByPath[path] = list }
-        }
-        client.onProgress = { [weak self] title in if self?.lspReady == true { self?.lspStatus = "rust-analyzer: \(title)" } }
-        client.onTokensStale = { [weak self] in self?.refreshTokens() }
-        Task {
-            await client.initialize(root: root)
-            guard lsp === client else { return }
-            lspReady = true
-            lspStatus = "rust-analyzer ready"
-            if LanguageServers.languageID(for: openPath) != nil { didOpen(openPath) }
-            refreshTokens()
-            caretMoved(to: caret)
-        }
+    /// The file's language changed (the user's choice, Settings, an install): highlight, server and tokens follow.
+    private func languageChanged() {
+        guard !openPath.isEmpty else { return }
+        syntaxTokens = Syntax.highlights(text, path: openPath, override: hub.override(for: openPath))
+        semanticTokens = []
+        mergeTokens()
+        hub.open(openPath, text: text)
+        refreshTokens()
+        caretMoved(to: caret)
     }
 
-    /// Only a file in the server's own language is ever sent to it.
-    private func didOpen(_ path: String) {
-        guard let id = LanguageServers.languageID(for: path) else { return }
-        lsp?.didOpen(uri(path), languageID: id, text: text)
-        lsp?.didSave(uri(path))
+    /// ␣t and the header's label: the open file is `id` (a language id, `Languages.plain`) or, with nil, back to detection.
+    func setLanguage(_ id: String?) {
+        guard !openPath.isEmpty else { return }
+        hub.setLanguage(id, for: openPath)
+        languageChanged()
     }
 
     private func refreshTokens() {
         tokenTask?.cancel()
-        guard LanguageServers.languageID(for: openPath) != nil else { return }
+        guard hub.language(for: openPath) != nil else { return }
         let target = uri(openPath)
         tokenTask = Task {
             try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled, lspReady, let lsp else { return }
-            let data = await lsp.semanticTokens(target)
+            guard !Task.isCancelled, let server = hub.ready(for: openPath), !server.client.tokenLegend.isEmpty else { return }
+            let data = await server.client.semanticTokens(target)
             guard !Task.isCancelled, target == uri(openPath) else { return }
-            semanticTokens = SemanticTokens.decode(data, legend: lsp.tokenLegend, text: text)
+            semanticTokens = SemanticTokens.decode(data, legend: server.client.tokenLegend, text: text)
             mergeTokens()
         }
     }
@@ -514,16 +509,6 @@ final class WorkbenchModel {
         // At the same start the semantic token sorts last, so it is painted last and wins.
         tokens = (syntaxTokens.map { ($0, 0) } + semanticTokens.map { ($0, 1) })
             .sorted { ($0.0.range.location, $0.1) < ($1.0.range.location, $1.1) }.map(\.0)
-    }
-
-    /// The server's binary: a toolchain's own, then the PATH-style places. (`~/.cargo/bin/rust-analyzer` is a rustup
-    /// proxy that fails when the active toolchain lacks the component.)
-    private static func rustAnalyzer() -> String? {
-        let home = NSHomeDirectory()
-        let toolchains = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.rustup/toolchains")) ?? []
-        let candidates = toolchains.sorted().map { "\(home)/.rustup/toolchains/\($0)/bin/rust-analyzer" }
-            + ["/opt/homebrew/bin/rust-analyzer", "/usr/local/bin/rust-analyzer", home + "/.cargo/bin/rust-analyzer"]
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
     // MARK: Seams for the pseudo view

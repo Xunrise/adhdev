@@ -13,6 +13,7 @@ struct SettingsScreen: View {
                 FocusPanel()
                 BattlePanel()
                 NavigationPanel()
+                LanguagesPanel()
             }
             .planColumn(width: 760)
         }
