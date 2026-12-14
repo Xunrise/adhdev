@@ -52,6 +52,7 @@ struct WorkbenchScreen: View {
             ws.keys.bindBlur(allSharp: false)
             await model.load(ticket: ticket, recentProjects: store.recent.map(\.project))
             ws.keys.bindWish(model.wish.active ? model.wish : nil)
+            ws.keys.bindLanguages(model)
             if let root = model.root { ws.remember(root: root, of: ticket) }
             tree.attach(model, ticket: model.ticket)
             tree.modeChanged(to: shownMode)
@@ -193,6 +194,7 @@ struct WorkbenchScreen: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                LanguageOffer(model: model)
                 hoverStrip
                 if model.panel != nil { Rectangle().fill(Skin.line).frame(height: 1); bottomPanel.frame(height: 190) }
             }
@@ -204,6 +206,7 @@ struct WorkbenchScreen: View {
         HStack(spacing: 10) {
             let previewing = ws.tree(for: ticket).browser.preview != nil
             Text(model.openPath).font(Skin.mono(11)).italic(previewing).foregroundStyle(previewing ? Skin.soft : Skin.dim).lineLimit(1)
+            LanguageLabel(model: model)
             if previewing {
                 Text("PREVIEW").font(Skin.micro).tracking(1).foregroundStyle(Skin.blue)
                     .padding(.horizontal, 5).overlay(RoundedRectangle(cornerRadius: Skin.radiusXs).stroke(Skin.blue, lineWidth: 1))
