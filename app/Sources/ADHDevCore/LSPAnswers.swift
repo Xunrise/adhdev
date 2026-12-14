@@ -138,6 +138,41 @@ extension LSP {
         return sorted.last { $0 < from } ?? sorted.last { $0 != from }
     }
 
+    // MARK: Code actions
+
+    public struct Command {
+        public var title: String
+        public var command: String
+        public var arguments: [Any]
+    }
+
+    public struct CodeAction {
+        public var title: String
+        public var kind: String?
+        public var preferred: Bool
+        /// Why it can't be applied here; shown, not applied.
+        public var disabled: String?
+        public var edit: [FileEdit]
+        public var command: Command?
+    }
+
+    /// `(Command | CodeAction)[]`.
+    public static func codeActions(_ any: Any?) -> [CodeAction] {
+        (any as? [[String: Any]] ?? []).compactMap { d in
+            guard let title = d["title"] as? String else { return nil }
+            // A bare `Command` has its command name as a string; a `CodeAction` names a `Command` object.
+            if let name = d["command"] as? String {
+                return CodeAction(title: title, kind: nil, preferred: false, disabled: nil, edit: [],
+                                  command: Command(title: title, command: name, arguments: d["arguments"] as? [Any] ?? []))
+            }
+            let cmd = (d["command"] as? [String: Any]).flatMap { c in
+                (c["command"] as? String).map { Command(title: c["title"] as? String ?? title, command: $0, arguments: c["arguments"] as? [Any] ?? []) }
+            }
+            return CodeAction(title: title, kind: d["kind"] as? String, preferred: d["isPreferred"] as? Bool ?? false,
+                              disabled: (d["disabled"] as? [String: Any])?["reason"] as? String, edit: workspaceEdit(d["edit"]), command: cmd)
+        }
+    }
+
     // MARK: Signature help
 
     public struct Signature: Equatable, Sendable {

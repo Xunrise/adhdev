@@ -108,7 +108,7 @@ final class WorkbenchModel {
 
     /// The language server's first (a problem's message takes the caret line from the blame), then own marks, then who
     /// wrote it (the stripe, left of the bars), then git's.
-    var markSources: [any MarkSource] { [IntelMarks(diagnostics: diagnostics)] + extraMarks + (showWho ? [WhoMarks(provenance: provenance)] : []) + [wish.active ? WishMarks(file: wishFile, loaded: wish.loaded) : ChangeMarks(changes: changes)] }
+    var markSources: [any MarkSource] { [IntelMarks(diagnostics: diagnostics, bulb: intel.bulbLine)] + extraMarks + (showWho ? [WhoMarks(provenance: provenance)] : []) + [wish.active ? WishMarks(file: wishFile, loaded: wish.loaded) : ChangeMarks(changes: changes)] }
     /// The editor's vim mode, as the text view reports it after each key.
     var vimMode: Vim.Mode = .normal
     /// The caret line's trailing text: the blame, unless another source has something to say there. Not while inserting or
@@ -188,6 +188,7 @@ final class WorkbenchModel {
     init() {
         extraMarks = [VeilEyes(model: self)]
         intel.model = self
+        hub.onApplyEdit = { [weak self] server, edit in (self?.intel.apply(LSP.workspaceEdit(edit), server: server).files ?? 0) > 0 }
         wish.onChange = { [weak self] in self?.rebuildWish() }
         hub.onDiagnostics = { [weak self] path, list in
             if list.isEmpty { self?.diagnosticsByPath[path] = nil } else { self?.diagnosticsByPath[path] = list }

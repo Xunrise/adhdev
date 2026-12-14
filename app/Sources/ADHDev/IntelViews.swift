@@ -12,6 +12,7 @@ extension EditorKeys {
         bind("gr", "references", hint: .init("gr", "references", order: 95)) { [weak intel] tv in intel?.references(in: tv) }
         // ␣r alone stays Review: it runs when no n follows.
         bind("␣rn", "rename") { [weak intel] tv in intel?.rename(in: tv) }
+        bind("␣.", "code actions") { [weak intel] tv in intel?.codeActions(in: tv) }
     }
 }
 
@@ -41,7 +42,7 @@ final class IntelOverlay {
         let visible = textView.visibleRect
         let gap = CGFloat(Tuning.Intel.popupGap)
         let x = min(max(0, caret.minX - 8 - margin), max(0, textView.bounds.width - CGFloat(Tuning.Intel.popupW) - 2 * margin))
-        let showCard = intel.completion != nil
+        let showCard = intel.completion != nil || intel.list?.kind == .actions
         if showCard {
             let h = CGFloat(Tuning.Intel.popupRows) * IntelRows.rowH + 30 + 2 * margin
             let goUp = row.maxY + h - margin > visible.maxY && row.minY - h + margin >= visible.minY
@@ -125,6 +126,8 @@ struct IntelCard: View {
                     let item = c.shown[i]
                     return CodeIntel.Row(id: i, tag: LSP.kindTag(item.kind), title: item.label, detail: item.detail ?? "")
                 }
+            } else if let l = intel.list, l.kind == .actions {
+                IntelRows(count: l.rows.count, index: l.index) { l.rows[$0] }
             }
             if !up { Spacer(minLength: 0) }
         }
@@ -165,7 +168,7 @@ struct IntelListPanel: View {
     let intel: CodeIntel
 
     var body: some View {
-        if let l = intel.list {
+        if let l = intel.list, l.kind != .actions {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(l.title).font(Skin.mono(11.5, .semibold)).foregroundStyle(Skin.ink).lineLimit(1)

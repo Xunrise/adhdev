@@ -93,6 +93,8 @@ final class LSPHub {
     /// A server finished `initialize`, or its tokens went stale.
     @ObservationIgnored var onReady: ((Server) -> Void)?
     @ObservationIgnored var onTokensStale: (() -> Void)?
+    /// A server asks for a `WorkspaceEdit` to be applied (a command it ran); answers whether it was.
+    @ObservationIgnored var onApplyEdit: ((Server, Any?) -> Bool)?
     /// Settings or an install changed the routes: whoever shows a file looks again.
     @ObservationIgnored var onRoutesChanged: (() -> Void)?
 
@@ -165,6 +167,10 @@ final class LSPHub {
         }
         client.onProgress = { [weak server] title in if server?.ready == true { server?.status = title } }
         client.onTokensStale = { [weak self] in self?.onTokensStale?() }
+        client.onApplyEdit = { [weak self, weak server] edit in
+            guard let self, let server else { return false }
+            return onApplyEdit?(server, edit) ?? false
+        }
         client.onExit = { [weak self, weak server] in
             guard let self, let server, self.servers[key] === server else { return }
             self.servers[key] = nil

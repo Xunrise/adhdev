@@ -14,6 +14,8 @@ struct GutterMark {
         case eye(blurred: Bool)
         /// A glyph in the first column (a problem's ●), over the eye and the caret's ▌; a test's ▶ is over it.
         case badge(String)
+        /// An SF Symbol in the first column (the code actions' lightbulb), as `badge`.
+        case symbol(String)
     }
 
     let line: Int

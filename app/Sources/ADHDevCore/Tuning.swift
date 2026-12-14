@@ -356,5 +356,7 @@ public enum Tuning {
         public static let popupRows = 8
         public static let popupW = 460.0
         public static let popupGap = 2.0
+        /// How long the caret rests on a line before it is asked whether code actions exist there (the lightbulb).
+        public static let actionsDelay = 0.5
     }
 }

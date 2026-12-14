@@ -125,6 +125,20 @@ struct LSPAnswersTests {
         #expect(LSP.nextDiagnostic(from: pos(0, 0), in: [], forward: false) == nil)
     }
 
+    @Test func codeActionsAndBareCommands() {
+        let actions = LSP.codeActions(json(#"""
+        [{"title": "Organize imports", "command": "source.organize", "arguments": [1]},
+         {"title": "Add missing match arm", "kind": "quickfix", "isPreferred": true,
+          "edit": {"changes": {"file:///r/a.rs": [{"range": {"start": {"line": 1, "character": 0}, "end": {"line": 1, "character": 0}}, "newText": "x"}]}}},
+         {"title": "Extract", "kind": "refactor.extract", "disabled": {"reason": "select an expression"},
+          "command": {"title": "Run", "command": "server.extract", "arguments": []}}]
+        """#))
+        #expect(actions.map(\.title) == ["Organize imports", "Add missing match arm", "Extract"])
+        #expect(actions[0].command?.command == "source.organize" && actions[0].command?.arguments.count == 1 && actions[0].edit.isEmpty)
+        #expect(actions[1].preferred && actions[1].kind == "quickfix" && actions[1].edit.first?.edits.count == 1 && actions[1].command == nil)
+        #expect(actions[2].disabled == "select an expression" && actions[2].command?.command == "server.extract")
+    }
+
     @Test func signatureHelpLightsTheActiveParameter() throws {
         let byName = try #require(LSP.signature(json(#"""
         {"signatures": [{"label": "fn add(a: i32, b: i32) -> i32", "parameters": [{"label": "a: i32"}, {"label": "b: i32"}]}], "activeParameter": 1}

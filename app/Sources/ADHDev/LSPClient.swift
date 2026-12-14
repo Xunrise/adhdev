@@ -30,6 +30,8 @@ final class LSPClient {
     var onDiagnostics: ((String, [Diagnostic]) -> Void)?
     var onProgress: ((String) -> Void)?
     var onTokensStale: (() -> Void)?
+    /// The server asks the client to apply a `WorkspaceEdit` (from a command it ran); true when it was applied.
+    var onApplyEdit: ((Any?) -> Bool)?
     /// Every `$/progress` value (begin, report, end), for servers whose progress is more than a title.
     /// The server's own `wish/changed`: its state moved on (a cycle ran, the journal changed).
     var onChanged: (() -> Void)?
@@ -85,6 +87,10 @@ final class LSPClient {
                     "completion": ["completionItem": ["snippetSupport": false, "insertReplaceSupport": false], "contextSupport": true] as [String: Any],
                     "signatureHelp": ["signatureInformation": ["parameterInformation": ["labelOffsetSupport": true],
                                                                "activeParameterSupport": true]] as [String: Any],
+                    "codeAction": ["codeActionLiteralSupport": ["codeActionKind": ["valueSet": ["", "quickfix", "refactor", "refactor.extract",
+                                                                                                "refactor.inline", "refactor.rewrite", "source",
+                                                                                                "source.organizeImports"]]],
+                                   "isPreferredSupport": true, "disabledSupport": true] as [String: Any],
                     "semanticTokens": [
                         "requests": ["full": true],
                         "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter",
@@ -98,6 +104,8 @@ final class LSPClient {
                 "workspace": [
                     "semanticTokens": ["refreshSupport": true],
                     "workspaceEdit": ["documentChanges": true],
+                    "applyEdit": true,
+                    "executeCommand": [:] as [String: Any],
                 ] as [String: Any],
             ],
         ])
@@ -191,6 +199,11 @@ final class LSPClient {
         // Server requests (workDoneProgress/create, configuration, refresh) need an answer or the server stalls.
         if let id = m["id"], let method = m["method"] as? String {
             if method == "workspace/semanticTokens/refresh" { onTokensStale?() }
+            if method == "workspace/applyEdit" {
+                let applied = onApplyEdit?((m["params"] as? [String: Any])?["edit"]) ?? false
+                send(["jsonrpc": "2.0", "id": id, "result": ["applied": applied]])
+                return
+            }
             let result: Any = method == "workspace/configuration" ? [Any]() : NSNull()
             send(["jsonrpc": "2.0", "id": id, "result": result])
             return

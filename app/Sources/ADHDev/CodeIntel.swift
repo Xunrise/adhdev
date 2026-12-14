@@ -16,9 +16,9 @@ final class CodeIntel {
         var dim = false
     }
 
-    enum ListKind { case references }
+    enum ListKind { case references, actions }
 
-    /// A list the keys go to, over the left margin.
+    /// A list the keys go to: references over the left margin, code actions at the caret.
     struct List {
         var kind: ListKind
         var title: String
@@ -39,14 +39,18 @@ final class CodeIntel {
     private(set) var list: List? { didSet { syncHints() } }
     private(set) var completion: Completion? { didSet { syncHints() } }
     private(set) var signature: LSP.Signature?
+    /// The line whose code actions the gutter's lightbulb offers.
+    private(set) var bulbLine: Int?
 
     @ObservationIgnored weak var model: WorkbenchModel?
-    private enum Target { case place(String, Int, Int) }
+    private enum Target { case place(String, Int, Int), action(LSP.CodeAction) }
     @ObservationIgnored private var targets: [Target] = []
     /// Bumped by every edit: an answer asked for an older buffer is dropped.
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var probed: (line: Int, generation: Int)?
     @ObservationIgnored private var completionTask: Task<Void, Never>?
     @ObservationIgnored private var signatureTask: Task<Void, Never>?
+    @ObservationIgnored private var bulbTask: Task<Void, Never>?
     typealias T = Tuning.Intel
 
     // MARK: Plumbing
@@ -92,6 +96,7 @@ final class CodeIntel {
     private func syncHints() {
         keys?.popupHints = switch list?.kind {
         case .references: [("j k", "move"), ("↵", "jump"), ("Esc", "close")]
+        case .actions: [("j k", "move"), ("1–9 ↵", "apply"), ("Esc", "close")]
         case nil: completion == nil ? nil : [("⌃n ⌃p", "pick"), ("↵ Tab", "accept"), ("Esc", "close")]
         }
     }
@@ -102,20 +107,38 @@ final class CodeIntel {
         list = nil
         completion = nil
         signature = nil
+        bulbLine = nil
+        probed = nil
         generation += 1
     }
 
     func textChanged() {
         generation += 1
+        bulbTask?.cancel()
     }
 
-    /// The caret moved: a completion it left closes.
+    /// The caret moved: a completion it left closes, and the lightbulb asks about its line once the caret rests there.
     func caretMoved(to offset: Int) {
         // The text view's own string: the selection moves before the model hears of the edit that moved it.
         if let c = completion {
             let now = (model?.editor?.string ?? "") as NSString
             if offset < c.anchor || offset > now.length
                 || now.substring(with: NSRange(location: c.anchor, length: offset - c.anchor)).contains("\n") { completion = nil }
+        }
+        let line = position(offset).line
+        if let p = probed, p.line == line, p.generation == generation { return }
+        probed = (line, generation)
+        bulbTask?.cancel()
+        if bulbLine != line { bulbLine = nil }
+        guard let s = server, s.supports("codeActionProvider") else { return }
+        let gen = generation, text = lineText(line)
+        let span = LSP.Span(start: .init(line: line, character: 0), end: .init(line: line, character: text.utf16.count))
+        bulbTask = Task {
+            try? await Task.sleep(for: .seconds(T.actionsDelay))
+            guard !Task.isCancelled else { return }
+            let actions = await self.actions(s, span)
+            guard !Task.isCancelled, gen == generation, probed?.line == line else { return }
+            bulbLine = actions.contains { $0.disabled == nil } ? line : nil
         }
     }
 
@@ -138,11 +161,12 @@ final class CodeIntel {
         let ch = (ctrl ? e.charactersIgnoringModifiers : e.characters) ?? ""
         let down = e.keyCode == 125 || (ctrl && ch == "n"), up = e.keyCode == 126 || (ctrl && ch == "p")
         let enter = e.keyCode == 36 || e.keyCode == 76, esc = e.keyCode == 53 || (ctrl && ch == "[")
-        if list != nil {
+        if var l = list {
             if esc || ch == "q" { list = nil }
             else if enter { choose(in: tv) }
             else if down || ch == "j" { move(by: 1) }
             else if up || ch == "k" { move(by: -1) }
+            else if l.kind == .actions, let n = Int(ch), n >= 1, n <= l.rows.count { l.index = n - 1; list = l; choose(in: tv) }
             return true
         }
         if var c = completion {
@@ -202,6 +226,9 @@ final class CodeIntel {
         list = nil
         switch targets[l.index] {
         case .place(let path, let line, let character): model?.jump(to: path, line: line, character: character)
+        case .action(let a):
+            guard a.disabled == nil, let s = server else { return }
+            Task { await run(a, s) }
         }
     }
 
@@ -359,17 +386,66 @@ final class CodeIntel {
         }
     }
 
+    // MARK: Code actions
+
+    private func actions(_ s: LSPHub.Server, _ span: LSP.Span) async -> [LSP.CodeAction] {
+        guard let m = model else { return [] }
+        // The problems on those lines, so the server can offer their fixes.
+        let diags = m.diagnostics.filter { $0.endLine >= span.start.line && $0.line <= span.end.line }.map { d -> [String: Any] in
+            ["range": ["start": ["line": d.line, "character": d.character], "end": ["line": d.endLine, "character": d.endCharacter]],
+             "message": d.message, "severity": d.severity]
+        }
+        let r = await s.request("textDocument/codeAction", ["textDocument": ["uri": s.uri(m.openPath)],
+                                                            "range": ["start": Self.json(span.start), "end": Self.json(span.end)],
+                                                            "context": ["diagnostics": diags]])
+        return LSP.codeActions(r)
+    }
+
+    /// `␣.`: the actions for the caret (or the V selection), in a card at the caret.
+    func codeActions(in tv: CodeTextView) {
+        guard let m = model, let s = server, s.supports("codeActionProvider") else { return }
+        let span: LSP.Span
+        if let lines = tv.visualLines {
+            span = .init(start: .init(line: lines.lowerBound, character: 0), end: .init(line: lines.upperBound, character: lineText(lines.upperBound).utf16.count))
+            tv.finishVisual()
+        } else {
+            let p = position(tv.caretOffset)
+            span = .init(start: p, end: p)
+        }
+        let path = m.openPath
+        Task {
+            let found = await actions(s, span)
+            guard path == m.openPath else { return }
+            guard !found.isEmpty else { keys?.say("no code actions here"); return }
+            let rows = found.enumerated().map { i, a in
+                Row(id: i, tag: i < 9 ? "\(i + 1)" : "", title: a.title, detail: a.disabled ?? a.kind ?? "", dim: a.disabled != nil)
+            }
+            open(.actions, "Code actions", rows: rows, targets: found.map { .action($0) })
+        }
+    }
+
+    /// Its edit, then its command when the server runs that command (`executeCommand`); a client-side command is skipped.
+    private func run(_ a: LSP.CodeAction, _ s: LSPHub.Server) async {
+        if !a.edit.isEmpty { apply(a.edit, server: s) }
+        guard let c = a.command else { return }
+        let commands = (s.capabilities["executeCommandProvider"] as? [String: Any])?["commands"] as? [String] ?? []
+        guard commands.contains(c.command) else { return }
+        _ = await s.request("workspace/executeCommand", ["command": c.command, "arguments": c.arguments])
+    }
+
 }
 
 /// The marks of the language server: a dot per line with a problem (red error, amber warning, blue note), ticks for them
-/// on the minimap, and the caret line's problem as its trailing text.
+/// on the minimap, the caret line's problem as its trailing text, and the lightbulb on a line with code actions.
 struct IntelMarks: MarkSource {
     private let worst: [Int: LSPClient.Diagnostic]
+    private let bulb: Int?
 
-    init(diagnostics: [LSPClient.Diagnostic]) {
+    init(diagnostics: [LSPClient.Diagnostic], bulb: Int?) {
         var w: [Int: LSPClient.Diagnostic] = [:]
         for d in diagnostics where w[d.line].map({ d.severity < $0.severity }) ?? true { w[d.line] = d }
         worst = w
+        self.bulb = bulb
     }
 
     private static func color(_ severity: Int) -> Color? {
@@ -383,6 +459,7 @@ struct IntelMarks: MarkSource {
 
     func gutter(line: Int) -> [GutterMark] {
         if let d = worst[line], let c = Self.color(d.severity) { return [GutterMark(line: line, shape: .badge(d.severity == 3 ? "•" : "●"), color: c)] }
+        if line == bulb { return [GutterMark(line: line, shape: .symbol("lightbulb.fill"), color: Skin.amber)] }
         return []
     }
 

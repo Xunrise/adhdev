@@ -101,7 +101,7 @@ struct CodeEditor: NSViewRepresentable {
             if let projection { paint(projection, storage) } else { paint(storage) }
         }
         // The cards at the caret follow what the server answered.
-        _ = (model.intel.completion?.index, model.intel.completion?.shown.count, model.intel.signature)
+        _ = (model.intel.completion?.index, model.intel.completion?.shown.count, model.intel.signature, model.intel.list?.index, model.intel.list?.rows.count)
         tv.intelOverlay.place()
         tv.veilOverlay.show(projection == nil && !model.veilState.all ? model.blurredVeils : [])
         if let sel = model.pendingSelection, NSMaxRange(sel) <= storage.length {
@@ -551,13 +551,14 @@ final class LineRuler: NSRulerView {
             }
             let marks = sources.flatMap { $0.gutter(line: g.number - 1) }
             let eye = marks.contains { if case .eye = $0.shape { true } else { false } }
-            // One thing in the first column: a test's ▶, else a source's badge (a problem), else the eye or
+            // One thing in the first column: a test's ▶, else a source's badge (a problem, the lightbulb), else the eye or
             // the caret's ▌. The pseudo view has no sources, so its errors keep their own ●.
-            let first = marks.first { switch $0.shape { case .badge: true; default: false } }
+            let first = marks.first { switch $0.shape { case .badge, .symbol: true; default: false } }
             if g.test != nil { mark("▶", Skin.green) }
             else if let first {
                 switch first.shape {
                 case .badge(let s): mark(s, first.color)
+                case .symbol(let name): symbol(name, color: first.color, row: row)
                 default: break
                 }
             }
@@ -575,7 +576,7 @@ final class LineRuler: NSRulerView {
             // The first column is a test's ▶ or a problem's ● before it is an eye.
             guard !hidden else { return }
             symbol(blurred ? "eye.slash" : "eye", color: mark.color, row: row)
-        case .badge: break
+        case .badge, .symbol: break
         case .bar(let x, let w):
             NSRect(x: x, y: row.minY, width: w, height: row.height).fill()
         case .dot(let x, let d):
