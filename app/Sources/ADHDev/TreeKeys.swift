@@ -34,6 +34,7 @@ enum TreeKeys {
         guard let w = e.window, w.attachedSheet == nil, ws.switcher == nil, !nav.picking, !nav.composing, !nav.managing,
               flags.isDisjoint(with: [.command, .option]) else { return false }
         if let r = w.firstResponder as? NSTextView, !(r is CodeTextView) { return false }
+        if w.typingInWeb { return false }
         if tree.prompt != nil { prompt(tree, e); return true }
         let ch = e.charactersIgnoringModifiers ?? ""
         let ctrl = flags == .control

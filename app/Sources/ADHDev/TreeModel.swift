@@ -10,15 +10,8 @@ import SwiftUI
 final class TreeModel {
     enum Change: String { case modified = "M", added = "A" }
 
-    /// The tabs over the path graph in Review; only My path has data.
-    static let graphs: [(name: String, empty: String)] = [
-        ("My path", "Nothing visited yet."),
-        ("Claude", "No Claude run while browsing."),
-        ("Team", "Nobody else has walked this ticket yet."),
-    ]
-
     var browser = TreeBrowser() { didSet { relayout() } }
-    /// Open over the left margin; Review pins it open whatever this says.
+    /// Open over the left margin.
     var isOpen = false
     /// The tree has the keys.
     var focused = false
@@ -28,21 +21,17 @@ final class TreeModel {
     var prompt: String?
     /// The key typed first of a two-key command (`z`, `g`).
     var pending = ""
-    var graph = 0
-    /// ␣g: My path, Claude, Team.
-    func cycleGraph() { graph = (graph + 1) % Self.graphs.count }
 
     private(set) var layout = TreeLayout.empty
     private(set) var changes: [String: Change] = [:] { didSet { relayout() } }
     private var paths = VisitPaths() { didSet { relayout() } }
-    /// My path: the steps taken in Review. Visits in Code are kept apart and never drawn.
-    var visits: VisitPath { paths[.review] }
+    /// Where Code walked: Review feeds it to the Waypoint case as the trail.
+    var codeVisits: VisitPath { paths[.code] }
     private(set) var rootName = ""
 
     @ObservationIgnored private(set) weak var wb: WorkbenchModel?
     @ObservationIgnored private var nodes: [FileTree.Node] = []
     @ObservationIgnored private var root: URL?
-    @ObservationIgnored private var reviewing = false
     @ObservationIgnored private var mode = WorkMode.code
     @ObservationIgnored private var relaying = false
     /// Where the kept file's editor was while another file is previewed.
@@ -56,7 +45,7 @@ final class TreeModel {
     /// The file you work in.
     var current: String { browser.kept ?? "" }
 
-    func shown(in mode: WorkMode) -> Bool { mode != .plan && (isOpen || mode == .review) }
+    func shown(in mode: WorkMode) -> Bool { mode == .code && isOpen }
 
     // MARK: Feeding
 
@@ -99,27 +88,17 @@ final class TreeModel {
     func visit(path: String, line: Int, text: String) {
         guard browser.preview == nil, !path.isEmpty else { return }
         paths.record(mode: mode, path: path, line: line, symbols: Syntax.outline(text, path: path))
-        if reviewing { seedPath() }
-    }
-
-    /// Review: unfolds the folders of every file on the path, so the path is visible. Symbols stay folded until s or S asks.
-    func seedPath() {
-        browser.expanded.formUnion(visits.visits.flatMap { FileTree.parents(of: $0.path) })
     }
 
     func modeChanged(to mode: WorkMode) {
-        let entering = mode == .review && !reviewing
-        reviewing = mode == .review
         self.mode = mode
-        if reviewing { seedPath() }
-        if entering { browser.cursor = current.isEmpty ? browser.cursor : current }
-        if mode == .plan { focused = false }
+        if mode != .code { focused = false }
     }
 
     // MARK: Layout
 
-    /// What a trimmed tree keeps: files changed on the branch, the open file and the files of My path.
-    private var relevant: Set<String> { Set(changes.keys).union([current]).union(visits.files) }
+    /// What a trimmed tree keeps: files changed on the branch and the open file.
+    private var relevant: Set<String> { Set(changes.keys).union([current]) }
 
     func isRelevant(_ path: String) -> Bool { relevant.contains(path) }
 
@@ -142,12 +121,7 @@ final class TreeModel {
         guard !relaying else { return }
         relaying = true
         defer { relaying = false }
-        var l = browser.layout(nodes, relevant: relevant, outline: outline, filter: filter)
-        // Review's trimmed tree keeps just the functions a step landed in.
-        if reviewing {
-            let hits = Set(visits.visits.compactMap { v in v.symbolLine.map { "\(v.path)#\($0)" } })
-            l.rows.removeAll { $0.symbol != nil && browser.isTrimmed($0.path) && !hits.contains($0.id) }
-        }
+        let l = browser.layout(nodes, relevant: relevant, outline: outline, filter: filter)
         layout = l
         browser.settle(in: l)
     }
@@ -174,9 +148,9 @@ final class TreeModel {
 
     // MARK: Opening and closing
 
-    /// ⌘\: opens the tree with the keys on the open file, or closes it when it already has them. Review's stays.
+    /// ⌘\: opens the tree with the keys on the open file, or closes it when it already has them.
     func toggle(in mode: WorkMode) {
-        guard mode != .plan else { return }
+        guard mode == .code else { return }
         if shown(in: mode), focused { close(in: mode) } else { open(in: mode) }
     }
 
@@ -192,7 +166,7 @@ final class TreeModel {
     }
 
     func close(in mode: WorkMode) {
-        if mode != .review { isOpen = false }
+        isOpen = false
         leave()
     }
 

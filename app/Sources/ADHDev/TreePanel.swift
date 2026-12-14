@@ -1,20 +1,14 @@
 import ADHDevCore
 import SwiftUI
 
-/// The file tree, docked over the editor's left margin: the editor keeps its place. In Review it stays on screen and
-/// the ticket's visit path is drawn beside its rows.
+/// The file tree, docked over the editor's left margin: the editor keeps its place.
 struct TreePanel: View {
     let tree: TreeModel
-    let review: Bool
     private let rowH = CGFloat(Tuning.Tree.rowHeight)
-    private let stepW = CGFloat(Tuning.Tree.stepWidth)
 
     var body: some View {
         let rows = tree.layout.rows
-        // Review narrows the tree so the tree and the graph together fit the margin beside the centred editor.
-        let treeW = review ? CGFloat(Tuning.Tree.reviewWidth) : Skin.fileTreeW
-        let steps = review && tree.graph == 0 ? tree.visits.marks(in: tree.layout) : []
-        let graphW = review ? CGFloat(max(tree.graph == 0 ? tree.visits.visits.count : 0, 1)) * stepW + 14 : 0
+        let treeW = Skin.fileTreeW
         let selected = tree.row
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -24,11 +18,9 @@ struct TreePanel: View {
                 if tree.browser.trimAll { Text("relevant only · P").font(Skin.micro).foregroundStyle(Skin.faint) }
             }
             .padding(.horizontal, 10).frame(height: 30)
-            if review { tabs }
             ScrollViewReader { proxy in
                 ScrollView {
-                    ZStack(alignment: .topLeading) {
-                        LazyVStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(rows) { r in
                                 row(r, selected: r.id == tree.browser.cursor)
                                     .frame(width: treeW - 12, height: rowH, alignment: .leading)
@@ -37,53 +29,25 @@ struct TreePanel: View {
                                     .onTapGesture(count: 2) { tree.focused = true; tree.point(at: r); if !r.isFolder { tree.enter(r) } }
                                     .onTapGesture { tree.focused = true; tree.point(at: r) }
                             }
-                        }
-                        if review, tree.graph == 0, !steps.isEmpty {
-                            canvas(steps)
-                                .frame(width: graphW, height: CGFloat(rows.count) * rowH)
-                                .offset(x: treeW - 12)
-                                .allowsHitTesting(false)
-                        }
                     }
                     .padding(.bottom, 12)
                 }
                 .scrollIndicators(.never)
                 .onChange(of: tree.browser.cursor, initial: true) { _, id in if let id { proxy.scrollTo(id, anchor: .center) } }
             }
-            // What the selected file is for, and the graph's legend.
+            // What the selected file is for.
             VStack(alignment: .leading, spacing: 6) {
                 if let s = selected, !s.isFolder, tree.focused {
                     Text(tree.purpose(s.path)).font(Skin.caption).foregroundStyle(Skin.dim).lineLimit(3)
                 }
-                if review, tree.graph != 0 || tree.visits.visits.isEmpty {
-                    Text(TreeModel.graphs[tree.graph].empty).font(Skin.caption).foregroundStyle(Skin.dim)
-                }
-                if review { legend("●", Skin.blue, "visited") }
             }
             .padding(10)
         }
         .padding(.horizontal, 6)
-        .frame(width: treeW + graphW)
+        .frame(width: treeW)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Skin.win)
         .overlay(alignment: .trailing) { Rectangle().fill(Skin.line).frame(width: 1) }
-    }
-
-    /// My path, Claude and Team over the graph.
-    private var tabs: some View {
-        HStack(spacing: 12) {
-            ForEach(Array(TreeModel.graphs.enumerated()), id: \.offset) { i, g in
-                Text(g.name).font(Skin.sans(11.5, i == tree.graph ? .semibold : .regular))
-                    .foregroundStyle(i == tree.graph ? Skin.ink : Skin.dim)
-                    .padding(.bottom, 5)
-                    .overlay(alignment: .bottom) { if i == tree.graph { Rectangle().fill(Skin.blue).frame(height: 2) } }
-                    .onTapGesture { tree.graph = i }
-            }
-            Spacer()
-            Kbd("␣g").font(Skin.caption)
-        }
-        .padding(.horizontal, 10).padding(.bottom, 6)
-        .overlay(alignment: .bottom) { Rectangle().fill(Skin.line).frame(height: 1) }
     }
 
     private func row(_ r: TreeRow, selected: Bool) -> some View {
@@ -120,41 +84,6 @@ struct TreePanel: View {
         .frame(maxHeight: .infinity)
         .background(selected ? (tree.focused ? Skin.cardSelected : Skin.card) : .clear, in: RoundedRectangle(cornerRadius: 5))
         .overlay(RoundedRectangle(cornerRadius: 5).stroke(selected && tree.focused ? Skin.blue : .clear, lineWidth: 1))
-    }
-
-    private func legend(_ g: String, _ c: Color, _ t: String) -> some View {
-        HStack(spacing: 4) { Text(g).foregroundStyle(c); Text(t).foregroundStyle(Skin.dim) }.font(Skin.micro)
-    }
-
-    /// One column per step; a curve joins each step to the last, and the latest has a ring.
-    private func canvas(_ steps: [(step: Int, row: Int)]) -> some View {
-        Canvas { ctx, size in
-            let pt = { (i: Int) in CGPoint(x: 10 + CGFloat(i) * stepW + stepW / 2, y: CGFloat(steps[i].row) * rowH + rowH / 2) }
-            // Faint guides on the rows the path touches, so a dot reads against its row.
-            for r in Set(steps.map(\.row)) {
-                var p = Path()
-                p.move(to: CGPoint(x: 0, y: CGFloat(r) * rowH + rowH / 2))
-                p.addLine(to: CGPoint(x: size.width, y: CGFloat(r) * rowH + rowH / 2))
-                ctx.stroke(p, with: .color(Skin.line.opacity(0.7)), lineWidth: 1)
-            }
-            for i in steps.indices.dropFirst() {
-                var p = Path()
-                let a = pt(i - 1), b = pt(i)
-                p.move(to: a)
-                p.addCurve(to: b, control1: CGPoint(x: (a.x + b.x) / 2, y: a.y), control2: CGPoint(x: (a.x + b.x) / 2, y: b.y))
-                ctx.stroke(p, with: .color(Skin.blue), style: StrokeStyle(lineWidth: 1.6))
-            }
-            for i in steps.indices {
-                let c = pt(i)
-                let r = CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)
-                ctx.fill(Path(ellipseIn: r), with: .color(Skin.blue))
-                ctx.stroke(Path(ellipseIn: r), with: .color(Skin.blue), lineWidth: 1.4)
-                if i == steps.count - 1 {
-                    ctx.stroke(Path(ellipseIn: r.insetBy(dx: -3, dy: -3)), with: .color(Skin.blue.opacity(0.5)), lineWidth: 2)
-                }
-                ctx.draw(Text("\(i + 1)").font(Skin.sans(7.5, .bold)).foregroundStyle(Skin.onAccent), at: c)
-            }
-        }
     }
 }
 

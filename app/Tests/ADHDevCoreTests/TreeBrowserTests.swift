@@ -310,37 +310,6 @@ struct VisitPathTests {
         #expect(p.visits.count == Tuning.Tree.pathSteps)
         #expect(p.visits.first?.path == "f5.rs")
     }
-
-    @Test func marksLandOnTheSymbolRowWhenSymbolsShowElseOnTheFileElseOnTheFolder() {
-        var p = VisitPath()
-        p.record(path: "src/main.rs", line: 14, symbols: mainSyms)
-        p.record(path: "src/lib.rs", line: 2, symbols: outlines["src/lib.rs"]!)
-        p.record(path: "src/util/fmt.rs", line: 0, symbols: [])
-
-        var b = browser(open: ["src"])
-        b.toggleSymbolsAll()
-        var l = b.layout(nodes, relevant: [], outline: outline)
-        var m = p.marks(in: l)
-        #expect(m.map(\.step) == [0, 1, 2])
-        #expect(l.rows[m[0].row].id == "src/main.rs#13")
-        #expect(l.rows[m[1].row].id == "src/lib.rs#1")
-        #expect(l.rows[m[2].row].id == "src/util")      // util is folded: the nearest folder above it
-
-        b.toggleSymbolsAll()
-        l = b.layout(nodes, relevant: [], outline: outline)
-        m = p.marks(in: l)
-        #expect(l.rows[m[0].row].id == "src/main.rs")
-        #expect(l.rows[m[1].row].id == "src/lib.rs")
-    }
-
-    @Test func aStepInATrimmedAwayFileHasNoMarkUnlessAFolderAboveShows() {
-        var p = VisitPath()
-        p.record(path: "tests/api.rs", line: 0, symbols: [])
-        var b = browser()
-        b.toggleTrimAll()
-        let l = b.layout(nodes, relevant: [], outline: outline)
-        #expect(p.marks(in: l).isEmpty)
-    }
 }
 
 struct SyntaxOutlineTests {

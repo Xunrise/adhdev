@@ -285,19 +285,9 @@ public struct VisitPath: Equatable, Sendable {
     }
 
     public var files: Set<String> { Set(visits.map(\.path)) }
-
-    /// Where each step is drawn: the row of its symbol when the symbols show, else its file's row, else the nearest folder
-    /// above it that shows. A step whose file is hidden by trimming has no mark.
-    public func marks(in layout: TreeLayout) -> [(step: Int, row: Int)] {
-        let index = Dictionary(layout.rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return visits.enumerated().compactMap { step, v in
-            let candidates = [v.rowID, v.path] + FileTree.parents(of: v.path).sorted { $0.count > $1.count }
-            return candidates.lazy.compactMap { index[$0] }.first.map { (step, $0) }
-        }
-    }
 }
 
-/// One `VisitPath` per mode: Code and Review each walk the ticket on their own, and only Review draws its path.
+/// One `VisitPath` per mode: each walks the ticket on its own. Review sends Code's to the Waypoint case as the trail.
 public struct VisitPaths: Equatable, Sendable {
     private var byMode: [WorkMode: VisitPath] = [:]
 

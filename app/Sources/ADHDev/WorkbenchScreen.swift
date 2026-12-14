@@ -13,6 +13,7 @@ struct WorkbenchScreen: View {
     @Environment(BoardStore.self) private var store
     @State private var model = WorkbenchModel()
     @State private var ladder = LadderModel()
+    @State private var review = ReviewCase()
     /// The mode whose editor state is live, so a switch saves the right one.
     @State private var shownMode: WorkMode = .code
 
@@ -31,14 +32,16 @@ struct WorkbenchScreen: View {
                     Text("No project has a repo yet, so there is nothing to explore. Give a project a repo and it shows up here.")
                         .font(Skin.ui).foregroundStyle(Skin.dim).multilineTextAlignment(.center)
                         .frame(width: Skin.editorW).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if mode == .review {
+                    reviewArea
                 } else {
                     editorArea
                 }
             }
             // Over the left margin: the editor keeps its place.
-            .overlay(alignment: .leading) { if tree.shown(in: mode) { TreePanel(tree: tree, review: mode == .review) } }
+            .overlay(alignment: .leading) { if mode == .code, tree.shown(in: mode) { TreePanel(tree: tree) } }
             // References and symbols, over the same margin.
-            .overlay(alignment: .leading) { if mode != .plan { IntelListPanel(intel: model.intel) } }
+            .overlay(alignment: .leading) { if mode == .code { IntelListPanel(intel: model.intel) } }
             .overlay(alignment: .trailing) {
                 if ws.ladderShown {
                     tool(LadderColumn(ladder: ladder, wb: model, shape: ws.shape(for: ticket),
@@ -72,6 +75,10 @@ struct WorkbenchScreen: View {
             #if DEBUG
             applyDebug()
             #endif
+        }
+        // Review opens the ticket's Waypoint case and feeds it the notes and where Code walked.
+        .task(id: "\(ticket)|\(mode == .review)|\(model.root?.path ?? "")") {
+            if mode == .review, model.root != nil { await review.open(ticket: ticket, path: tree.codeVisits, root: model.root) }
         }
         .onChange(of: ws.mode(ticket)) { _, new in
             guard new != shownMode else { return }
@@ -171,6 +178,29 @@ struct WorkbenchScreen: View {
             if mode == .plan { Button("") { startCode(at: nil) }.keyboardShortcut(.return, modifiers: .command) }
         }
         .opacity(0).allowsHitTesting(false)
+    }
+
+    // MARK: Review
+
+    @ViewBuilder private var reviewArea: some View {
+        switch review.state {
+        case .ready(let url):
+            ReviewCanvas(url: url) { openInCode($0, line: $1) }
+        case .loading:
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .unavailable(let why):
+            Text("\(why)\nStart Waypoint, then open Review again.")
+                .font(Skin.ui).foregroundStyle(Skin.dim).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// A code source from the case: Code at that line, saved as Code's place so the switch restores it.
+    private func openInCode(_ path: String, line: Int) {
+        guard let root = model.root, let text = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else { return }
+        let at = TextLines.offset(line: line - 1, character: 0, starts: TextLines.starts(text), length: text.utf16.count)
+        ws.save(WorkState(file: path, scroll: Double(max(0, line - 5)) * Skin.codeLineH, cursor: at, line: line - 1), ticket: ticket, mode: .code)
+        ws.setMode(.code, for: ticket)
     }
 
     // MARK: Editor
