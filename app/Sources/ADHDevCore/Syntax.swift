@@ -55,12 +55,41 @@ public enum Syntax {
         return parser.parse(text)
     }
 
-    public static func highlights(_ text: String, path: String) -> [Highlight] {
-        guard let config = config(for: path), let query = config.queries[.highlights], let tree = parse(text, config) else { return [] }
-        return query.execute(in: tree).resolve(with: .init(string: text)).highlights().compactMap { h in
-            kind(of: h.name).map { Highlight(range: h.range, kind: $0) }
+    /// The last answer per question and path: the same text asks tree-sitter once, however many callers ask (the
+    /// editor, the minimap, the tree, spots) and however often the file is reopened. Safe to use off the main thread.
+    final class Memo: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [String: (text: String, value: Any)] = [:]
+
+        func cached<T>(_ key: String, _ text: String) -> T? {
+            lock.withLock { entries[key].flatMap { $0.text == text ? $0.value as? T : nil } }
+        }
+
+        func value<T>(_ key: String, _ text: String, _ make: () -> T) -> T {
+            if let v: T = cached(key, text) { return v }
+            let v = make()
+            lock.withLock {
+                // ponytail: forgets everything past 256 files; an LRU if a big repo thrashes it
+                if entries.count >= 256 { entries.removeAll() }
+                entries[key] = (text, v)
+            }
+            return v
         }
     }
+
+    static let memo = Memo()
+
+    public static func highlights(_ text: String, path: String) -> [Highlight] {
+        memo.value("highlights|" + path, text) {
+            guard let config = config(for: path), let query = config.queries[.highlights], let tree = parse(text, config) else { return [] }
+            return query.execute(in: tree).resolve(with: .init(string: text)).highlights().compactMap { h in
+                kind(of: h.name).map { Highlight(range: h.range, kind: $0) }
+            }
+        }
+    }
+
+    /// `highlights` when this text of `path` was asked about already; nil when answering would mean parsing it.
+    public static func cachedHighlights(_ text: String, path: String) -> [Highlight]? { memo.cached("highlights|" + path, text) }
 
     public static func kind(of capture: String) -> TokenKind? {
         switch capture {
@@ -99,6 +128,10 @@ public enum Syntax {
     /// A file's items in source order: top-level ones, and the members of an impl, trait or class under them.
     /// Empty when the language isn't covered or the text doesn't parse.
     public static func outline(_ text: String, path: String) -> [Symbol] {
+        memo.value("outline|" + path, text) { parseOutline(text, path: path) }
+    }
+
+    private static func parseOutline(_ text: String, path: String) -> [Symbol] {
         guard let config = config(for: path), let root = parse(text, config)?.rootNode else { return [] }
         let ns = text as NSString
         func name(_ n: Node, _ kind: Symbol.Kind) -> String? {
