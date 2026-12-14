@@ -46,10 +46,10 @@ struct MessageView: View {
         case .claude: (who, tint) = ("Claude · \(key)", Skin.amber)
         }
         return HStack(spacing: 8) {
-            Text(who).font(Skin.sans(10, .heavy)).textCase(m.role == .claude ? .uppercase : nil).foregroundColor(tint)
-            if let t = m.at.flatMap(Formatting.timestamp) { Text(t.formatted(.dateTime.hour().minute())).font(Skin.sans(10)).opacity(0.5) }
-            if m.role == .claude, item.words > 0 { Text("\(item.words) words").font(Skin.sans(10)).opacity(0.5) }
-            if m.live { Text("live").font(Skin.sans(9, .heavy)).foregroundColor(Skin.blue) }
+            Text(who).font(Skin.sans(10, .semibold)).textCase(m.role == .claude ? .uppercase : nil).foregroundColor(tint)
+            if let t = m.at.flatMap(Formatting.timestamp) { Text(t.formatted(.dateTime.hour().minute())).font(Skin.micro).foregroundStyle(Skin.dim) }
+            if m.role == .claude, item.words > 0 { Text("\(item.words) words").font(Skin.micro).foregroundStyle(Skin.dim) }
+            if m.live { Text("live").font(Skin.sans(9, .semibold)).foregroundColor(Skin.blue) }
             if !mine {
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
@@ -74,7 +74,7 @@ struct MessageView: View {
         case .note(let kind, let t):
             let c = kind == "error" ? Skin.red : Skin.amber
             HStack(alignment: .top, spacing: 6) {
-                Text((kind).uppercased()).font(Skin.sans(9, .heavy))
+                Text((kind).uppercased()).font(Skin.sans(9, .semibold))
                 Text(t).font(Skin.sans(12))
             }
             .foregroundColor(c)
@@ -110,10 +110,10 @@ struct AsksBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(Skin.wording.asksYou).font(Skin.sans(10, .heavy)).textCase(.uppercase).foregroundColor(Skin.amber)
+            Text(Skin.wording.asksYou).font(Skin.sans(10, .semibold)).textCase(.uppercase).foregroundColor(Skin.amber)
             ForEach(Array(questions.enumerated()), id: \.offset) { i, q in
                 HStack(alignment: .top, spacing: 8) {
-                    Text("\(i + 1).").font(Skin.sans(11, .heavy)).foregroundColor(Skin.amber)
+                    Text("\(i + 1).").font(Skin.sans(11, .semibold)).foregroundColor(Skin.amber)
                     Text(q).font(Skin.sans(13)).frame(maxWidth: .infinity, alignment: .leading)
                     Chip(label: "Answer", on: pinned == i + 1, color: Skin.blue) { answer(i + 1, q) }
                 }
@@ -139,7 +139,7 @@ struct MarkdownView: View {
     @ViewBuilder private func block(_ b: RBlock) -> some View {
         switch b {
         case .heading(let level, let t):
-            Text(t).font(Skin.sans(size + (level == 1 ? 5 : level == 2 ? 3 : 1), .black)).padding(.top, 4)
+            Text(t).font(Skin.sans(size + (level == 1 ? 5 : level == 2 ? 3 : 1), .bold)).padding(.top, 4)
         case .paragraph(let t):
             Text(t).font(Skin.sans(size)).lineSpacing(3)
         case .bullets(let items):

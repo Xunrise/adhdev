@@ -15,12 +15,12 @@ struct PostItView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(note.label).font(Skin.sans(9, .heavy)).textCase(.uppercase)
+                Text(note.label).font(Skin.sans(9, .semibold)).textCase(.uppercase)
                 Spacer()
                 if note.pinned { Circle().fill(Skin.red).frame(width: 10, height: 10).help("Pinned") }
             }
             TextField("What are you after?", text: $title, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).focused($titleFocus).fixedSize(horizontal: false, vertical: true)
-                .font(Skin.sans(15, .black))
+                .font(Skin.sans(15, .bold))
                 .onSubmit { commitTitle() }
             ForEach(note.was, id: \.self) { Text($0).font(Skin.sans(11)).strikethrough().opacity(0.55) }
             ForEach(Array(note.lines.enumerated()), id: \.offset) { i, l in
@@ -28,7 +28,7 @@ struct PostItView: View {
                     .id("\(i)-\(l.text)")
             }
             HStack(spacing: 6) {
-                Text("+").font(Skin.sans(12, .heavy)).opacity(0.6)
+                Text("+").font(Skin.sans(12, .semibold)).opacity(0.6)
                 TextField("line", text: $newLine).textFieldStyle(.plain).font(Skin.sans(12))
                     .onSubmit { act("note.update", NoteArgs(id: note.id, lines: NoteEdit.addLine(note.lines, newLine))); newLine = "" }
             }
@@ -57,7 +57,7 @@ struct PostItView: View {
     }
 
     private func button(_ s: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Text(s).font(Skin.sans(10, .heavy)).textCase(.uppercase).underline() }.buttonStyle(.plain)
+        Button(action: run) { Text(s).font(Skin.sans(10, .semibold)).textCase(.uppercase).underline() }.buttonStyle(.plain)
     }
 }
 
@@ -73,7 +73,7 @@ private struct LineRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(line.glyph).font(Skin.sans(12, .heavy)).frame(width: 12)
+            Text(line.glyph).font(Skin.sans(12, .semibold)).frame(width: 12)
             TextField("", text: $text).textFieldStyle(.plain).font(Skin.sans(12)).onSubmit { commit(text) }
         }
     }
@@ -125,9 +125,9 @@ struct PinItRow: View {
             Text("“\(note.title)”").font(Skin.sans(12)).lineLimit(2)
             Spacer(minLength: 8)
             if note.pinned {
-                Text("Pinned").font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.6)
+                Text("Pinned").font(Skin.micro).tracking(1).textCase(.uppercase).foregroundStyle(Skin.dim)
             } else {
-                Button(action: pin) { Text("Pin it").font(Skin.sans(10, .heavy)).textCase(.uppercase).foregroundColor(Skin.blue) }.buttonStyle(.plain)
+                Button(action: pin) { Text("Pin it").font(Skin.sans(10, .semibold)).textCase(.uppercase).foregroundColor(Skin.blue) }.buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 8)

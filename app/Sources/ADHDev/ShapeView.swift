@@ -89,7 +89,7 @@ struct ShapeView: View {
             ScrollView { ClaudePanel(key: key, title: "Shape chat", fightButtons: false) }
             HStack {
                 NavButton(label: shape.busy ?? "File as task", enabled: shape.busy == nil) { Task { await shape.file(fights: fights) } }
-                Text("Files Claude's latest TASK block as this ticket.").font(Skin.sans(11)).opacity(0.6)
+                Text("Files Claude's latest TASK block as this ticket.").font(Skin.caption).foregroundStyle(Skin.dim)
             }
         }
     }
@@ -97,15 +97,15 @@ struct ShapeView: View {
     private func filedView(_ f: ShapeFiled) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Filed \(f.ticket)").font(Skin.sans(12, .heavy)).foregroundColor(Skin.green)
+                Text("Filed \(f.ticket)").font(Skin.sans(12, .semibold)).foregroundColor(Skin.green)
                 Text(f.title).font(Skin.sans(20, .bold))
                 MarkdownView(blocks: MD.blocks(f.body).map(RBlock.init), size: 12)
-                Text(("Units").uppercased()).font(Skin.sans(11, .heavy)).opacity(0.6)
+                Text(("Units").uppercased()).font(Skin.sans(11, .semibold)).opacity(0.6)
                 ForEach(f.units) { u in
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(u.idx). \(u.title)").font(Skin.sans(13, .semibold))
-                        Text("red: \(u.checkCmd)").font(Skin.sans(11)).opacity(0.7)
-                        Text(u.card).font(Skin.sans(11)).opacity(0.6)
+                        Text("red: \(u.checkCmd)").font(Skin.caption).foregroundStyle(Skin.dim)
+                        Text(u.card).font(Skin.caption).foregroundStyle(Skin.dim)
                     }
                 }
                 NavButton(label: "Open its workbench") { nav.go(.workbench(f.ticket)) }
