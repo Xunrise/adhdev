@@ -242,6 +242,24 @@ struct VimTests {
         #expect(run(&v, "w") == [.leader(["w"])] && v.mode == .visualLine)
     }
 
+    // MARK: Registered pairs
+
+    @Test func registeredPairsComeOutAndOthersAreStillDropped() {
+        var v = Vim()
+        v.pairs = ["za", "gr"]
+        #expect(run(&v, "za") == [.pair("z", "a")])
+        #expect(run(&v, "gr") == [.pair("g", "r")])
+        #expect(run(&v, "zq").isEmpty && v.pending == "")
+        #expect(run(&v, "zz") == [.align(.center)], "built-in pairs win")
+    }
+
+    @Test func finishingVisualLeavesIt() {
+        var v = Vim()
+        _ = run(&v, "V")
+        v.finishVisual()
+        #expect(v.mode == .normal)
+    }
+
     // MARK: Bars
 
     @Test func hintsFollowTheMode() {
