@@ -86,6 +86,12 @@ struct TuningTests {
         #expect([T.gutterW, T.editorW, T.fileTreeW, T.minimapW] == [66, 760, 250, 176])
     }
 
+    @Test func veil() {
+        typealias T = Tuning.Veil
+        #expect([T.blurRadius, T.opacity] == [3.5, 0.42] && T.shortBlock == 3)
+        #expect([T.cardBarWidth, T.cardFontSize, T.cardInset, T.eyeSize, T.eyeLeft] == [3, 12.5, 6, 11, 5])
+    }
+
     @Test func shell() {
         typealias T = Tuning.Shell
         #expect(T.switcherLimit == 6)
@@ -96,5 +102,10 @@ struct TuningTests {
         #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [216, 22, 12, 12])
         #expect(T.pathSteps == 14)
         #expect(T.filterLimit == 200)
+    }
+
+    @Test func spots() {
+        typealias T = Tuning.Spots
+        #expect([T.pins, T.recent, T.dots, T.previewLines] == [4, 12, 4, 12] && T.hudDelay == 0.18)
     }
 }
