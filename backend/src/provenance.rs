@@ -87,6 +87,14 @@ pub fn blame(root: &Path, rel: &str, text: &str) -> Vec<(bool, Option<String>)> 
     lines
 }
 
+/// What `blame` blamed on, for the editor's legend: the journal ref without `refs/wish/`, or the commit trailers.
+pub fn source(root: &Path, rel: &str) -> String {
+    match journal_ref(root, rel) {
+        Some(r) => format!("wishlang journal · {}", r.strip_prefix("refs/wish/").unwrap_or(&r)),
+        None => "commits with a Claude co-author".into(),
+    }
+}
+
 /// `code.provenance`: `path` is relative to the ticket's repo (or absolute inside it).
 pub fn provenance(conn: &Connection, a: &Value) -> Result<Value> {
     let root = repo_root(conn, &crate::tools::str_arg(a, "ticket")?)?;
@@ -101,7 +109,7 @@ pub fn provenance(conn: &Connection, a: &Value) -> Result<Value> {
         .into_iter()
         .map(|(c, sha)| json!({"who": if c { "claude" } else { "you" }, "sha": sha}))
         .collect();
-    Ok(json!({"lines": lines}))
+    Ok(json!({"lines": lines, "source": source(&root, rel)}))
 }
 
 #[cfg(test)]
@@ -226,6 +234,12 @@ mod tests {
             let l = v["lines"].as_array().unwrap();
             assert_eq!((l.len(), l[0]["who"].as_str(), l[1]["who"].as_str()), (2, Some("claude"), Some("you")), "{v}");
             assert!(l[0]["sha"].is_string() && l[1]["sha"].is_null());
+            assert_eq!(v["source"], "commits with a Claude co-author");
+        }
+        git_as(&r, "me@x", &["update-ref", "refs/wish/app/journal/main", "HEAD"]);
+        {
+            let v = call(&c, "code.provenance", json!({"ticket": k, "path": "app/x.rs", "text": "a"})).unwrap();
+            assert_eq!(v["source"], "wishlang journal · app/journal/main");
         }
         assert!(call(&c, "code.provenance", json!({"ticket": k, "path": "../x", "text": ""})).is_err());
         assert!(call(&c, "code.provenance", json!({"ticket": k, "path": "/etc/hosts", "text": ""})).is_err());

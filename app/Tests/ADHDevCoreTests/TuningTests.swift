@@ -90,6 +90,8 @@ struct TuningTests {
         typealias T = Tuning.Marks
         #expect(T.linesDelay == 0.4)
         #expect([T.changeBarX, T.changeBarW, T.caretTextW, T.tickW, T.deletedTickW] == [57, 3, 380, 4, 6])
+        #expect([T.whoX, T.whoW, T.youOpacity, T.claudeTint] == [18, 2, 0.7, 0.07])
+        #expect(T.whoX + T.whoW <= T.changeBarX, "the stripe sits left of the change bar")
         #expect(T.changeBarX + T.changeBarW < Tuning.Look.gutterW, "the bar sits inside the gutter, left of the code")
     }
 

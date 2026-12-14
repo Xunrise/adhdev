@@ -30,6 +30,7 @@ final class WorkspaceStore {
                 self.setMode(m, for: t)
             }
         }
+        keys.bind("␣h", "who wrote it") { $0.model?.toggleWho() }
         // ␣f and - take the keys into the file tree; ␣g steps My path, Claude, Team in Review.
         keys.bind("␣f", "files") { [weak self] _ in self?.toggleTree() }
         keys.bind("-", "files", hint: .init("-", "files", order: 85)) { [weak self] _ in self?.toggleTree() }
