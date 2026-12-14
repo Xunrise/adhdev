@@ -116,6 +116,15 @@ struct VimMotionTests {
         #expect(go(.itemPrev, 9, t, starts[1]) == 0, "none before: the top")
     }
 
+    @Test func givenStopsReplaceTheItems() {
+        let t = Self.source
+        let starts = TextLines.starts(t)
+        let at = { (m: Vim.Motion, from: Int) in VimMotion.apply(m, count: 1, in: t, from: starts[from], stops: [2, 6]).offset }
+        #expect(at(.itemNext, 0) == starts[2] && at(.itemNext, 2) == starts[6] && at(.itemPrev, 6) == starts[2])
+        #expect(at(.itemNext, 6) == starts[6] && at(.itemPrev, 2) == starts[2], "past the ends: stay put")
+        #expect(VimMotion.apply(.itemNext, count: 5, in: t, from: 0, stops: [2, 6]).offset == starts[6], "a count stops at the last one")
+    }
+
     @Test func searchIsLiteralAndSmartCase() {
         let t = "Foo foo FOO"
         #expect(VimMotion.search("foo", in: t, from: 0, forward: true) == 4, "lower case ignores case")

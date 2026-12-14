@@ -105,6 +105,9 @@ struct TreePanel: View {
                 Image(systemName: icon).font(Skin.sans(10.5)).foregroundStyle(tint).frame(width: 14)
                 Text(r.name).font(Skin.mono(11.5)).foregroundStyle(r.isFolder ? Skin.soft : nameColor).lineLimit(1).truncationMode(.middle)
                 if current { Text("●").font(Skin.sans(7)).foregroundStyle(Skin.blue) }
+                if tree.wb?.wish.cycle?.files.contains(r.path) == true {
+                    Text("⚙").font(Skin.sans(9)).foregroundStyle(Skin.blue).help("changed by the last wishlang cycle")
+                }
                 if r.hidden > 0 {
                     Text("+\(r.hidden)").font(Skin.micro).foregroundStyle(Skin.faint)
                         .help("\(r.hidden) not relevant here · p shows them")

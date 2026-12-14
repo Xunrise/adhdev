@@ -44,7 +44,7 @@ final class WorkbenchModel {
     private(set) var root: URL?
     private(set) var files: [String] = []
     private(set) var openPath = ""
-    private(set) var text = "" { didSet { testLines = TestFunctions.find(in: text); lineCount = TextLines.starts(text).count; refreshVeils() } }
+    private(set) var text = "" { didSet { testLines = TestFunctions.find(in: text); lineCount = TextLines.starts(text).count; rebuildWish() } }
     /// Lines in the buffer (an empty last line after a final newline counts), for the minimap.
     private(set) var lineCount = 1
     private(set) var saved = ""
@@ -100,7 +100,7 @@ final class WorkbenchModel {
     }
 
     /// Own marks first, then who wrote it (the stripe, left of the bars), then git's.
-    var markSources: [any MarkSource] { extraMarks + (showWho ? [WhoMarks(provenance: provenance)] : []) + [ChangeMarks(changes: changes)] }
+    var markSources: [any MarkSource] { extraMarks + (showWho ? [WhoMarks(provenance: provenance)] : []) + [wish.active ? WishMarks(file: wishFile, loaded: wish.loaded) : ChangeMarks(changes: changes)] }
     /// The editor's vim mode, as the text view reports it after each key.
     var vimMode: Vim.Mode = .normal
     /// The caret line's trailing text: the blame, unless another source has something to say there. Not while inserting or
@@ -173,7 +173,15 @@ final class WorkbenchModel {
     /// The open file's veils: pieces first, then Claude's blocks that do not touch one.
     var veils: [Veil] = []
 
-    init() { extraMarks = [VeilEyes(model: self)] }
+    /// wishlang writing (see WishSession.swift and WorkbenchWish.swift); inactive unless the repo has a `wish.toml`.
+    let wish = WishSession()
+    /// The open buffer through wishlang: its marks, why, notes and hidden runs. Nil while the project is not a wishlang one.
+    var wishFile: WishFile?
+
+    init() {
+        extraMarks = [VeilEyes(model: self)]
+        wish.onChange = { [weak self] in self?.rebuildWish() }
+    }
 
     @ObservationIgnored let api = API(timeout: 900)
     @ObservationIgnored private var lsp: LSPClient?
@@ -214,6 +222,7 @@ final class WorkbenchModel {
                 throw APIError.server(status: 404, message: "repo \(detail.repo) has no path")
             }
             root = URL(fileURLWithPath: path)
+            wish.start(root: URL(fileURLWithPath: path), ticket: ticket, reload: { [weak self] in self?.cycleEnded() })
             struct Files: Decodable { let files: [String] }
             files = try await api.tool("workbench.files", ["ticket": ticket], as: Files.self).files.sorted()
         } catch {
@@ -233,6 +242,8 @@ final class WorkbenchModel {
     }
 
     func stop() {
+        wish.stop()
+        wishFile = nil
         lsp?.stop()
         lsp = nil
         lspReady = false
@@ -297,6 +308,7 @@ final class WorkbenchModel {
         changes = nil
         provenance = nil
         refreshLines(delay: 0)
+        wish.opened(path: path, text: content)
         loadPieces(of: path)
         refreshWho(delay: 0)
         ensureLSP(for: path)
@@ -311,6 +323,18 @@ final class WorkbenchModel {
         edited(content)
         saved = content
         fileSaved()
+    }
+
+    /// A wishlang cycle ended: its files changed under the editor, so an unedited buffer reads them again, and the tree learns
+    /// of files it made.
+    func cycleEnded() {
+        reloadFromDisk()
+        let ticket = ticket
+        struct Files: Decodable { let files: [String] }
+        Task {
+            guard let got = try? await api.tool("workbench.files", ["ticket": ticket], as: Files.self), ticket == self.ticket else { return }
+            files = got.files.sorted()
+        }
     }
 
     /// An automatic run changes files behind the editor's back: take the new text when the buffer has no unsaved edits.
@@ -333,6 +357,7 @@ final class WorkbenchModel {
         if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didChange(uri(openPath), text: text) }
         refreshTokens()
         refreshLines()
+        wish.changed(text: text)
         refreshWho(delay: Tuning.Marks.linesDelay)
         textEdited()
     }
@@ -363,6 +388,7 @@ final class WorkbenchModel {
         do {
             try text.write(to: root.appendingPathComponent(openPath), atomically: true, encoding: .utf8)
             saved = text
+            wish.saved()
             if lspReady, LanguageServers.languageID(for: openPath) != nil { lsp?.didSave(uri(openPath)) }
             refreshWho(delay: 0)
             fileSaved()
