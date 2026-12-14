@@ -606,7 +606,10 @@ final class WorkbenchModel {
             do {
                 let r = try await api.tool("pseudo.summarise", ["path": path, "ticket": ticket], as: Summary.self)
                 guard !Task.isCancelled, path == openPath, !dirty else { return }
-                let snapped = Syntax.snap(r.nodes, text: text, path: path)
+                // Snapping parses the whole file again: off the main thread, as `refreshSyntax` does.
+                let buffer = text
+                let snapped = await Task.detached(priority: .userInitiated) { Syntax.snap(r.nodes, text: buffer, path: path) }.value
+                guard !Task.isCancelled, path == openPath, !dirty, buffer == text else { return }
                 let nodes = PseudoRanges.validate(snapped ?? r.nodes, within: 1, lines.count)
                 guard !nodes.isEmpty else { pseudoSource = "indentation · Claude's ranges didn't fit"; reproject(); return }
                 pseudo = PseudoTree(summary: r.summary, nodes: nodes)
