@@ -4,7 +4,6 @@ import SwiftUI
 /// ⌘K: one field that fuzzy-finds screens, fights, open tasks, clients and active days, and jumps there. Its keys
 /// (arrows, ⌃n/⌃p/⌃j/⌃k, ⏎, esc) come through `Keys`, which posts them to `Navigator.list`.
 struct QuickPicker: View {
-    @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
     @Environment(BoardStore.self) private var store
     @Environment(FightStore.self) private var fights
@@ -15,7 +14,7 @@ struct QuickPicker: View {
     var body: some View {
         ZStack {
             if nav.picking {
-                skin.ink.shade.opacity(0.5).ignoresSafeArea().onTapGesture { nav.picking = false }
+                Skin.card.opacity(0.5).ignoresSafeArea().onTapGesture { nav.picking = false }
                 card.transition(.scale(scale: 0.97, anchor: .top).combined(with: .opacity))
             }
         }
@@ -30,18 +29,18 @@ struct QuickPicker: View {
         let current = selected.flatMap { s in results.first { $0.id == s } } ?? results.first
         return VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").opacity(skin.dim(0.5))
+                Image(systemName: "magnifyingglass").opacity(0.5)
                 TextField("Jump to a task, client, day or screen…", text: $query)
-                    .textFieldStyle(.plain).font(skin.font(.body, 16)).focused($focused)
-                Text("esc").font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.4))
+                    .textFieldStyle(.plain).font(Skin.sans(16)).focused($focused)
+                Text("esc").font(Skin.sans(10, .heavy)).opacity(0.4)
             }
             .padding(16)
-            Divider().overlay(skin.ink.ink.opacity(0.1))
+            Divider().overlay(Skin.ink.opacity(0.1))
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         if results.isEmpty {
-                            Text("No match").font(skin.font(.label, 12)).opacity(skin.dim(0.5)).padding(.vertical, 24)
+                            Text("No match").font(Skin.sans(12)).opacity(0.5).padding(.vertical, 24)
                         }
                         ForEach(results) { it in
                             row(it, on: it.id == current?.id).id(it.id)
@@ -65,9 +64,9 @@ struct QuickPicker: View {
             .frame(maxHeight: 420)
         }
         .frame(width: 640)
-        .background(RoundedRectangle(cornerRadius: skin.r(14)).fill(skin.ink.bg)
-            .overlay(RoundedRectangle(cornerRadius: skin.r(14)).stroke(skin.ink.ink.opacity(0.15))))
-        .shadow(color: skin.ink.shade.opacity(0.6), radius: 30, y: 10)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Skin.bg)
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Skin.ink.opacity(0.15))))
+        .shadow(color: Skin.shadow.opacity(0.6), radius: 30, y: 10)
         .frame(maxHeight: .infinity, alignment: .top)
         .padding(.top, 90)
     }
@@ -75,12 +74,12 @@ struct QuickPicker: View {
     private func row(_ it: PickerItem, on: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol(it.kind)).foregroundColor(color(it)).frame(width: 18)
-            Text(it.title).font(skin.font(.body, 13, on ? .semibold : .regular)).lineLimit(1)
+            Text(it.title).font(Skin.sans(13, on ? .semibold : .regular)).lineLimit(1)
             Spacer()
-            Text(it.subtitle).font(skin.font(.label, 10)).opacity(skin.dim(0.5)).lineLimit(1)
+            Text(it.subtitle).font(Skin.sans(10)).opacity(0.5).lineLimit(1)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(on ? skin.ink.primary.opacity(0.15) : .clear))
+        .background(RoundedRectangle(cornerRadius: 8).fill(on ? Skin.blue.opacity(0.15) : .clear))
         .contentShape(Rectangle())
     }
 
@@ -123,11 +122,11 @@ struct QuickPicker: View {
 
     private func color(_ it: PickerItem) -> Color {
         switch it.kind {
-        case .fight: skin.ink.danger
-        case .day: skin.ink.good
-        case .screen: skin.ink.primary
-        case .client: skin.account(store.hex(account: { if case .client(let n) = it.target { n } else { "" } }()))
-        case .task: skin.ink.ink.opacity(skin.dim(0.6))
+        case .fight: Skin.red
+        case .day: Skin.green
+        case .screen: Skin.blue
+        case .client: Skin.account(store.hex(account: { if case .client(let n) = it.target { n } else { "" } }()))
+        case .task: Skin.ink.opacity(0.6)
         }
     }
 }

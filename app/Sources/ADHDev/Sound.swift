@@ -6,8 +6,7 @@ import ADHDevCore
 /// one continuous voice, the drag "grind", follows the slider through `drag`.
 /// The named sounds below are the app's whole sound vocabulary; later screens reuse them.
 enum Sound {
-    /// `marimba`, `glide` (a purr-like "mrrp"), `purr` and `swish` (fabric) are the Cozy voices.
-    enum Kind { case bell, click, thunk, marimba, glide, purr, swish }
+    enum Kind { case bell, click, thunk }
     struct Voice {
         let kind: Kind, f: Double, start: Double, dur: Double, amp: Double
     }
@@ -21,9 +20,7 @@ enum Sound {
         var t = 0.0
         let sr = 44_100.0
         // Continuous drag voice: targets are set from the UI and smoothed per sample.
-        var dragGain = 0.0, dragFreq = 60.0, curGain = 0.0, curFreq = 60.0, phase = 0.0, lp = 0.0, swLp = 0.0
-        /// The drag voice is fabric (Cozy) instead of the grind.
-        var dragFabric = false
+        var dragGain = 0.0, dragFreq = 60.0, curGain = 0.0, curFreq = 60.0, phase = 0.0, lp = 0.0
         var rng: UInt32 = 0x9E37_79B9
 
         func noise() -> Double {
@@ -45,7 +42,7 @@ enum Sound {
                         phase += 2 * .pi * curFreq / sr
                         lp += (noise() - lp) * 0.05
                         let tone = sin(phase) + 0.35 * sin(2 * phase) + 0.18 * sin(3 * phase + 0.3)
-                        s += dragFabric ? lp * 3.2 * curGain * 0.16 : (tone * 0.7 + lp * 2.4) * curGain * 0.16
+                        s += (tone * 0.7 + lp * 2.4) * curGain * 0.16
                     }
                     out[i] = Float(tanh(s))
                     t += 1 / sr
@@ -66,21 +63,6 @@ enum Sound {
                 return (sin(2 * .pi * v.f * a) * 0.7 + sin(4 * .pi * v.f * a) * 0.2 + sin(2 * .pi * 3.01 * v.f * a) * 0.1) * env * v.amp * 0.22
             case .click:
                 return (noise() * exp(-a * 500) * 0.6 + sin(2 * .pi * v.f * a) * exp(-a * 160) * 0.4) * v.amp * 0.3
-            case .marimba:
-                return (sin(2 * .pi * v.f * a) * exp(-a * 22) + 0.3 * sin(2 * .pi * 4 * v.f * a) * exp(-a * 55)) * min(1, a * 800) * v.amp * 0.3
-            case .glide:
-                // A rising "mrrp": the pitch lifts, a slow vibrato rolls it.
-                let f = v.f * (1 + 0.3 * (1 - exp(-a * 14))) * (1 + 0.03 * sin(2 * .pi * 26 * a))
-                let env = min(1, a * 150) * exp(-a * 3 / v.dur) * max(0, 1 - a / v.dur)
-                return (sin(2 * .pi * f * a) + 0.25 * sin(4 * .pi * f * a)) * env * v.amp * 0.3
-            case .purr:
-                let pulse = 0.5 + 0.5 * sin(2 * .pi * 24 * a)
-                let env = min(1, a * 6) * max(0, 1 - a / v.dur)
-                return (sin(2 * .pi * v.f * a) + 0.5 * sin(4 * .pi * v.f * a) + noise() * 0.25) * pulse * env * v.amp * 0.18
-            case .swish:
-                swLp += (noise() - swLp) * 0.18
-                let k = min(1, max(0, a / v.dur))
-                return swLp * sin(.pi * k) * sin(.pi * k) * v.amp * 0.9
             case .thunk:
                 // Sine sweeping down from 4f to f, plus a noise transient.
                 let ph = 2 * .pi * (v.f * a + v.f * 3 * (1 - exp(-a * 30)) / 30)
@@ -89,17 +71,12 @@ enum Sound {
         }
     }
 
-    /// The active skin's sound set, read live so a switch applies at once.
-    static var skin: SkinID { Prefs.skin() }
-
     private static let synth = Synth()  // lazy: the engine starts with the first sound
 
     /// Queues voices at the user's volume for `id` (master x group x sound); silent when any of them is off.
     static func add(_ id: SoundID, _ new: [Voice]) {
         let gain = Prefs.gain(id)
         guard gain > 0 else { return }
-        // Cozy never plays the low "thunk" voice.
-        let new = skin == .cozy ? new.filter { $0.kind != .thunk } : new
         let s = synth
         s.lock.lock(); defer { s.lock.unlock() }
         s.voices += new.map { Voice(kind: $0.kind, f: $0.f, start: s.t + $0.start, dur: $0.dur, amp: $0.amp * gain) }
@@ -159,27 +136,16 @@ enum Sound {
         let now = Date().timeIntervalSince1970
         guard now - lastHover > 0.035 else { return }
         lastHover = now
-        if skin == .cozy {
-            add(.hover, [Voice(kind: .marimba, f: 1500 + 500 * pitch, start: 0, dur: 0.08, amp: 0.12)])
-            return
-        }
         add(.hover, [Voice(kind: .click, f: 2400 + 800 * pitch, start: 0, dur: 0.03, amp: 0.18)])
     }
     static func press() {
-        if skin == .cozy { add(.press, [Voice(kind: .swish, f: 0, start: 0, dur: 0.1, amp: 0.25)]); return }
         add(.press, [Voice(kind: .thunk, f: 70, start: 0, dur: 0.12, amp: 0.35), Voice(kind: .click, f: 400, start: 0, dur: 0.03, amp: 0.4)])
     }
     static func click() {
-        if skin == .cozy { add(.click, [Voice(kind: .marimba, f: note(12), start: 0, dur: 0.15, amp: 0.4), Voice(kind: .marimba, f: note(19), start: 0.05, dur: 0.2, amp: 0.3)]); return }
         add(.click, [Voice(kind: .bell, f: note(15), start: 0, dur: 0.12, amp: 0.45), Voice(kind: .bell, f: note(22), start: 0.035, dur: 0.16, amp: 0.3)])
     }
     /// Release after a charge: bright rising arpeggio with an airy top.
     static func relief() {
-        if skin == .cozy {
-            play(.relief, [(7, 0, 0.3), (12, 0.06, 0.4), (16, 0.12, 0.7)])
-            add(.relief, [Voice(kind: .swish, f: 0, start: 0, dur: 0.18, amp: 0.2)])
-            return
-        }
         play(.relief, [(10, 0, 0.18), (15, 0.035, 0.22), (22, 0.07, 0.4)])
         add(.relief, [Voice(kind: .click, f: 3200, start: 0, dur: 0.04, amp: 0.5), Voice(kind: .thunk, f: 90, start: 0, dur: 0.18, amp: 0.3)])
     }
@@ -188,28 +154,11 @@ enum Sound {
 
     /// Keystroke: bright tick, pitch climbs with sentence length.
     static func type(_ n: Int) {
-        if skin == .cozy {
-            let pent = [0.0, 2, 4, 7, 9]
-            add(.type, [Voice(kind: .marimba, f: note(12 + pent[n % 5] + Double(n / 5 % 2) * 12), start: 0, dur: 0.1, amp: 0.16)])
-            return
-        }
         add(.type, [Voice(kind: .click, f: 1800 + Double(n % 24) * 60, start: 0, dur: 0.03, amp: 0.35), Voice(kind: .bell, f: note(Double(12 + n % 12)), start: 0, dur: 0.05, amp: 0.15)]) }
     static func backspace() {
-        if skin == .cozy {
-            add(.backspace, [Voice(kind: .swish, f: 0, start: 0, dur: 0.05, amp: 0.15)])
-            return
-        }
         add(.backspace, [Voice(kind: .click, f: 500, start: 0, dur: 0.03, amp: 0.3)]) }
     /// One volley: a rising pew per letter plus a hit when each lands.
     static func volley(_ n: Int, gap: Double, flight: Double, wordStarts: [Int] = []) {
-        if skin == .cozy {
-            // one chime per word, as each word leaves
-            let pent = [0.0, 2, 4, 7, 9, 12, 14]
-            add(.volley, wordStarts.prefix(20).enumerated().map { w, i in
-                Voice(kind: .bell, f: note(12 + pent[w % pent.count]), start: Double(i) * gap, dur: 0.5, amp: 0.3)
-            })
-            return
-        }
         var v: [Voice] = []
         for i in 0..<min(n, 60) {
             let d = Double(i) * gap
@@ -219,38 +168,15 @@ enum Sound {
         }
         add(.volley, v)
     }
-    /// A cat that wants you (the Cozy sound arrives with its voices).
-    static func needsYou() {
-        guard skin == .cozy else { return attack() }
-        // one wind chime: a few high pentatonic notes, loose and slow
-        play(.attack, [(24, 0, 1.4), (19, 0.18, 1.5), (26, 0.4, 1.6), (21, 0.7, 1.8)])
-    }
-    /// A short purr, as a message lands (Cozy only).
-    static func purr() {
-        guard skin == .cozy else { return }
-        add(.attack, [Voice(kind: .purr, f: 70, start: 0, dur: 0.9, amp: 0.7)])
-    }
+    /// A boss that needs you.
+    static func needsYou() { attack() }
     static func attack() {
-        if skin == .cozy {
-            // "mrrp": two short glides
-            add(.attack, [Voice(kind: .glide, f: 330, start: 0, dur: 0.16, amp: 0.7), Voice(kind: .glide, f: 400, start: 0.17, dur: 0.22, amp: 0.6)])
-            return
-        }
         add(.attack, [Voice(kind: .thunk, f: 40, start: 0.3, dur: 0.6, amp: 1.2), Voice(kind: .bell, f: note(-2), start: 0, dur: 0.3, amp: 0.4), Voice(kind: .bell, f: note(-9), start: 0.12, dur: 0.4, amp: 0.4)]) }
     /// Typewriter blips for a revealed message of n characters at `rate` chars/s.
     static func blips(_ n: Int, rate: Double, after: Double) {
-        if skin == .cozy {
-            add(.blips, (0..<min(n / 3, 100)).map { Voice(kind: .marimba, f: note(Double(7 + ($0 * 5) % 9)), start: after + Double($0 * 3) / rate, dur: 0.06, amp: 0.1) })
-            return
-        }
         add(.blips, (0..<min(n / 2, 140)).map { Voice(kind: .bell, f: note(Double(-2 + ($0 * 7) % 5)), start: after + Double($0 * 2) / rate, dur: 0.035, amp: 0.18) })
     }
     static func victory() {
-        if skin == .cozy {
-            add(.victory, [Voice(kind: .swish, f: 0, start: 0, dur: 0.7, amp: 0.5), Voice(kind: .purr, f: 65, start: 0.8, dur: 1.8, amp: 0.9)])
-            play(.victory, [(3, 0.9, 1.2), (7, 0.95, 1.2), (10, 1.0, 1.3), (15, 1.1, 1.8)])
-            return
-        }
         add(.victory, [Voice(kind: .thunk, f: 30, start: 0, dur: 1.2, amp: 1.4)])
         play(.victory, [(3, 0.2, 0.4), (7, 0.32, 0.4), (10, 0.44, 0.4), (15, 0.56, 0.5), (19, 0.68, 0.6), (22, 0.8, 0.6), (27, 0.92, 1.4)])
     }
@@ -260,46 +186,23 @@ enum Sound {
     // MARK: slider
 
     static func grab() {
-        if skin == .cozy {
-            add(.grab, [Voice(kind: .swish, f: 0, start: 0, dur: 0.09, amp: 0.3)])
-            return
-        }
         add(.grab, [Voice(kind: .click, f: 120, start: 0, dur: 0.06, amp: 0.8), Voice(kind: .thunk, f: 60, start: 0, dur: 0.15, amp: 0.25)]) }
     /// The grind follows hold progress (0...1); nil stops it.
     static func drag(_ progress: Double?) {
         let s = synth
         s.lock.lock(); defer { s.lock.unlock() }
         let physics = HoldCharge()
-        s.dragFabric = skin == .cozy
         s.dragGain = progress.map { physics.grindGain(progress: $0) * Prefs.gain(.grind) } ?? 0
         s.dragFreq = physics.grindFrequency(progress: progress ?? 0)
     }
     static func tick(_ id: SoundID, _ p: Double) {
-        if skin == .cozy {
-            add(id, [Voice(kind: .marimba, f: 600 + 700 * p, start: 0, dur: 0.07, amp: 0.3 + 0.3 * p)])
-            return
-        }
         add(id, [Voice(kind: .click, f: 500 + 900 * p, start: 0, dur: 0.06, amp: 0.6 + 0.5 * p)]) }
     static func breakaway() {
-        if skin == .cozy {
-            add(.breakaway, [Voice(kind: .swish, f: 0, start: 0, dur: 0.18, amp: 0.4)])
-            return
-        }
         add(.breakaway, [Voice(kind: .thunk, f: 45, start: 0, dur: 0.25, amp: 0.6), Voice(kind: .click, f: 300, start: 0, dur: 0.05, amp: 0.8)]) }
     static func slam() {
-        if skin == .cozy {
-            add(.slam, [Voice(kind: .swish, f: 0, start: 0, dur: 0.4, amp: 0.7)])
-            play(.slam, [(-5, 0.1, 0.8), (-1, 0.12, 0.8), (2, 0.14, 0.9)])
-            return
-        }
         add(.slam, [Voice(kind: .thunk, f: 36, start: 0, dur: 0.7, amp: 1.3), Voice(kind: .click, f: 2600, start: 0, dur: 0.04, amp: 1)]) }
     /// Released early ("nope"); heavier the further it was pulled.
     static func release(_ p: Double) {
-        if skin == .cozy {
-            play(.nope, [(7 - 4 * p, 0, 0.3), (2 - 4 * p, 0.09, 0.4)])
-            add(.nope, [Voice(kind: .swish, f: 0, start: 0, dur: 0.15, amp: 0.2)])
-            return
-        }
         add(.nope, [Voice(kind: .thunk, f: 70, start: 0.12, dur: 0.3, amp: 0.3 + 0.3 * p),
              Voice(kind: .bell, f: note(-12 + 7 * p), start: 0, dur: 0.15, amp: 0.4),
              Voice(kind: .bell, f: note(-17 + 7 * p), start: 0.07, dur: 0.2, amp: 0.4)])
@@ -315,10 +218,6 @@ enum Sound {
     }
     /// Undo: the completion chord played backwards, falling, with a soft thud.
     static func undo() {
-        if skin == .cozy {
-            play(.undo, [(15, 0, 0.25), (10, 0.07, 0.3), (7, 0.14, 0.5)])
-            return
-        }
         play(.undo, [(15, 0, 0.25), (10, 0.06, 0.25), (7, 0.12, 0.3), (3, 0.18, 0.5)])
         add(.undo, [Voice(kind: .thunk, f: 50, start: 0.2, dur: 0.3, amp: 0.4)])
     }

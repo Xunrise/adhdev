@@ -4,7 +4,6 @@ import SwiftUI
 /// The workbench: header, run toolbar, file tree, editor, hover strip, and the Output / Problems panel.
 struct WorkbenchScreen: View {
     let ticket: String?
-    @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
     @Environment(FightStore.self) private var fights
     @State private var model = WorkbenchModel()
@@ -32,7 +31,7 @@ struct WorkbenchScreen: View {
     /// No ticket yet: name one.
     private var picker: some View {
         VStack(spacing: 14) {
-            Text("Open a ticket's workbench").font(skin.font(.title, 20, .bold))
+            Text("Open a ticket's workbench").font(Skin.sans(20, .bold))
             HStack {
                 TextField("Ticket key, e.g. ADH-4", text: $key).textFieldStyle(.roundedBorder).frame(width: 220)
                     .onSubmit { open() }
@@ -47,24 +46,24 @@ struct WorkbenchScreen: View {
     private func workbench(_ ticket: String) -> some View {
         VStack(spacing: 0) {
             header(ticket)
-            Divider().overlay(skin.ink.ink.opacity(0.1))
-            if let e = model.error { Text(e).font(skin.font(.label, 11)).foregroundColor(skin.ink.danger).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
+            Divider().overlay(Skin.ink.opacity(0.1))
+            if let e = model.error { Text(e).font(Skin.sans(11)).foregroundColor(Skin.red).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
             HStack(spacing: 0) {
                 fileTree.frame(width: 210)
-                Divider().overlay(skin.ink.ink.opacity(0.1))
+                Divider().overlay(Skin.ink.opacity(0.1))
                 VStack(spacing: 0) {
                     zoomBar
-                    Divider().overlay(skin.ink.ink.opacity(0.1))
+                    Divider().overlay(Skin.ink.opacity(0.1))
                     switch ladder.center {
                     case .route: UnitRouteView(ladder: ladder)
                     case .shape: ShapeView(shape: shape, project: model.project ?? model.repoName, repo: model.repoName) { ladder.center = .editor }
                     case .editor:
-                        CodeEditor(model: model, skin: skin)
+                        CodeEditor(model: model)
                         hoverStrip
-                        if model.panel != nil { Divider().overlay(skin.ink.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
+                        if model.panel != nil { Divider().overlay(Skin.ink.opacity(0.1)); bottomPanel.frame(height: 190) }
                     }
                 }
-                Divider().overlay(skin.ink.ink.opacity(0.1))
+                Divider().overlay(Skin.ink.opacity(0.1))
                 LadderColumn(ladder: ladder, wb: model, shape: shape).frame(width: 340)
             }
         }
@@ -91,11 +90,11 @@ struct WorkbenchScreen: View {
     private var zoomBar: some View {
         HStack(spacing: 8) {
             ForEach(Zoom.allCases, id: \.self) { z in
-                Chip(label: "\(z.label) ⌘\(z.rawValue + 1)", on: ladder.center == .editor && model.zoom == z, color: skin.ink.primary) { ladder.center = .editor; model.zoom = z }
+                Chip(label: "\(z.label) ⌘\(z.rawValue + 1)", on: ladder.center == .editor && model.zoom == z, color: Skin.blue) { ladder.center = .editor; model.zoom = z }
             }
-            Chip(label: "Route", on: ladder.center == .route, color: skin.ink.primary) { ladder.center = ladder.center == .route ? .editor : .route }
+            Chip(label: "Route", on: ladder.center == .route, color: Skin.blue) { ladder.center = ladder.center == .route ? .editor : .route }
             Spacer()
-            if ladder.center == .editor, model.zoom != .code { Text(model.pseudoSource).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1) }
+            if ladder.center == .editor, model.zoom != .code { Text(model.pseudoSource).font(Skin.sans(11)).opacity(0.6).lineLimit(1) }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
@@ -104,12 +103,12 @@ struct WorkbenchScreen: View {
 
     private func header(_ ticket: String) -> some View {
         HStack(spacing: 14) {
-            Text(ticket).font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.primary)
-            Text(model.repoName).font(skin.font(.label, 11)).opacity(skin.dim(0.5))
-            Text(model.openPath + (model.dirty ? " ●" : "")).font(skin.font(.code, 12, .semibold)).lineLimit(1)
+            Text(ticket).font(Skin.sans(12, .heavy)).foregroundColor(Skin.blue)
+            Text(model.repoName).font(Skin.sans(11)).opacity(0.5)
+            Text(model.openPath + (model.dirty ? " ●" : "")).font(Skin.mono(12, .semibold)).lineLimit(1)
             Spacer()
             toolbar
-            Text(model.languageState).font(skin.font(.label, 11)).opacity(skin.dim(0.6)).lineLimit(1)
+            Text(model.languageState).font(Skin.sans(11)).opacity(0.6).lineLimit(1)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
     }
@@ -122,15 +121,15 @@ struct WorkbenchScreen: View {
             runButton(.lint, nil)
             if let r = model.running {
                 ProgressView().controlSize(.small)
-                Text("\(r.label)…").font(skin.font(.label, 11)).opacity(skin.dim(0.6))
+                Text("\(r.label)…").font(Skin.sans(11)).opacity(0.6)
             } else if let l = model.last {
                 Button { model.panel = model.panel == .output ? nil : .output } label: {
                     Text("\(l.result.ok ? "✓" : "✕") \(l.kind.label) \(String(format: "%.1fs", l.result.secs))")
-                        .font(skin.font(.label, 11, .bold)).foregroundColor(l.result.ok ? skin.ink.good : skin.ink.danger)
+                        .font(Skin.sans(11, .bold)).foregroundColor(l.result.ok ? Skin.green : Skin.red)
                 }.buttonStyle(.plain)
             }
             Button { model.panel = model.panel == .problems ? nil : .problems } label: {
-                Text("Problems \(model.problems.count)").font(skin.font(.label, 11)).opacity(skin.dim(model.problems.isEmpty ? 0.5 : 1))
+                Text("Problems \(model.problems.count)").font(Skin.sans(11)).opacity(model.problems.isEmpty ? 0.5 : 1)
             }.buttonStyle(.plain)
         }
     }
@@ -152,19 +151,19 @@ struct WorkbenchScreen: View {
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: n.isDirectory ? (expanded.contains(n.path) ? "chevron.down" : "chevron.right") : "doc.text")
-                                .font(.system(size: 9)).frame(width: 12).opacity(0.6)
-                            Text(n.name).font(skin.font(.code, 12, n.path == model.openPath ? .bold : .regular)).lineLimit(1)
+                                .font(Skin.sans(9)).frame(width: 12).opacity(0.6)
+                            Text(n.name).font(Skin.mono(12, n.path == model.openPath ? .bold : .regular)).lineLimit(1)
                             Spacer(minLength: 0)
                         }
                         .padding(.leading, 8 + CGFloat(row.depth) * 12).padding(.vertical, 3).padding(.trailing, 6)
-                        .background(n.path == model.openPath ? skin.ink.primary.opacity(0.15) : .clear)
+                        .background(n.path == model.openPath ? Skin.blue.opacity(0.15) : .clear)
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             }
             .padding(.vertical, 6)
         }
-        .background(skin.ink.shade.opacity(0.2))
+        .background(Skin.card.opacity(0.2))
         .onChange(of: model.openPath) { _, p in expanded.formUnion(FileTree.parents(of: p)) }
         .onChange(of: model.files) { _, f in expanded.formUnion(FileTree.build(f).filter(\.isDirectory).map(\.path)) }
     }
@@ -173,10 +172,10 @@ struct WorkbenchScreen: View {
 
     @ViewBuilder private var hoverStrip: some View {
         if let h = model.hover, !h.isEmpty {
-            Divider().overlay(skin.ink.ink.opacity(0.1))
-            Text(h).font(skin.font(.code, 11)).lineLimit(3).textSelection(.enabled)
+            Divider().overlay(Skin.ink.opacity(0.1))
+            Text(h).font(Skin.mono(11)).lineLimit(3).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
-                .background(skin.ink.shade.opacity(0.25))
+                .background(Skin.card.opacity(0.25))
         }
     }
 
@@ -186,7 +185,7 @@ struct WorkbenchScreen: View {
                 tab("Output", .output)
                 tab("Problems \(model.problems.count)", .problems)
                 Spacer()
-                Button { model.panel = nil } label: { Image(systemName: "xmark").font(.system(size: 10)) }.buttonStyle(.plain)
+                Button { model.panel = nil } label: { Image(systemName: "xmark").font(Skin.sans(10)) }.buttonStyle(.plain)
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
             ScrollView {
@@ -196,31 +195,31 @@ struct WorkbenchScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8)
             }
         }
-        .background(skin.ink.shade.opacity(0.25))
+        .background(Skin.card.opacity(0.25))
     }
 
     private func tab(_ label: String, _ p: WorkbenchModel.Panel) -> some View {
-        Button { model.panel = p } label: { Text(label).font(skin.font(.label, 11, model.panel == p ? .heavy : .regular)) }.buttonStyle(.plain)
+        Button { model.panel = p } label: { Text(label).font(Skin.sans(11, model.panel == p ? .heavy : .regular)) }.buttonStyle(.plain)
     }
 
     private var output: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let l = model.last {
                 Text("\(l.result.ok ? "✓" : "✕") \(l.kind.label) · \(String(format: "%.1fs", l.result.secs))" + (l.result.firstError.map { " · \($0.components(separatedBy: "\n")[0])" } ?? ""))
-                    .font(skin.font(.label, 11, .bold)).foregroundColor(l.result.ok ? skin.ink.good : skin.ink.danger)
-                Text(l.result.output).font(skin.font(.code, 11)).textSelection(.enabled)
+                    .font(Skin.sans(11, .bold)).foregroundColor(l.result.ok ? Skin.green : Skin.red)
+                Text(l.result.output).font(Skin.mono(11)).textSelection(.enabled)
             } else {
-                Text("Nothing run yet.").font(skin.font(.label, 11)).opacity(skin.dim(0.6))
+                Text("Nothing run yet.").font(Skin.sans(11)).opacity(0.6)
             }
         }
     }
 
     private var problemList: some View {
         VStack(alignment: .leading, spacing: 3) {
-            if model.problems.isEmpty { Text("No problems.").font(skin.font(.label, 11)).opacity(skin.dim(0.6)) }
+            if model.problems.isEmpty { Text("No problems.").font(Skin.sans(11)).opacity(0.6) }
             ForEach(model.problems) { p in
                 Button { model.jump(to: p.path, line: p.diagnostic.line, character: p.diagnostic.character) } label: {
-                    Text(p.text).font(skin.font(.code, 11)).foregroundColor(p.diagnostic.severity == 1 ? skin.ink.danger : skin.ink.warn).lineLimit(2)
+                    Text(p.text).font(Skin.mono(11)).foregroundColor(p.diagnostic.severity == 1 ? Skin.red : Skin.amber).lineLimit(2)
                 }.buttonStyle(.plain)
             }
         }

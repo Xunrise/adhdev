@@ -48,7 +48,6 @@ final class TicketsModel {
 }
 
 struct TicketsScreen: View {
-    @Environment(\.skin) private var skin
     @Environment(BoardStore.self) private var store
     @Environment(Navigator.self) private var nav
     @AppStorage("tickets.view") private var mode = "board"
@@ -106,13 +105,13 @@ struct TicketsScreen: View {
 
     private func header(_ m: TicketsModel) -> some View {
         HStack(spacing: 10) {
-            Text(skin.cased("Tickets")).font(skin.font(.numeral, 22, .black))
+            Text(("Tickets").uppercased()).font(Skin.mono(22, .black))
             Menu {
                 Button("All projects") { scope = nil }
                 Divider()
                 ForEach(projects, id: \.self) { p in Button(p) { scope = p } }
             } label: {
-                Text(scope ?? "All projects").font(skin.font(.label, 12, .heavy))
+                Text(scope ?? "All projects").font(Skin.sans(12, .heavy))
             }
             .menuStyle(.borderlessButton).fixedSize()
             if let scope {
@@ -155,7 +154,6 @@ struct TicketsScreen: View {
 }
 
 struct SelectionBar: View {
-    @Environment(\.skin) private var skin
     let model: TicketsModel
     @State private var picking = false
     @State private var target = ""
@@ -163,9 +161,9 @@ struct SelectionBar: View {
     var body: some View {
         let keys = model.selection.sorted()
         SelectionBarShell {
-            Text("\(keys.count) selected").font(skin.font(.label, 12, .heavy))
+            Text("\(keys.count) selected").font(Skin.sans(12, .heavy))
             Menu("Status") {
-                ForEach(TicketDetail.statuses, id: \.self) { s in Button(skin.cased(s.capitalized)) { model.set(keys, status: s) } }
+                ForEach(TicketDetail.statuses, id: \.self) { s in Button((s.capitalized).uppercased()) { model.set(keys, status: s) } }
             }.menuStyle(.borderlessButton).fixedSize()
             Menu("Priority") {
                 ForEach(1...4, id: \.self) { p in Button("P\(p)") { model.set(keys, priority: p) } }

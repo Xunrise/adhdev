@@ -25,7 +25,6 @@ struct ManageColumn: Identifiable {
 /// value are marked (warn colour, ●, "was: …"); Cancel, esc and the backdrop revert and close, Save persists and
 /// closes. `extra` is the last column (import).
 struct ManageOverlay<Extra: View>: View {
-    @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
     let title: String
     @Binding var draft: ManageDraft
@@ -46,9 +45,9 @@ struct ManageOverlay<Extra: View>: View {
     private static var maxHeight: Double { 560 }
 
     var body: some View {
-        let m = skin.motion
+        let m = Skin.motion
         ZStack {
-            skin.ink.shade.opacity(0.55).ignoresSafeArea()
+            Skin.card.opacity(0.55).ignoresSafeArea()
                 .opacity(phase == .shown ? 1 : 0)
                 .animation(.easeOut(duration: Tuning.Manage.backdropFade), value: phase)
                 .onTapGesture { dismiss() }
@@ -99,7 +98,7 @@ struct ManageOverlay<Extra: View>: View {
     private var panel: some View {
         VStack(spacing: 0) {
             header
-            Divider().overlay(skin.ink.ink.opacity(0.1))
+            Divider().overlay(Skin.ink.opacity(0.1))
             // Only as tall as the columns, up to `maxHeight`; scrolls beyond that.
             ScrollView {
                 columnsRow.background(GeometryReader { Color.clear.preference(key: ColumnsHeight.self, value: $0.size.height) })
@@ -108,10 +107,10 @@ struct ManageOverlay<Extra: View>: View {
             .frame(height: min(columnsHeight, Self.maxHeight))
         }
         .frame(maxWidth: Tuning.Manage.width)
-        .background(RoundedRectangle(cornerRadius: skin.r(16)).fill(skin.ink.bg))
-        .overlay(RoundedRectangle(cornerRadius: skin.r(16)).stroke(skin.ink.primary.opacity(0.15 + 0.85 * glow), lineWidth: 1 + glow)
-            .glow(skin.ink.primary.opacity(glow), Tuning.Manage.glowRadius * glow))
-        .shadow(color: skin.ink.shade.opacity(0.5), radius: 30, y: 10)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Skin.bg))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Skin.blue.opacity(0.15 + 0.85 * glow), lineWidth: 1 + glow)
+            .glow(Skin.blue.opacity(glow), Tuning.Manage.glowRadius * glow))
+        .shadow(color: Skin.shadow.opacity(0.5), radius: 30, y: 10)
         .padding(30)
     }
 
@@ -125,15 +124,15 @@ struct ManageOverlay<Extra: View>: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            Text(title).font(skin.font(.title, 17, .bold)).lineLimit(1)
+            Text(title).font(Skin.sans(17, .bold)).lineLimit(1)
             if draft.isDirty {
-                Text(skin.wording.manageUnsaved(draft.count)).font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.warn)
+                Text(Skin.wording.manageUnsaved(draft.count)).font(Skin.sans(11, .heavy)).foregroundColor(Skin.amber)
                     .transition(.opacity)
-                NavButton(label: skin.wording.manageRevert) { draft.revert() }
+                NavButton(label: Skin.wording.manageRevert) { draft.revert() }
             }
             Spacer()
-            NavButton(label: skin.wording.manageCancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            NavButton(label: skin.wording.manageSave(draft.count), enabled: draft.isDirty && !saving) { save() }
+            NavButton(label: Skin.wording.manageCancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            NavButton(label: Skin.wording.manageSave(draft.count), enabled: draft.isDirty && !saving) { save() }
                 .keyboardShortcut("s", modifiers: .command)
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
@@ -142,7 +141,7 @@ struct ManageOverlay<Extra: View>: View {
 
     private func column(_ c: ManageColumn) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(c.title).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.55))
+            Text(c.title).font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.55)
             ForEach(c.fields) { field($0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,7 +149,7 @@ struct ManageOverlay<Extra: View>: View {
 
     private var extraColumn: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(extraTitle ?? "").font(skin.font(.label, 10, .heavy)).textCase(skin.caps).opacity(skin.dim(0.55))
+            Text(extraTitle ?? "").font(Skin.sans(10, .heavy)).textCase(.uppercase).opacity(0.55)
             extra()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -162,11 +161,11 @@ struct ManageOverlay<Extra: View>: View {
         let changed = draft.changed(f.key)
         let value = Binding(get: { draft[f.key] }, set: { draft[f.key] = $0 })
         return VStack(alignment: .leading, spacing: 4) {
-            Text((changed ? "● " : "") + f.label).font(skin.font(.label, 10, .heavy))
-                .foregroundColor(changed ? skin.ink.warn : skin.ink.ink).opacity(changed ? 1 : skin.dim(0.6))
+            Text((changed ? "● " : "") + f.label).font(Skin.sans(10, .heavy))
+                .foregroundColor(changed ? Skin.amber : Skin.ink).opacity(changed ? 1 : 0.6)
             control(f, value: value, changed: changed)
             if let was = draft.was(f.key) {
-                Text(skin.wording.manageWas(was)).font(skin.font(.label, 10)).foregroundColor(skin.ink.warn).lineLimit(2)
+                Text(Skin.wording.manageWas(was)).font(Skin.sans(10)).foregroundColor(Skin.amber).lineLimit(2)
             }
         }
     }
@@ -182,9 +181,9 @@ struct ManageOverlay<Extra: View>: View {
             } label: {
                 HStack {
                     Text(options.first { $0.value == value.wrappedValue }?.label ?? blank ?? value.wrappedValue)
-                        .font(skin.font(.body, 12)).lineLimit(1)
+                        .font(Skin.sans(12)).lineLimit(1)
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).opacity(skin.dim(0.5))
+                    Image(systemName: "chevron.up.chevron.down").font(Skin.sans(9)).opacity(0.5)
                 }
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(box(changed)).contentShape(Rectangle())
             }
@@ -192,9 +191,9 @@ struct ManageOverlay<Extra: View>: View {
         case .colour:
             HStack(spacing: 6) {
                 ForEach(SettingKey.palette, id: \.self) { hex in
-                    let c = Color(hex: hex) ?? skin.ink.fallback
+                    let c = Skin.account(hex)
                     Circle().fill(c).frame(width: 16, height: 16)
-                        .overlay(Circle().stroke(skin.ink.ink, lineWidth: value.wrappedValue.lowercased() == hex ? 2 : 0).padding(-3))
+                        .overlay(Circle().stroke(Skin.ink, lineWidth: value.wrappedValue.lowercased() == hex ? 2 : 0).padding(-3))
                         .contentShape(Circle()).onTapGesture { value.wrappedValue = hex; Sound.click() }
                 }
             }
@@ -203,13 +202,13 @@ struct ManageOverlay<Extra: View>: View {
     }
 
     private func textBox(_ prompt: String, _ value: Binding<String>, _ changed: Bool) -> some View {
-        TextField(prompt, text: value, axis: .vertical).textFieldStyle(.plain).font(skin.font(.body, 12)).lineLimit(1...3)
+        TextField(prompt, text: value, axis: .vertical).textFieldStyle(.plain).font(Skin.sans(12)).lineLimit(1...3)
             .padding(8).background(box(changed))
     }
 
     private func box(_ changed: Bool) -> some View {
-        RoundedRectangle(cornerRadius: skin.r(8)).fill(changed ? skin.ink.warn.opacity(0.1) : skin.ink.ink.opacity(0.05))
-            .overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(changed ? skin.ink.warn : skin.ink.ink.opacity(0.1)))
+        RoundedRectangle(cornerRadius: 8).fill(changed ? Skin.amber.opacity(0.1) : Skin.ink.opacity(0.05))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(changed ? Skin.amber : Skin.ink.opacity(0.1)))
     }
 }
 
@@ -224,12 +223,11 @@ private extension View {
 }
 
 private struct Rise: ViewModifier {
-    @Environment(\.skin) private var skin
     let on: Bool
     let index: Int
 
     func body(content: Content) -> some View {
-        let m = skin.motion
+        let m = Skin.motion
         content.opacity(on ? 1 : 0).offset(y: on ? 0 : Tuning.Manage.columnRise)
             .animation(.spring(response: m.manageResponse, dampingFraction: m.manageDamping)
                 .delay(Tuning.Manage.columnDelay + Double(index) * m.manageStagger), value: on)

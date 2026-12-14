@@ -51,7 +51,6 @@ final class ShapeModel {
 
 /// "＋ Shape": a text field, then the chat, then "File as task", then the filed task and its units.
 struct ShapeView: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Environment(Navigator.self) private var nav
     let shape: ShapeModel
@@ -62,12 +61,12 @@ struct ShapeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(skin.cased("Shape")).font(skin.font(.title, 18, .bold))
-                if let k = shape.key { Text(k).font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.primary) }
+                Text(("Shape").uppercased()).font(Skin.sans(18, .bold))
+                if let k = shape.key { Text(k).font(Skin.sans(12, .heavy)).foregroundColor(Skin.blue) }
                 Spacer()
                 NavButton(label: "Close", action: close)
             }
-            if let e = shape.error { Text(e).font(skin.font(.label, 11)).foregroundColor(skin.ink.danger) }
+            if let e = shape.error { Text(e).font(Skin.sans(11)).foregroundColor(Skin.red) }
             if let filed = shape.filed { filedView(filed) } else if let key = shape.key { chat(key) } else { firstMessage }
         }
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -77,10 +76,10 @@ struct ShapeView: View {
         @Bindable var shape = shape
         return VStack(alignment: .leading, spacing: 10) {
             Text("An idea, a ticket, or just the itch. Shape asks short questions, then proposes a task with a ladder of units.")
-                .font(skin.font(.body, 12)).opacity(skin.dim(0.7))
-            TextEditor(text: $shape.first).font(skin.font(.body, 13)).scrollContentBackground(.hidden)
+                .font(Skin.sans(12)).opacity(0.7)
+            TextEditor(text: $shape.first).font(Skin.sans(13)).scrollContentBackground(.hidden)
                 .padding(8).frame(minHeight: 140, maxHeight: 260)
-                .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05)))
+                .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05)))
             NavButton(label: shape.busy ?? "Start", enabled: !shape.first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && shape.busy == nil) {
                 Task { await shape.start(project: project, repo: repo) }
             }
@@ -92,7 +91,7 @@ struct ShapeView: View {
             ScrollView { ClaudePanel(key: key, title: "Shape chat", fightButtons: false) }
             HStack {
                 NavButton(label: shape.busy ?? "File as task", enabled: shape.busy == nil) { Task { await shape.file(fights: fights) } }
-                Text("Files Claude's latest TASK block as this ticket.").font(skin.font(.label, 11)).opacity(skin.dim(0.6))
+                Text("Files Claude's latest TASK block as this ticket.").font(Skin.sans(11)).opacity(0.6)
             }
         }
     }
@@ -100,15 +99,15 @@ struct ShapeView: View {
     private func filedView(_ f: ShapeFiled) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Filed \(f.ticket)").font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.good)
-                Text(f.title).font(skin.font(.title, 20, .bold))
+                Text("Filed \(f.ticket)").font(Skin.sans(12, .heavy)).foregroundColor(Skin.green)
+                Text(f.title).font(Skin.sans(20, .bold))
                 MarkdownView(blocks: MD.blocks(f.body).map(RBlock.init), size: 12)
-                Text(skin.cased("Units")).font(skin.font(.label, 11, .heavy)).opacity(skin.dim(0.6))
+                Text(("Units").uppercased()).font(Skin.sans(11, .heavy)).opacity(0.6)
                 ForEach(f.units) { u in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(u.idx). \(u.title)").font(skin.font(.body, 13, .semibold))
-                        Text("red: \(u.checkCmd)").font(skin.font(.label, 11)).opacity(skin.dim(0.7))
-                        Text(u.card).font(skin.font(.body, 11)).opacity(skin.dim(0.6))
+                        Text("\(u.idx). \(u.title)").font(Skin.sans(13, .semibold))
+                        Text("red: \(u.checkCmd)").font(Skin.sans(11)).opacity(0.7)
+                        Text(u.card).font(Skin.sans(11)).opacity(0.6)
                     }
                 }
                 NavButton(label: "Open its workbench") { nav.go(.workbench(f.ticket)) }

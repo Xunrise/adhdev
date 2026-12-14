@@ -3,10 +3,9 @@ import AppKit
 import SwiftUI
 
 /// The editor: an NSTextView on TextKit 1 (the ruler and the bracket marks need a layout manager) inside a scroll view,
-/// with a line-number gutter. All colours come from the skin.
+/// with a line-number gutter. All colours and the font come from `Skin`.
 struct CodeEditor: NSViewRepresentable {
     let model: WorkbenchModel
-    let skin: Skin
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
@@ -51,13 +50,12 @@ struct CodeEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: NSViewRepresentableContext<CodeEditor>) {
         guard let tv = scroll.documentView as? CodeTextView, let storage = tv.textStorage else { return }
-        tv.textColor = NSColor(skin.ink.ink)
-        tv.insertionPointColor = NSColor(skin.ink.primary)
-        tv.backgroundColor = NSColor(skin.ink.bg)
-        tv.currentLineColor = NSColor(skin.ink.ink).withAlphaComponent(0.06)
-        tv.bracketColor = NSColor(skin.ink.ink).withAlphaComponent(0.18)
-        tv.selectedTextAttributes = [.backgroundColor: NSColor(skin.ink.primary).withAlphaComponent(0.3)]
-        context.coordinator.ruler?.skin = skin
+        tv.textColor = NSColor(Skin.ink)
+        tv.insertionPointColor = NSColor(Skin.blue)
+        tv.backgroundColor = NSColor(Skin.bg)
+        tv.currentLineColor = NSColor(Skin.ink).withAlphaComponent(0.06)
+        tv.bracketColor = NSColor(Skin.ink).withAlphaComponent(0.18)
+        tv.selectedTextAttributes = [.backgroundColor: NSColor(Skin.blue).withAlphaComponent(0.3)]
 
         let projection = model.projection
         tv.isEditable = projection == nil
@@ -83,7 +81,7 @@ struct CodeEditor: NSViewRepresentable {
     private func paint(_ storage: NSTextStorage) {
         let all = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        storage.setAttributes([.font: CodeTextView.font, .foregroundColor: NSColor(skin.ink.ink)], range: all)
+        storage.setAttributes([.font: CodeTextView.font, .foregroundColor: NSColor(Skin.ink)], range: all)
         for t in model.tokens where NSMaxRange(t.range) <= storage.length {
             storage.addAttribute(.foregroundColor, value: NSColor(color(t.kind)), range: t.range)
         }
@@ -94,7 +92,7 @@ struct CodeEditor: NSViewRepresentable {
             if end <= start { end = min(start + 1, storage.length) }
             guard end > start else { continue }
             storage.addAttributes([.underlineStyle: NSUnderlineStyle.thick.rawValue | NSUnderlineStyle.patternDot.rawValue,
-                                   .underlineColor: NSColor(d.severity == 1 ? skin.ink.danger : skin.ink.warn),
+                                   .underlineColor: NSColor(d.severity == 1 ? Skin.red : Skin.amber),
                                    .toolTip: d.message], range: NSRange(location: start, length: end - start))
         }
         storage.endEditing()
@@ -105,19 +103,19 @@ struct CodeEditor: NSViewRepresentable {
     private func paint(_ p: Projection, _ storage: NSTextStorage) {
         let all = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        storage.setAttributes([.font: CodeTextView.font, .foregroundColor: NSColor(skin.ink.ink)], range: all)
+        storage.setAttributes([.font: CodeTextView.font, .foregroundColor: NSColor(Skin.ink)], range: all)
         let starts = model.lineStarts, tokens = model.tokens
-        let summaryFont = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+        let summaryFont = Skin.nsSans(13.5)
         for row in p.rows where NSMaxRange(row.range) <= storage.length {
             switch row.kind {
             case .summary, .gap:
                 let isGap: Bool = if case .gap = row.kind { true } else { false }
-                let ink = isGap ? skin.ink.muted : row.depth == 0 ? skin.ink.primary : skin.ink.ink
+                let ink = isGap ? Skin.dim : row.depth == 0 ? Skin.blue : Skin.ink
                 storage.addAttributes([.foregroundColor: NSColor(ink), .font: isGap ? CodeTextView.font : summaryFont], range: row.range)
-                storage.addAttributes([.foregroundColor: NSColor(skin.ink.muted), .font: CodeTextView.font],
+                storage.addAttributes([.foregroundColor: NSColor(Skin.dim), .font: CodeTextView.font],
                                       range: NSRange(location: row.range.location, length: min(row.markLength, row.range.length)))
             case .code:
-                storage.addAttribute(.foregroundColor, value: NSColor(skin.ink.ink).withAlphaComponent(0.75), range: row.range)
+                storage.addAttribute(.foregroundColor, value: NSColor(Skin.ink).withAlphaComponent(0.75), range: row.range)
                 guard row.line < starts.count else { continue }
                 let src = NSRange(location: starts[row.line], length: row.range.length)
                 // Tokens are sorted by start; the first that can touch this line, by binary search.
@@ -137,16 +135,14 @@ struct CodeEditor: NSViewRepresentable {
         storage.endEditing()
     }
 
+    /// Keywords purple, strings green, comments dim, attributes and macros amber, everything else ink.
     private func color(_ kind: Syntax.TokenKind) -> Color {
         switch kind {
-        case .keyword: skin.ink.xp
-        case .function: skin.ink.warn
-        case .type: skin.ink.primary
-        case .string: skin.ink.good
-        case .number: skin.ink.heat
-        case .comment: skin.ink.muted
-        case .macro, .attribute: skin.ink.hp
-        case .lifetime: skin.ink.rest
+        case .keyword: Skin.purple
+        case .string: Skin.green
+        case .comment: Skin.dim
+        case .macro, .attribute: Skin.amber
+        case .function, .type, .number, .lifetime: Skin.ink
         }
     }
 
@@ -174,7 +170,7 @@ struct CodeEditor: NSViewRepresentable {
 }
 
 final class CodeTextView: NSTextView {
-    static let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+    static let font = Skin.codeNS
     weak var model: WorkbenchModel?
     var currentLineColor = NSColor.clear
     var bracketColor = NSColor.clear
@@ -288,7 +284,6 @@ final class CodeTextView: NSTextView {
 final class LineRuler: NSRulerView {
     private weak var textView: CodeTextView?
     private let model: WorkbenchModel
-    var skin: Skin? { didSet { needsDisplay = true } }
     private let width: CGFloat = 52
 
     init(textView: CodeTextView, model: WorkbenchModel) {
@@ -326,23 +321,22 @@ final class LineRuler: NSRulerView {
     }
 
     override func drawHashMarksAndLabels(in rect: NSRect) {
-        guard let skin else { return }
-        NSColor(skin.ink.bg).setFill()
+        NSColor(Skin.bg).setFill()
         bounds.fill()
         guard let tv = textView else { return }
         let caretLine = TextLines.line(containing: tv.selectedRange().location, starts: tv.lineStarts)
-        let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        let font = Skin.nsMono(11)
         for l in visibleLines() {
             guard let g = model.gutter(displayLine: l.line + 1) else { continue }
-            let ink = NSColor(l.line == caretLine ? skin.ink.ink : skin.ink.muted).withAlphaComponent(g.summary ? 0.5 : 1)
+            let ink = NSColor(l.line == caretLine ? Skin.ink : Skin.dim).withAlphaComponent(g.summary ? 0.5 : 1)
             let label = NSAttributedString(string: "\(g.number)", attributes: [.font: font, .foregroundColor: ink])
             let size = label.size()
             label.draw(at: NSPoint(x: width - 18 - size.width, y: l.y + (l.height - size.height) / 2))
             if g.test != nil {
-                NSAttributedString(string: "▶", attributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor(skin.ink.good)])
+                NSAttributedString(string: "▶", attributes: [.font: Skin.nsSans(9), .foregroundColor: NSColor(Skin.green)])
                     .draw(at: NSPoint(x: width - 13, y: l.y + (l.height - 11) / 2))
             } else if g.error {
-                NSColor(skin.ink.danger).setFill()
+                NSColor(Skin.red).setFill()
                 NSBezierPath(ovalIn: NSRect(x: width - 12, y: l.y + l.height / 2 - 3, width: 6, height: 6)).fill()
             }
         }

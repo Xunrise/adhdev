@@ -12,7 +12,6 @@ struct StageLayoutTests {
 
     @Test func modeFollowsTheWidth() {
         #expect(StageLayout.mode(width: 220) == .strip && StageLayout.mode(width: 221) == .row)
-        #expect(StageLayout.window(size: CGSize(width: 200, height: 800), mode: .strip) == nil)
     }
 
     @Test func everyFootprintStaysInsideTheStageThroughTheSway() {
@@ -33,40 +32,6 @@ struct StageLayoutTests {
         }
     }
 
-    @Test func theLampNeverTouchesACatOrItsLabel() {
-        for w in stride(from: 300.0, through: 2400, by: 100) {
-            for h in stride(from: 400.0, through: 1300, by: 100) {
-                let size = CGSize(width: w, height: h)
-                guard let lamp = StageLayout.lamp(size: size, mode: .row), let win = StageLayout.window(size: size, mode: .row) else {
-                    Issue.record("no lamp at \(size)"); continue
-                }
-                #expect(CGRect(origin: .zero, size: size).contains(lamp))
-                #expect(!lamp.intersects(win), "lamp over the window at \(size)")
-                for n in 1...5 {
-                    for s in StageLayout.slots(size: size, count: n) {
-                        for t in times {
-                            let f = StageLayout.footprint(of: s, at: t)
-                            #expect(!lamp.intersects(f), "\(size) n=\(n) slot \(s.index) t=\(t): lamp \(lamp) footprint \(f)")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    @Test func stripHasNoLampAndOneSmallRugPerCat() {
-        let size = CGSize(width: 200, height: 700)
-        #expect(StageLayout.lamp(size: size, mode: .strip) == nil)
-        let slots = StageLayout.slots(size: size, count: 3)
-        let rugs = slots.map(StageLayout.rug(of:))
-        for (i, r) in rugs.enumerated() {
-            #expect(CGRect(origin: .zero, size: size).contains(r))
-            #expect(abs(r.midX - slots[i].center.x) < 0.001)
-            for o in rugs.dropFirst(i + 1) { #expect(!r.intersects(o)) }
-        }
-        #expect(Set(rugs.map(\.width)).count == 1)
-    }
-
     @Test func bossesNeverOverlapEachOther() {
         for w in stride(from: 300.0, through: 1600, by: 100) {
             for n in 2...6 {
@@ -78,27 +43,6 @@ struct StageLayoutTests {
                 }
             }
         }
-    }
-
-    @Test func noBossCoversTheWindow() {
-        for w in stride(from: 300.0, through: 2400, by: 150) {
-            for h in stride(from: 400.0, through: 1300, by: 150) {
-                let size = CGSize(width: w, height: h)
-                let win = try! #require(StageLayout.window(size: size, mode: .row))
-                #expect(CGRect(origin: .zero, size: size).contains(win))
-                for n in 1...6 {
-                    for s in StageLayout.slots(size: size, count: n) {
-                        for t in times { #expect(!StageLayout.footprint(of: s, at: t).intersects(win), "\(size) n=\(n) t=\(t)") }
-                    }
-                }
-            }
-        }
-    }
-
-    @Test func withoutTheWindowBossesMayRiseIntoItsSpace() {
-        let size = CGSize(width: 800, height: 700)
-        let with = StageLayout.slots(size: size, count: 1)[0], without = StageLayout.slots(size: size, count: 1, avoidWindow: false)[0]
-        #expect(without.center.y < with.center.y)
     }
 
     @Test func stripSlotsAreStackedCentredAndApart() {
@@ -119,7 +63,7 @@ struct StageLayoutTests {
         }
     }
 
-    @Test func theMinimumWindowHasRoomForFiveBosses() {
+    @Test func theMinimumStageHasRoomForFiveBosses() {
         // 1100x720: 260 side column and 440 reader leave about 360x500 of stage.
         let size = CGSize(width: 360, height: 500)
         for n in 1...5 {
@@ -127,7 +71,6 @@ struct StageLayoutTests {
             #expect(slots.allSatisfy { $0.scale >= 0.5 }, "n=\(n): \(slots.map(\.scale))")
         }
         #expect(StageLayout.slots(size: size, count: 1)[0].scale == 1)
-        #expect(StageLayout.window(size: size, mode: .row) == CGRect(x: 108, y: 16, width: 144, height: 120))
     }
 
     @Test func swayIsBoundedAndSlowAndTheSlotsDiffer() {

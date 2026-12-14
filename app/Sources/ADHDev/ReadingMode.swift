@@ -6,7 +6,6 @@ private typealias R = Tuning.Reader
 /// Reading mode's body: the history list (grouped by day and round, newest first) and the selected message as an
 /// article no wider than `Tuning.Reader.articleMax`.
 struct ReadingMode: View {
-    @Environment(\.skin) private var skin
     let thread: ThreadModel
     let key: String
     let ui: FightUI
@@ -34,14 +33,14 @@ struct ReadingMode: View {
                 }
                 ForEach(thread.history) { g in
                     Text(ThreadHistory.dayLabel(g.day, today: today) + (g.round.map { " · round \($0)" } ?? ""))
-                        .font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(skin.dim(0.5)).padding(.top, 10).padding(.leading, 8)
+                        .font(Skin.sans(9, .heavy)).textCase(.uppercase).opacity(0.5).padding(.top, 10).padding(.leading, 8)
                     ForEach(g.entries) { e in
-                        row(.turn(e.id), head: skin.cased("Claude"), time: Formatting.timestamp(e.started), snippet: e.snippet, asks: e.questions,
+                        row(.turn(e.id), head: ("Claude").uppercased(), time: Formatting.timestamp(e.started), snippet: e.snippet, asks: e.questions,
                             prompt: thread.turn(e.id).flatMap { $0.isSeed ? nil : $0.prompt })
                     }
                 }
                 if thread.more {
-                    Text("older turns load in the Thread view").font(skin.font(.label, 9)).opacity(skin.dim(0.4)).padding(8)
+                    Text("older turns load in the Thread view").font(Skin.sans(9)).opacity(0.4).padding(8)
                 }
             }
             .padding(8)
@@ -53,19 +52,19 @@ struct ReadingMode: View {
         return Button { ui.pick = pick } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(head).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.boss)
-                    if let time { Text(time.formatted(.dateTime.hour().minute())).font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
-                    if asks > 0 { Text("· \(asks) ?").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.boss) }
+                    Text(head).font(Skin.sans(10, .heavy)).foregroundColor(Skin.amber)
+                    if let time { Text(time.formatted(.dateTime.hour().minute())).font(Skin.sans(10)).opacity(0.5) }
+                    if asks > 0 { Text("· \(asks) ?").font(Skin.sans(10, .heavy)).foregroundColor(Skin.amber) }
                 }
                 if let p = prompt, !p.isEmpty {
-                    Text("you: " + String(p.prefix(60))).font(skin.font(.body, 10)).foregroundColor(skin.ink.primary).opacity(skin.dim(0.8)).lineLimit(1)
+                    Text("you: " + String(p.prefix(60))).font(Skin.sans(10)).foregroundColor(Skin.blue).opacity(0.8).lineLimit(1)
                 }
-                Text(snippet).font(skin.font(.body, 12)).lineLimit(2).multilineTextAlignment(.leading).opacity(skin.dim(0.9))
+                Text(snippet).font(Skin.sans(12)).lineLimit(2).multilineTextAlignment(.leading).opacity(0.9)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(8)
-            .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(on ? skin.ink.primary.opacity(0.1) : .clear)
-                .overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(on ? skin.ink.primary.opacity(0.7) : .clear, lineWidth: 1.5)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(on ? Skin.blue.opacity(0.1) : .clear)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Skin.blue.opacity(0.7) : .clear, lineWidth: 1.5)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -84,7 +83,7 @@ struct ReadingMode: View {
                     ForEach(items) { item in
                         MessageView(item: item, key: key, pinned: nil, answer: answer, quote: quote)
                     }
-                    if items.isEmpty { Text("Nothing selected.").font(skin.font(.body, 12)).opacity(skin.dim(0.5)) }
+                    if items.isEmpty { Text("Nothing selected.").font(Skin.sans(12)).opacity(0.5) }
                 }
                 .frame(maxWidth: R.articleMax, alignment: .leading)
                 .padding(.horizontal, 24).padding(.vertical, 16)

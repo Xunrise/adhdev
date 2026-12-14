@@ -4,7 +4,6 @@ import SwiftUI
 /// The workbench's right column: the ladder, the Manual / Automatic switch, the bar, Done when, the card, and Ask
 /// (manual) or the live run (automatic).
 struct LadderColumn: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let ladder: LadderModel
     let wb: WorkbenchModel
@@ -15,14 +14,14 @@ struct LadderColumn: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(skin.cased("Ladder")).font(skin.font(.label, 11, .heavy)).opacity(skin.dim(0.6))
+                    Text(("Ladder").uppercased()).font(Skin.sans(11, .heavy)).opacity(0.6)
                     Spacer()
-                    Chip(label: "＋ Shape", on: ladder.center == .shape, color: skin.ink.primary) { ladder.center = ladder.center == .shape ? .editor : .shape }
+                    Chip(label: "＋ Shape", on: ladder.center == .shape, color: Skin.blue) { ladder.center = ladder.center == .shape ? .editor : .shape }
                 }
                 modeRow
-                if let e = ladder.error { Text(e).font(skin.font(.label, 11)).foregroundColor(skin.ink.danger) }
+                if let e = ladder.error { Text(e).font(Skin.sans(11)).foregroundColor(Skin.red) }
                 if ladder.automatic, let line = ladder.auto?.line, !line.isEmpty {
-                    Text(line).font(skin.font(.label, 11)).foregroundColor(ladder.liveRun ? skin.ink.primary : skin.ink.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(line).font(Skin.sans(11)).foregroundColor(ladder.liveRun ? Skin.blue : Skin.ink).fixedSize(horizontal: false, vertical: true)
                 }
                 unitList
                 if let u = ladder.current {
@@ -34,7 +33,7 @@ struct LadderColumn: View {
             }
             .padding(12)
         }
-        .background(skin.ink.shade.opacity(0.2))
+        .background(Skin.card.opacity(0.2))
     }
 
     // MARK: Mode
@@ -45,13 +44,13 @@ struct LadderColumn: View {
             PillToggle(options: [(false, "Manual"), (true, "Automatic")], selection: $ladder.automatic).disabled(ladder.liveRun)
             if ladder.automatic {
                 HStack(spacing: 8) {
-                    Chip(label: "Auto-play \(ladder.autoplay ? "✓" : "○")", on: ladder.autoplay, color: skin.ink.primary) { if !ladder.liveRun { ladder.autoplay.toggle() } }
+                    Chip(label: "Auto-play \(ladder.autoplay ? "✓" : "○")", on: ladder.autoplay, color: Skin.blue) { if !ladder.liveRun { ladder.autoplay.toggle() } }
                     if ladder.liveRun {
                         NavButton(label: "Stop") { Task { await ladder.stopRun() } }
                     } else {
                         NavButton(label: "Run", enabled: ladder.ready) { Task { await ladder.start(in: wb) } }
                     }
-                    Chip(label: "Route ↗", on: ladder.center == .route, color: skin.ink.primary) { ladder.center = ladder.center == .route ? .editor : .route }
+                    Chip(label: "Route ↗", on: ladder.center == .route, color: Skin.blue) { ladder.center = ladder.center == .route ? .editor : .route }
                 }
             } else {
                 NavButton(label: ladder.running ? "Running…" : "Run unit ⌘R", enabled: ladder.current?.runnable == true && !ladder.running) {
@@ -65,21 +64,21 @@ struct LadderColumn: View {
 
     private var unitList: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if ladder.units.isEmpty { Text("No units yet. ＋ Shape one, or add them with unit.add.").font(skin.font(.body, 11)).opacity(skin.dim(0.6)) }
+            if ladder.units.isEmpty { Text("No units yet. ＋ Shape one, or add them with unit.add.").font(Skin.sans(11)).opacity(0.6) }
             ForEach(ladder.units) { u in
                 let current = u.id == ladder.current?.id
                 Button { ladder.select(u, in: wb) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         marker(u, current: current).frame(width: 18)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(u.title).font(skin.font(.body, 12, current ? .bold : .regular)).multilineTextAlignment(.leading)
-                            if !u.runnable { Text("red test not written yet").font(skin.font(.label, 10)).opacity(skin.dim(0.5)) }
+                            Text(u.title).font(Skin.sans(12, current ? .bold : .regular)).multilineTextAlignment(.leading)
+                            if !u.runnable { Text("red test not written yet").font(Skin.sans(10)).opacity(0.5) }
                         }
                         Spacer(minLength: 0)
                     }
                     .padding(.vertical, 4).padding(.horizontal, 6)
-                    .background(RoundedRectangle(cornerRadius: skin.r(6)).fill(current ? skin.ink.primary.opacity(0.14) : .clear))
-                    .opacity(u.runnable || u.status == .passing ? 1 : skin.dim(0.6))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(current ? Skin.blue.opacity(0.14) : .clear))
+                    .opacity(u.runnable || u.status == .passing ? 1 : 0.6)
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
@@ -89,11 +88,11 @@ struct LadderColumn: View {
     /// ✓ for green; a dot for the current unit (red when its last run failed); the number for the rest.
     @ViewBuilder private func marker(_ u: LadderUnit, current: Bool) -> some View {
         if u.status == .passing {
-            Text("✓").font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.good)
+            Text("✓").font(Skin.sans(12, .heavy)).foregroundColor(Skin.green)
         } else if current {
-            Circle().fill(u.status == .failing || u.status == .stopped ? skin.ink.danger : skin.ink.primary).frame(width: 9, height: 9)
+            Circle().fill(u.status == .failing || u.status == .stopped ? Skin.red : Skin.blue).frame(width: 9, height: 9)
         } else {
-            Text("\(u.idx)").font(skin.font(.label, 11)).opacity(skin.dim(0.6))
+            Text("\(u.idx)").font(Skin.sans(11)).opacity(0.6)
         }
     }
 
@@ -101,37 +100,37 @@ struct LadderColumn: View {
 
     private func bar(_ u: LadderUnit) -> some View {
         let (word, color, message): (String, Color, String) = switch u.status {
-        case .passing: ("GREEN", skin.ink.good, u.greenMsg ?? "")
-        case .failing, .stopped: ("RED", skin.ink.danger, u.redMsg ?? "")
-        case .todo: ("NOT RUN", skin.ink.muted, "")
+        case .passing: ("GREEN", Skin.green, u.greenMsg ?? "")
+        case .failing, .stopped: ("RED", Skin.red, u.redMsg ?? "")
+        case .todo: ("NOT RUN", Skin.dim, "")
         }
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(word).font(skin.font(.label, 13, .black)).foregroundColor(color)
+                Text(word).font(Skin.sans(13, .black)).foregroundColor(color)
                 Spacer()
-                if let s = u.secs { Text(String(format: "%.1fs", s)).font(skin.font(.label, 11)).opacity(skin.dim(0.6)) }
+                if let s = u.secs { Text(String(format: "%.1fs", s)).font(Skin.sans(11)).opacity(0.6) }
             }
-            if u.runnable { Text(u.testName).font(skin.font(.code, 11, .semibold)) }
-            if !message.isEmpty { Text(message).font(skin.font(.code, 11)).foregroundColor(color).textSelection(.enabled) }
+            if u.runnable { Text(u.testName).font(Skin.mono(11, .semibold)) }
+            if !message.isEmpty { Text(message).font(Skin.mono(11)).foregroundColor(color).textSelection(.enabled) }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(color.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(color.opacity(0.5))))
+        .background(RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: 8).stroke(color.opacity(0.5))))
         .glow(color.opacity(0.45), 10)
     }
 
     private func doneWhen(_ u: LadderUnit) -> some View {
         let items = doneItems(u)
         return VStack(alignment: .leading, spacing: 4) {
-            Text(skin.cased("Done when")).font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.6))
+            Text(("Done when").uppercased()).font(Skin.sans(10, .heavy)).opacity(0.6)
             ForEach(Array(items.enumerated()), id: \.offset) { _, i in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(i.state.mark).font(skin.font(.label, 11, .heavy))
-                        .foregroundColor(i.state == .pass ? skin.ink.good : i.state == .fail ? skin.ink.danger : skin.ink.muted)
-                    Text(i.label).font(skin.font(.body, 11)).fixedSize(horizontal: false, vertical: true)
+                    Text(i.state.mark).font(Skin.sans(11, .heavy))
+                        .foregroundColor(i.state == .pass ? Skin.green : i.state == .fail ? Skin.red : Skin.dim)
+                    Text(i.label).font(Skin.sans(11)).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if u.runnable {
-                Button { jumpToTest(u) } label: { Text("open the test ↗").font(skin.font(.label, 11)).foregroundColor(skin.ink.primary) }.buttonStyle(.plain)
+                Button { jumpToTest(u) } label: { Text("open the test ↗").font(Skin.sans(11)).foregroundColor(Skin.blue) }.buttonStyle(.plain)
             }
         }
     }
@@ -155,21 +154,21 @@ struct LadderColumn: View {
 
     private func card(_ u: LadderUnit) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(skin.cased("Card")).font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.6))
-            Text(u.card).font(skin.font(.body, 12)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Text(("Card").uppercased()).font(Skin.sans(10, .heavy)).opacity(0.6)
+            Text(u.card).font(Skin.sans(12)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.postit.opacity(0.18)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Skin.noteInk.opacity(0.18)))
     }
 
     // MARK: Ask
 
     private var ask: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(skin.cased("Ask")).font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.6))
+            Text(("Ask").uppercased()).font(Skin.sans(10, .heavy)).opacity(0.6)
             HStack(spacing: 6) {
                 ForEach(Array(Ladder.helpLevels.enumerated()), id: \.offset) { i, h in
-                    Chip(label: h.label, on: (ladder.current?.helpLevel ?? 0) > i, color: skin.ink.primary) { send(h.ask, level: i + 1) }
+                    Chip(label: h.label, on: (ladder.current?.helpLevel ?? 0) > i, color: Skin.blue) { send(h.ask, level: i + 1) }
                 }
             }
             ClaudePanel(key: ladder.ticket, title: "Tutor", fightButtons: false, outgoing: tutor)

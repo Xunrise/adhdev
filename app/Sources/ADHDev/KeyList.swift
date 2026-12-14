@@ -36,13 +36,12 @@ private struct KeyList: ViewModifier {
 }
 
 private struct KeySelected: ViewModifier {
-    @Environment(\.skin) private var skin
     let on: Bool
     let radius: CGFloat
 
     func body(content: Content) -> some View {
         content.overlay(
-            RoundedRectangle(cornerRadius: skin.r(radius)).stroke(skin.ink.primary, lineWidth: 1.5).glow(skin.ink.primary, 5)
+            RoundedRectangle(cornerRadius: (radius)).stroke(Skin.blue, lineWidth: 1.5).glow(Skin.blue, 5)
                 .opacity(on ? 1 : 0).allowsHitTesting(false))
     }
 }
@@ -50,7 +49,6 @@ private struct KeySelected: ViewModifier {
 /// `/` on a list: a fuzzy filter field. ⏎ keeps the filter and hands the keyboard back to the list; esc (in the
 /// field or the list) drops it.
 struct ListFilter: View {
-    @Environment(\.skin) private var skin
     @Environment(Navigator.self) private var nav
     @Binding var query: String
     @State private var open = false
@@ -60,15 +58,15 @@ struct ListFilter: View {
         VStack {
             if open || !query.isEmpty {
                 HStack(spacing: 8) {
-                    Image(systemName: "line.3.horizontal.decrease").opacity(skin.dim(0.5))
-                    TextField("Filter this list…", text: $query).textFieldStyle(.plain).font(skin.font(.body, 13)).focused($focused)
+                    Image(systemName: "line.3.horizontal.decrease").opacity(0.5)
+                    TextField("Filter this list…", text: $query).textFieldStyle(.plain).font(Skin.sans(13)).focused($focused)
                         .onSubmit { focused = false }
                         .onKeyPress(.escape) { clear(); return .handled }
-                    Text(focused ? "⏎ keep · esc clear" : "/ edit · esc clear").font(skin.font(.label, 10)).opacity(skin.dim(0.4))
+                    Text(focused ? "⏎ keep · esc clear" : "/ edit · esc clear").font(Skin.sans(10)).opacity(0.4)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.ink.opacity(0.05))
-                    .overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(skin.ink.primary.opacity(focused ? 0.6 : 0.15))))
+                .background(RoundedRectangle(cornerRadius: 8).fill(Skin.ink.opacity(0.05))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.blue.opacity(focused ? 0.6 : 0.15))))
                 .padding(.top, 14)
                 .transition(.opacity)
             }

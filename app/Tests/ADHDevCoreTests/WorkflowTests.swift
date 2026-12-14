@@ -126,7 +126,6 @@ struct PhaseLogTests {
         let paid = SessionLogEntry(role: "phase", text: "plan>build", at: nil, xp: 60)
         let repeatMove = SessionLogEntry(role: "phase", text: "build>plan", at: nil, xp: 0)
         #expect(CombatLog.phaseLine(paid, words: .neon) == "Plan → Build · Phase clear +60 XP")
-        #expect(CombatLog.phaseLine(paid, words: .cozy) == "Plan → Bake · Moved on · +60 warmth")
         #expect(CombatLog.phaseLine(repeatMove, words: .neon) == "Build → Plan")
         let decoded = try JSONDecoder().decode(SessionLogEntry.self, from: Data(#"{"role":"phase","text":"plan>build","at":"x","xp":60}"#.utf8))
         #expect(decoded.xp == 60)

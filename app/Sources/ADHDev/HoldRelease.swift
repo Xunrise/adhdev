@@ -9,7 +9,6 @@ private typealias T = Tuning.Hold
 /// slams, bursts and runs `onComplete` at once; releasing earlier drains it with a "nope". `onComplete` returning
 /// false (the daemon refused) drains it back.
 struct HoldRelease: View {
-    @Environment(\.skin) private var skin
     let color: Color
     /// Shown once it fired, e.g. the skin's word for defeat.
     var doneLabel = "Done"
@@ -31,15 +30,15 @@ struct HoldRelease: View {
         ZStack(alignment: .leading) {
             Capsule().fill(color.opacity(0.08)).overlay(Capsule().stroke(color.opacity(0.3 + 0.6 * charge), lineWidth: 1.5))
             Capsule()
-                .fill(LinearGradient(colors: [color.opacity(0.3), armed ? skin.ink.ink : color], startPoint: .leading, endPoint: .trailing))
+                .fill(LinearGradient(colors: [color.opacity(0.3), armed ? Skin.ink : color], startPoint: .leading, endPoint: .trailing))
                 .frame(width: max(0, T.width * charge))
                 .glow(color.opacity(charge), 4 + 18 * charge)
-            Text(label).font(skin.font(.label, 10, .heavy)).textCase(skin.caps)
-                .foregroundColor(armed ? skin.ink.shade : skin.ink.ink)
+            Text(label).font(Skin.sans(10, .heavy)).textCase(.uppercase)
+                .foregroundColor(armed ? Skin.onAccent : Skin.ink)
                 .frame(maxWidth: .infinity)
             ForEach(0..<14, id: \.self) { i in
                 let a = Double(i) / 14 * 2 * .pi
-                Circle().fill(i % 3 == 0 ? skin.ink.ink : color).frame(width: 5, height: 5).glow(color, 4)
+                Circle().fill(i % 3 == 0 ? Skin.ink : color).frame(width: 5, height: 5).glow(color, 4)
                     .offset(x: T.width / 2 + (burst ? cos(a) * 110 : 0), y: burst ? sin(a) * 40 : 0)
                     .opacity(burst ? 0 : (fired ? 1 : 0))
             }

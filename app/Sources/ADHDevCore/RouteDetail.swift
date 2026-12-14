@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a box or card shows in the space it has, at the constant text size: its headline, then as many change rows
-/// and evidence lines as fit, the rest as "+ n more". A pure decision from the content and the room.
+/// and evidence lines as fit, the rest as "+ n more". A pure decision from the content and the space left.
 public enum RouteDetail {
     public struct Line: Equatable, Sendable {
         public enum Kind: Equatable, Sendable { case row, evidence, turn, count }

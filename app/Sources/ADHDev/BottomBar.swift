@@ -7,7 +7,6 @@ private typealias B = Tuning.Battle
 /// hint row. The real field is invisible; its letters are drawn so each can pop. Enter charges the text and fires it
 /// letter by letter (with the answer pin set, as an answer to that question), Shift+Enter adds a line.
 struct BottomBar: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     @Binding var text: String
     let battle: Battle
@@ -26,19 +25,19 @@ struct BottomBar: View {
                 targetChip
                 field
                 if let t = target { Interrupt(key: t) }
-                NavButton(label: skin.wording.flee) { fleeing = true }
+                NavButton(label: Skin.wording.flee) { fleeing = true }
                     .popover(isPresented: $fleeing) { fleeMenu }
                 let boss = target.flatMap { fights.boss($0)?.boss }
                 if Workflow.fleeing(phase: boss?.phase, pr: boss?.pr) {
                     EmptyView()
                 } else if Workflow.defeatUnlocked(phase: boss?.phase) {
-                    Text(skin.cased(skin.wording.defeat) + " \(target ?? "")").font(skin.font(.label, 10, .heavy)).opacity(skin.dim(0.5))
-                    HoldRelease(color: skin.ink.boss, doneLabel: skin.cased(skin.wording.defeat)) { await victory() }.id(target)
+                    Text((Skin.wording.defeat).uppercased() + " \(target ?? "")").font(Skin.sans(10, .heavy)).opacity(0.5)
+                    HoldRelease(color: Skin.amber, doneLabel: (Skin.wording.defeat).uppercased()) { await victory() }.id(target)
                 } else {
-                    Text(skin.wording.defeatLocked).font(skin.font(.label, 10, .heavy)).textCase(skin.caps).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(Skin.wording.defeatLocked).font(Skin.sans(10, .heavy)).textCase(.uppercase).lineLimit(1).minimumScaleFactor(0.6)
                         .frame(width: Tuning.Hold.width, height: Tuning.Hold.height)
-                        .background(Capsule().stroke(skin.ink.boss.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
-                        .opacity(skin.dim(0.5))
+                        .background(Capsule().stroke(Skin.amber.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                        .opacity(0.5)
                 }
             }
             hints
@@ -50,36 +49,36 @@ struct BottomBar: View {
     // MARK: pieces
 
     private var targetChip: some View {
-        Text("➜ \(target ?? "—")").font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.boss)
+        Text("➜ \(target ?? "—")").font(Skin.sans(12, .heavy)).foregroundColor(Skin.amber)
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Capsule().fill(skin.ink.boss.opacity(0.14)))
+            .background(Capsule().fill(Skin.amber.opacity(0.14)))
     }
 
     private func answerPin(_ pin: AnswerPin) -> some View {
         HStack(spacing: 8) {
-            Text("↳ \(skin.wording.answering) \(pin.number) · ").font(skin.font(.label, 11, .heavy)).foregroundColor(skin.ink.boss)
-            Text(pin.question).font(skin.font(.body, 12)).lineLimit(1).truncationMode(.tail)
+            Text("↳ \(Skin.wording.answering) \(pin.number) · ").font(Skin.sans(11, .heavy)).foregroundColor(Skin.amber)
+            Text(pin.question).font(Skin.sans(12)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
-            Button { ui.answering = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).padding(4) }.buttonStyle(.plain)
+            Button { ui.answering = nil } label: { Image(systemName: "xmark").font(Skin.sans(10, .bold)).padding(4) }.buttonStyle(.plain)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: skin.r(8)).fill(skin.ink.boss.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: skin.r(8)).stroke(skin.ink.boss.opacity(0.4))))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Skin.amber.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Skin.amber.opacity(0.4))))
     }
 
     private var hints: some View {
         HStack(spacing: 0) {
-            Text("⏎ send · ⇧⏎ new line" + (keys.count > 1 ? " · " + skin.cased("tab") + " target" : "") + " · ⎵ read · ⌃⇥ clean/verbose · ⌘I ticket · ⌘F search · esc back")
-                .font(skin.font(.label, 10)).opacity(skin.dim(0.4))
+            Text("⏎ send · ⇧⏎ new line" + (keys.count > 1 ? " · " + ("tab").uppercased() + " target" : "") + " · ⎵ read · ⌃⇥ clean/verbose · ⌘I ticket · ⌘F search · esc back")
+                .font(Skin.sans(10)).opacity(0.4)
             Spacer()
         }
     }
 
     private var fleeMenu: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(skin.cased(skin.wording.fleeFrom) + " \(target ?? "")").font(skin.font(.label, 11, .heavy)).opacity(skin.dim(0.6))
-            Text("Stops its Claude session. Where does the ticket go?").font(skin.font(.body, 11)).opacity(skin.dim(0.6))
+            Text((Skin.wording.fleeFrom).uppercased() + " \(target ?? "")").font(Skin.sans(11, .heavy)).opacity(0.6)
+            Text("Stops its Claude session. Where does the ticket go?").font(Skin.sans(11)).opacity(0.6)
             HStack(spacing: 6) {
-                ForEach([("canceled", skin.ink.danger), ("todo", skin.ink.primary), ("backlog", skin.ink.muted)], id: \.0) { status, color in
+                ForEach([("canceled", Skin.red), ("todo", Skin.blue), ("backlog", Skin.dim)], id: \.0) { status, color in
                     Chip(label: status, on: false, color: color) {
                         fleeing = false
                         guard let k = target else { return }
@@ -97,9 +96,8 @@ struct BottomBar: View {
         guard let k = target, let a = battle.anim[k] else { return false }
         let look = BossLook.of(fights.session(k)?.view?.state ?? fights.boss(k)?.boss.session.state ?? .none)
         battle.anim[k]?.victoryAt = Date()
-        battle.tuckedAt = Date()
-        battle.burst(a.pos, skin.crab(look), 60, speed: 420)
-        battle.burst(a.pos, skin.ink.ink, 30, speed: 300)
+        battle.burst(a.pos, Skin.crab(look), 60, speed: 420)
+        battle.burst(a.pos, Skin.ink, 30, speed: 300)
         battle.shake(14)
         Sound.victory()
         try? await Task.sleep(for: .seconds(1.6))
@@ -140,29 +138,28 @@ struct BottomBar: View {
         return ZStack {
             inputField
             letters(rows, count: count)
-                .scaleEffect(charging && skin.motion.letterPop ? 1.12 : 1)
-                .animation(skin.motion.letterPop ? .spring(response: 0.22, dampingFraction: 0.45) : .easeOut(duration: 0.25), value: count)
-                .animation(skin.motion.letterPop ? .spring(response: 0.12, dampingFraction: 0.4) : .easeOut(duration: 0.2), value: charging)
+                .scaleEffect(charging && Skin.motion.letterPop ? 1.12 : 1)
+                .animation(Skin.motion.letterPop ? .spring(response: 0.22, dampingFraction: 0.45) : .easeOut(duration: 0.25), value: count)
+                .animation(Skin.motion.letterPop ? .spring(response: 0.12, dampingFraction: 0.4) : .easeOut(duration: 0.2), value: charging)
                 .allowsHitTesting(false)
-            if count > 0, !skin.wording.ammo(count).isEmpty {
-                Text(skin.wording.ammo(count)).font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary).opacity(skin.dim(0.6))
+            if count > 0, !Skin.wording.ammo(count).isEmpty {
+                Text(Skin.wording.ammo(count)).font(Skin.sans(10, .heavy)).foregroundColor(Skin.blue).opacity(0.6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 10).allowsHitTesting(false)
             }
         }
         .padding(.vertical, 8)
         .frame(minHeight: 44)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.ink.opacity(0.04))
-            .overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.primary.opacity(0.25 + min(0.6, Double(count) / 60)), lineWidth: 1.5)))
-        .glow(skin.ink.primary.opacity(skin.motion.letterPop ? min(0.8, Double(count) / 40) : 0), 16)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Skin.ink.opacity(0.04))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Skin.blue.opacity(0.25 + min(0.6, Double(count) / 60)), lineWidth: 1.5)))
+        .glow(Skin.blue.opacity(Skin.motion.letterPop ? min(0.8, Double(count) / 40) : 0), 16)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: rows.count)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("fight")) } action: { battle.inputFrame = $0 }
         .onTapGesture { focus.wrappedValue = .input }
         .onChange(of: text) { old, new in
             if new.count > old.count {
-                battle.lastTyped = Date()
                 if new.last == "\n" { Sound.press() } else { Sound.type(new.count) }
-                if let p = battle.layout(new).last?.1 { battle.burst(p, skin.ink.primary, 5, speed: 120, fight: true) }
+                if let p = battle.layout(new).last?.1 { battle.burst(p, Skin.blue, 5, speed: 120, fight: true) }
             } else if new.count < old.count, !charging {
                 Sound.backspace()
             }
@@ -197,26 +194,26 @@ struct BottomBar: View {
                 HStack(spacing: 0) {
                     if count <= B.poppingLetters {
                         ForEach(Array(row.chars.enumerated()), id: \.offset) { i, c in
-                            Text(String(c)).font(skin.font(.numeral, 22, .black))
+                            Text(String(c)).font(Skin.mono(22, .black))
                                 .frame(width: Battle.charW, height: Battle.lineH)
-                                .foregroundColor(charging ? skin.ink.ink : skin.ink.primary)
-                                .glow(skin.motion.letterPop ? skin.ink.primary : .clear, charging ? 14 : 4 + min(10, Double(count) / 4))
+                                .foregroundColor(charging ? Skin.ink : Skin.blue)
+                                .glow(Skin.motion.letterPop ? Skin.blue : .clear, charging ? 14 : 4 + min(10, Double(count) / 4))
                                 .transition(.asymmetric(
-                                    insertion: skin.motion.letterPop ? .scale(scale: 2.4).combined(with: .opacity).combined(with: .offset(y: -14))
+                                    insertion: Skin.motion.letterPop ? .scale(scale: 2.4).combined(with: .opacity).combined(with: .offset(y: -14))
                                         : .opacity.combined(with: .offset(y: 6)),
                                     removal: .opacity))
                                 .id(row.start + i)
                         }
                     } else {
-                        Text(String(row.chars)).font(skin.font(.numeral, 22, .black)).foregroundColor(charging ? skin.ink.ink : skin.ink.primary)
+                        Text(String(row.chars)).font(Skin.mono(22, .black)).foregroundColor(charging ? Skin.ink : Skin.blue)
                     }
-                    if li == rows.count - 1 { Rectangle().fill(skin.ink.primary).frame(width: 10, height: 22).opacity(focus.wrappedValue == .input ? 0.8 : 0.2) }
+                    if li == rows.count - 1 { Rectangle().fill(Skin.blue).frame(width: 10, height: 22).opacity(focus.wrappedValue == .input ? 0.8 : 0.2) }
                 }
                 .frame(height: Battle.lineH)
             }
         }
         .overlay {
-            if text.isEmpty { Text(skin.wording.replyHint(target ?? "claude")).font(skin.font(.label, 16)).opacity(skin.dim(0.3)).fixedSize() }
+            if text.isEmpty { Text(Skin.wording.replyHint(target ?? "claude")).font(Skin.sans(16)).opacity(0.3).fixedSize() }
         }
     }
 
@@ -241,13 +238,12 @@ struct BottomBar: View {
 
 /// Interrupt, while the target works.
 private struct Interrupt: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let key: String
 
     var body: some View {
         if let m = fights.boss(key), Face(card: m.boss.session, view: fights.session(key)?.view).state == .working {
-            Chip(label: skin.wording.interrupt, on: false, color: skin.ink.danger) { Task { await fights.cancel(key) } }
+            Chip(label: Skin.wording.interrupt, on: false, color: Skin.red) { Task { await fights.cancel(key) } }
         }
     }
 }
@@ -264,7 +260,6 @@ extension FightStore {
 
 /// When the target asks for a permission: the request and Allow / Always / Deny, marked y / a / n.
 struct PermissionStrip: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let key: String
 
@@ -273,17 +268,17 @@ struct PermissionStrip: View {
         Group {
             if let face, face.state == .needs, let p = face.permission {
                 HStack(spacing: 10) {
-                    Text("⚠ \(key) \(skin.wording.wantsTo) \(p.title ?? "use a tool")").font(skin.font(.label, 12, .heavy)).foregroundColor(skin.ink.danger).lineLimit(1)
+                    Text("⚠ \(key) \(Skin.wording.wantsTo) \(p.title ?? "use a tool")").font(Skin.sans(12, .heavy)).foregroundColor(Skin.red).lineLimit(1)
                     Spacer(minLength: 8)
                     ForEach(p.options, id: \.optionId) { o in
-                        Chip(label: o.name + mark(o), on: false, color: o.isAllow ? skin.ink.good : skin.ink.danger) {
+                        Chip(label: o.name + mark(o), on: false, color: o.isAllow ? Skin.green : Skin.red) {
                             if o.isAllow { Sound.relief() } else { Sound.release(0.5) }
                             Task { await fights.answer(key, o.optionId) }
                         }
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.danger.opacity(0.1)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.danger.opacity(0.6), lineWidth: 1.5)))
+                .background(RoundedRectangle(cornerRadius: 10).fill(Skin.red.opacity(0.1)).overlay(RoundedRectangle(cornerRadius: 10).stroke(Skin.red.opacity(0.6), lineWidth: 1.5)))
                 .padding(.horizontal, 16)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let phase = fights.boss(key)?.boss.phase, let g = fights.gate(of: key) {
@@ -294,17 +289,17 @@ struct PermissionStrip: View {
     }
 
     private func gateStrip(_ phase: Phase, _ g: (gate: Gate, enabled: Bool)) -> some View {
-        let w = skin.wording
+        let w = Skin.wording
         return HStack(spacing: 10) {
-            Text(key).font(skin.font(.code, 12, .black)).foregroundColor(skin.ink.primary)
-            Text("\(w.phases[phase] ?? "") · \(g.enabled ? "ready" : "working…")").font(skin.font(.label, 11, .heavy)).textCase(skin.caps)
-            Text("sends “\(g.gate.text)”").font(skin.font(.body, 11)).opacity(skin.dim(0.6)).lineLimit(1)
+            Text(key).font(Skin.mono(12, .black)).foregroundColor(Skin.blue)
+            Text("\(w.phases[phase] ?? "") · \(g.enabled ? "ready" : "working…")").font(Skin.sans(11, .heavy)).textCase(.uppercase)
+            Text("sends “\(g.gate.text)”").font(Skin.sans(11)).opacity(0.6).lineLimit(1)
             Spacer(minLength: 8)
-            Text(w.orTypeReply).font(skin.font(.label, 10)).opacity(skin.dim(0.5))
+            Text(w.orTypeReply).font(Skin.sans(10)).opacity(0.5)
             GateButton(key: key, gate: g.gate, enabled: g.enabled, shortcut: false)
         }
         .padding(.horizontal, 14).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.primary.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.primary.opacity(0.4), lineWidth: 1.5)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Skin.blue.opacity(0.08)).overlay(RoundedRectangle(cornerRadius: 10).stroke(Skin.blue.opacity(0.4), lineWidth: 1.5)))
         .padding(.horizontal, 16)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }

@@ -1,9 +1,8 @@
 import Foundation
 
-/// Every game phrase of the UI, per skin. Neon is the arcade vocabulary; Cozy is cats and tea. Both tables set every
-/// field, so a phrase missing from one fails to compile.
+/// Every game phrase of the UI. Neon is the arcade vocabulary; the table sets every field, so a missing phrase fails to compile.
 ///
-/// Text that was ALL CAPS is stored in sentence case; the views apply `Skin.caps` (upper in Neon, unchanged in Cozy).
+/// Text that was ALL CAPS is stored in sentence case; the views apply `Skin.caps` (upper).
 /// Strings that were already mixed case are stored as they were drawn.
 public struct Wording: Sendable {
     // MARK: Session states
@@ -58,8 +57,6 @@ public struct Wording: Sendable {
     public let startWill: @Sendable (_ bosses: Int, _ claude: Int, _ minutes: Int) -> String
     public let startWhyEmpty, startWhyStarting: String
     public let splitAsk, bringObjectives, lastSession: String
-    /// The second line under a length preset (Cozy names the pot); nil when the skin does not.
-    public let presetCaption: @Sendable (Int) -> String?
 
     // MARK: Round card and focus timer
     public let roundOn, prepRound, roundComplete, roundAbandoned, prepNextRound, breakTime, breakWord, breaks: String
@@ -169,7 +166,6 @@ public extension Wording {
         startWill: { "starts \($0) boss\($0 == 1 ? "" : "es") (\($1) with Claude) · \($2) min" },
         startWhyEmpty: "Pick at least one boss first.", startWhyStarting: "Starting…",
         splitAsk: "Ask the quest giver to split it", bringObjectives: "Objectives to bring", lastSession: "Last session",
-        presetCaption: { _ in nil },
         roundOn: "⚔ Round on", prepRound: "⚔ Prep round", roundComplete: "Round complete",
         roundAbandoned: "Round abandoned", prepNextRound: "⚔ Prep next round", breakTime: "☕ break time", breakWord: "Break", breaks: "Breaks",
         breakAndPrep: { "☕ \($0)-min break & prep" }, breakMinutes: { "☕ \($0)-min break" },
@@ -196,85 +192,6 @@ public extension Wording {
             case .prOpen(let n): "\(branch) · PR #\(n) open"
             case .onMain: "on main ✓"
             case .worktreeLeft: "\(branch) · merged · worktree left"
-            }
-        })
-}
-
-// MARK: - Cozy
-
-public extension Wording {
-    static let cozy = Wording(
-        stateNeeds: "Wants you", stateTurn: "Your turn to talk", stateWorking: "Purring", stateStarting: "Waking up",
-        stateEnded: "Asleep", stateSolo: "On its own", stateNone: "Not here yet",
-        xp: "warmth", xpAmount: { "\($0) warmth" }, xpToday: "Warmth today", xpPerHour: "Warmth / hr",
-        xpByHourToday: "Warmth by hour · today vs 14-day avg", xpByHourDay: "Warmth by hour · vs 14 days before",
-        xp30Days: "Warmth · 30 days", totalXp: "Total warmth", prepXp: { "Planning warmth +\($0)" },
-        level: "Cozy level", levelBanner: "Cozy level-up banner", levelShort: "Cozy lv", xpOf: { "\($0) / \($1) warmth" }, combo: "Purr streak",
-        hpNone: "♥ Tea · no little things yet",
-        hpProgress: { "♥ Tea · \($0)/\($1) little things done" },
-        manaBar: { "🧠 Attention · \($0)" }, manaWord: "attention",
-        defeated: "Tucked in", sent: "+1 purr",
-        quest: "📖 Story", hideQuest: "📖 Hide story", combatLog: "💬 Chat", hideLog: "💬 Hide chat",
-        logAll: "Everyone", objectives: "Little things",
-        leaveFight: "⟵ Leave · the visit goes on  Esc", flee: "💤 Let it nap",
-        defeat: "Tuck in", fleeFrom: "Let it nap ·", interrupt: "🤫 Hush",
-        replyHint: { "reply to \($0) · ⏎ to send" },
-        objectivesHint: "use \"- [ ] …\" lines for the little things (they fill the cat's tea)",
-        readerThread: "Chat", readerTicket: "Story", readerAll: "Everyone", readAll: "⎵ read all", asksYou: "Asks you",
-        answering: "answering", ammo: { _ in "" }, wantsTo: "would like to:",
-        noSessionHint: "No session yet. A visit wakes Claude up on this ticket.",
-        soloBossHint: "Solo cat: no Claude on it.",
-        quickTask: "☕ Quick visit",
-        enterFight: "🍵 Join the visit", newFight: "🍵 New visit",
-        prepTheRound: "🍵 Who's coming over?", pickBosses: "Pick cats",
-        breakPrep: "Stretch & refill · plan the next tea break while you rest",
-        startRound: "☕ Put the kettle on", adventure: "Long story",
-        pickBossesHint: "Pick cats on the left, invent one below, or ask the wise old cat.",
-        pickProjectToAccept: "Pick a project (guest list) to accept.",
-        prepNote: { "\($0)m planning · counts while you use this screen" },
-        lineupTitle: { "Guest list · \($0) cat\($0 == 1 ? "" : "s")" },
-        objectivesBonus: "Little things ×1.25", round: "Tea break",
-        roundPreviewNote: "an estimate, the daemon scores the tea break",
-        estimateBase: { "base \($0) + treats \($1) (\($2)×40 + \($3)×25, ×1.25 with little things)" },
-        estimateMultipliers: { "× purr streak ×1–×3 · × full house ×\($0) if every cat is tucked in · + planning \($1)" },
-        estimateTotal: { "every cat tucked in: \($0) warmth at ×1 · \($1) warmth at ×3" },
-        roundRunning: "A tea break is running. Finish it first.",
-        questGiver: "The wise old cat",
-        acceptQuests: { "Accept · \($0) stories" },
-        oneRound: { "\($0) subtasks · one tea break" },
-        stepPick: "pick cats", stepLineUp: "line them up", stepStart: "put the kettle on", allChip: "Everyone", lateOnly: "Late only", addToLineup: "Invite",
-        mirrorNote: "a stray cat · moves into the project when invited", dragHint: "drag to reorder", receiptBase: "the pot itself",
-        receiptTier1: "calm", receiptTier3: "purr streak ×3",
-        startWill: { "wakes \($1) cat\($1 == 1 ? "" : "s") and starts a \($2) min pot" },
-        startWhyEmpty: "Invite at least one cat first.", startWhyStarting: "Putting the kettle on…",
-        splitAsk: "Ask the wise old cat to split it", bringObjectives: "Little things to bring", lastSession: "Last time",
-        presetCaption: { ["15": "a cup", "25": "a pot", "50": "an afternoon"][String($0)] },
-        roundOn: "🍵 Tea break on", prepRound: "🍵 Plan tea break", roundComplete: "Tea break complete",
-        roundAbandoned: "Tea break cut short", prepNextRound: "🍵 Plan the next tea break", breakTime: "☕ Stretch & refill", breakWord: "Stretch & refill", breaks: "Stretches",
-        breakAndPrep: { "☕ \($0)-min stretch & plan" }, breakMinutes: { "☕ \($0)-min stretch" },
-        sumBounties: "Treats", sumCombo: "Purr streak", sumSweep: "Full house", sumPrep: "Planning",
-        noBossFell: "no cat tucked in", abandonedPays: "cut-short tea breaks pay 20%", planningBefore: "planning before the visit",
-        wholeLineup: { "all \($0) cats tucked in" }, defeatedCount: { "\($0)/\($1) tucked in" },
-        crabsSetting: "Animated cats", shakeSetting: "Shake strength", logSizeSetting: "Chat text size",
-        logTargetSetting: "Chat shows the target only", battleSection: "Visit",
-        groupBattle: "Visit", groupFocus: "Focus & tea breaks", soundLevelUp: "Cozy level up", soundAttack: "Cat reply",
-        soundRoundTick: "Tea break summary tick",
-        manageButton: "⚙ Tidy up", manageRevert: "Undo changes", manageCancel: "Never mind",
-        manageUnsaved: { "● \($0) changed" }, manageSave: { "Keep · \($0)" }, manageWas: { "was: \($0)" },
-        phases: [.proto: "Sketch", .spec: "Recipe", .plan: "Plan", .build: "Bake", .ship: "Serve"],
-        gates: [.feelsRight: "Feels right", .writeRequirements: "Write the recipe", .planIt: "Plan it", .buildIt: "Bake it", .shipIt: "Serve it"],
-        phaseClear: { "Moved on · +\($0) warmth" },
-        defeatLocked: "Tuck in · once it's served", fleeing: "Waiting for a taste", looseEnds: "Loose threads", cleanUp: "Tidy up",
-        looseGroups: ["Not on main yet", "On main, still lying around", "Asleep, still in progress"],
-        shipTitle: "How this project serves", shipLocal: "Merge it here", shipPR: "Open a pull request", afterShip: "Once it's served, run",
-        nextLead: { "Next up · \($0) → \($1)" }, orTypeReply: "or just say something",
-        whereLabel: { branch, state in
-            switch state {
-            case .throwaway: "\(branch) · just a sketch"
-            case .ahead(let n): "\(branch) · \(n) ahead · not on main yet"
-            case .prOpen(let n): "\(branch) · PR #\(n) waiting"
-            case .onMain: "on main ✓"
-            case .worktreeLeft: "\(branch) · on main · worktree still out"
             }
         })
 }

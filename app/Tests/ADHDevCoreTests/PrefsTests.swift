@@ -76,24 +76,6 @@ struct PrefsTests {
     }
 }
 
-struct SkinPrefTests {
-    @Test func defaultsToNeonAndKeepsTheStoredSkin() {
-        let d = suite()
-        d.register(defaults: Prefs.defaults)
-        #expect(Prefs.skin(in: d) == .neon)
-        d.set(SkinID.cozy.rawValue, forKey: Prefs.Key.skin)
-        #expect(Prefs.skin(in: d) == .cozy)
-        Prefs.reset(.appearance, in: d)
-        #expect(Prefs.skin(in: d) == .neon)
-    }
-
-    @Test func anUnknownStoredValueFallsBackToNeon() {
-        let d = suite()
-        d.set("sepia", forKey: Prefs.Key.skin)
-        #expect(Prefs.skin(in: d) == .neon)
-    }
-}
-
 struct PrefsMigrationTests {
     @Test func copiesOldKeysWithoutOverwriting() {
         let d = UserDefaults(suiteName: "adhdev.test.migrate")!

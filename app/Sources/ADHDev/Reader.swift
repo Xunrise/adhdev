@@ -42,7 +42,6 @@ struct TicketInfo: Equatable {
 
 /// The right column: Thread, Ticket and All for the target. In reading mode it also holds the history list.
 struct Reader: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let key: String?
     let keys: [String]
@@ -64,22 +63,22 @@ struct Reader: View {
             Divider().opacity(0.3)
             content
         }
-        .background(RoundedRectangle(cornerRadius: skin.r(10)).fill(skin.ink.shade.opacity(0.78))
-            .overlay(RoundedRectangle(cornerRadius: skin.r(10)).stroke(skin.ink.ink.opacity(0.15))))
-        .clipShape(RoundedRectangle(cornerRadius: skin.r(10)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Skin.card.opacity(0.78))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Skin.ink.opacity(0.15))))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     private var header: some View {
         HStack(spacing: 4) {
-            tabButton(.thread, skin.wording.readerThread + (key.map { " · " + ($0.split(separator: "-").last.map(String.init) ?? $0) } ?? ""))
-            tabButton(.ticket, skin.wording.readerTicket)
-            tabButton(.all, skin.wording.readerAll)
-            if ui.reading { Text("reading mode · ⎵ or esc to return").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(skin.dim(0.45)).padding(.leading, 10).lineLimit(1) }
+            tabButton(.thread, Skin.wording.readerThread + (key.map { " · " + ($0.split(separator: "-").last.map(String.init) ?? $0) } ?? ""))
+            tabButton(.ticket, Skin.wording.readerTicket)
+            tabButton(.all, Skin.wording.readerAll)
+            if ui.reading { Text("reading mode · ⎵ or esc to return").font(Skin.sans(9, .heavy)).textCase(.uppercase).opacity(0.45).padding(.leading, 10).lineLimit(1) }
             Spacer(minLength: 4)
             if tab == .thread, !atBottom, !ui.reading {
                 Button { latest += 1 } label: {
-                    Text("↓ latest").font(skin.font(.label, 10, .heavy)).foregroundColor(skin.ink.primary)
-                        .padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(skin.ink.primary.opacity(0.12)).overlay(Capsule().stroke(skin.ink.primary.opacity(0.5))))
+                    Text("↓ latest").font(Skin.sans(10, .heavy)).foregroundColor(Skin.blue)
+                        .padding(.horizontal, 9).padding(.vertical, 4).background(Capsule().fill(Skin.blue.opacity(0.12)).overlay(Capsule().stroke(Skin.blue.opacity(0.5))))
                 }.buttonStyle(.plain)
             }
             PillToggle(options: [(true, "Clean"), (false, "Verbose")], selection: $clean).help("Clean hides tool calls and warnings ⌃⇥")
@@ -91,15 +90,15 @@ struct Reader: View {
 
     private func tabButton(_ t: ReaderTab, _ label: String) -> some View {
         Button { tab = t } label: {
-            Text(label).font(skin.font(.label, 11, .heavy)).textCase(skin.caps).lineLimit(1)
-                .foregroundColor(tab == t ? skin.ink.primary : skin.ink.ink.opacity(0.55))
+            Text(label).font(Skin.sans(11, .heavy)).textCase(.uppercase).lineLimit(1)
+                .foregroundColor(tab == t ? Skin.blue : Skin.ink.opacity(0.55))
                 .padding(.horizontal, 8).padding(.vertical, 7)
-                .overlay(alignment: .bottom) { if tab == t { Rectangle().fill(skin.ink.primary).frame(height: 2) } }
+                .overlay(alignment: .bottom) { if tab == t { Rectangle().fill(Skin.blue).frame(height: 2) } }
         }.buttonStyle(.plain)
     }
 
     private func icon(_ name: String, help: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: name).font(.system(size: 11, weight: .bold)).opacity(0.6).frame(width: 22, height: 22).contentShape(Rectangle()) }
+        Button(action: run) { Image(systemName: name).font(Skin.sans(11, .bold)).opacity(0.6).frame(width: 22, height: 22).contentShape(Rectangle()) }
             .buttonStyle(.plain).help(help)
     }
 
@@ -107,14 +106,14 @@ struct Reader: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").opacity(0.5)
             TextField("search the thread", text: Binding(get: { ui.query }, set: { ui.query = $0 }))
-                .textFieldStyle(.plain).font(skin.font(.body, 12)).focused(focus, equals: .search)
+                .textFieldStyle(.plain).font(Skin.sans(12)).focused(focus, equals: .search)
                 .onKeyPress(.escape) { escape(); return .handled }
             if !ui.query.isEmpty {
                 Button { ui.query = "" } label: { Image(systemName: "xmark.circle.fill").opacity(0.5) }.buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(skin.ink.ink.opacity(0.05))
+        .background(Skin.ink.opacity(0.05))
     }
 
     @ViewBuilder private var content: some View {
@@ -139,7 +138,6 @@ struct Reader: View {
 /// The messages of one thread, oldest first, opening at the bottom. A marker at the end tells whether the end is
 /// in view, which is what "↓ latest" in the header row follows.
 struct ThreadList: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let thread: ThreadModel
     let key: String
@@ -194,12 +192,12 @@ struct ThreadList: View {
                         Button {
                             let first = items.first?.id
                             Task { await fights.loadOlder(key); if let first { sv.scrollTo(first, anchor: .top) } }
-                        } label: { Text(thread.loading ? "loading…" : "load older").font(skin.font(.label, 10, .semibold)).foregroundColor(skin.ink.primary) }
+                        } label: { Text(thread.loading ? "loading…" : "load older").font(Skin.sans(10, .semibold)).foregroundColor(Skin.blue) }
                             .buttonStyle(.plain).frame(maxWidth: .infinity)
                     }
                     if items.isEmpty {
                         Text(!thread.loaded ? "…" : ui.query.isEmpty ? "No conversation yet. Say something to Claude." : "Nothing matches “\(ui.query)”.")
-                            .font(skin.font(.body, 12)).opacity(skin.dim(0.5)).frame(maxWidth: .infinity).padding(.top, 20)
+                            .font(Skin.sans(12)).opacity(0.5).frame(maxWidth: .infinity).padding(.top, 20)
                     }
                     ForEach(items) { item in
                         MessageView(item: item, key: key, pinned: pinned(in: item), highlighted: flash == item.id, answer: answer, quote: quote, branch: branch).id(item.id)
@@ -243,7 +241,6 @@ struct ThreadList: View {
 
 /// The full ticket: objectives, description, links and the comments (collapsed).
 private struct TicketTab: View {
-    @Environment(\.skin) private var skin
     let ticket: TicketInfo?
 
     var body: some View {
@@ -252,34 +249,34 @@ private struct TicketTab: View {
                 let d = t.detail
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
-                        Text(d.key).font(skin.font(.code, 10, .heavy)).foregroundColor(skin.ink.boss)
-                        Text("P\(d.priority)").font(skin.font(.label, 9, .heavy)).foregroundColor(skin.priority(d.priority))
-                        Text(d.status).font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(skin.dim(0.5))
+                        Text(d.key).font(Skin.mono(10, .heavy)).foregroundColor(Skin.amber)
+                        Text("P\(d.priority)").font(Skin.sans(9, .heavy)).foregroundColor(Skin.priority(d.priority))
+                        Text(d.status).font(Skin.sans(9, .heavy)).textCase(.uppercase).opacity(0.5)
                         Spacer()
-                        if let p = d.project { Text("◆ \(p)").font(skin.font(.label, 9)).opacity(skin.dim(0.5)).lineLimit(1) }
+                        if let p = d.project { Text("◆ \(p)").font(Skin.sans(9)).opacity(0.5).lineLimit(1) }
                     }
-                    Text(d.title).font(skin.font(.title, 18, .black)).fixedSize(horizontal: false, vertical: true)
-                    if t.blocks.isEmpty { Text("No description.").font(skin.font(.body, 12)).opacity(skin.dim(0.45)) }
+                    Text(d.title).font(Skin.sans(18, .black)).fixedSize(horizontal: false, vertical: true)
+                    if t.blocks.isEmpty { Text("No description.").font(Skin.sans(12)).opacity(0.45) }
                     MarkdownView(blocks: t.blocks.map(RBlock.init), size: 13)
                     if !d.links.isEmpty {
-                        Text("Context").font(skin.font(.label, 9, .heavy)).textCase(skin.caps).opacity(skin.dim(0.5)).padding(.top, 4)
+                        Text("Context").font(Skin.sans(9, .heavy)).textCase(.uppercase).opacity(0.5).padding(.top, 4)
                         ForEach(d.links, id: \.self) { l in
-                            Text("▸ " + (l.title ?? l.ref ?? "link")).font(skin.font(.body, 12)).foregroundColor(skin.ink.primary).lineLimit(1)
+                            Text("▸ " + (l.title ?? l.ref ?? "link")).font(Skin.sans(12)).foregroundColor(Skin.blue).lineLimit(1)
                         }
                     }
                     let comments = d.events.filter { $0.kind == "comment" }
                     if !comments.isEmpty {
                         DisclosureGroup("Comments · \(comments.count)") {
                             VStack(alignment: .leading, spacing: 8) {
-                                ForEach(comments) { c in Text(c.text).font(skin.font(.body, 12)).opacity(skin.dim(0.8)).frame(maxWidth: .infinity, alignment: .leading) }
+                                ForEach(comments) { c in Text(c.text).font(Skin.sans(12)).opacity(0.8).frame(maxWidth: .infinity, alignment: .leading) }
                             }.padding(.top, 6)
                         }
-                        .font(skin.font(.label, 10, .heavy))
+                        .font(Skin.sans(10, .heavy))
                     }
                 }
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
             } else {
-                Text("…").opacity(skin.dim(0.4)).padding(14)
+                Text("…").opacity(0.4).padding(14)
             }
         }
     }
@@ -287,7 +284,6 @@ private struct TicketTab: View {
 
 /// Today's combat log: every boss merged by time, filterable to the target.
 private struct AllTab: View {
-    @Environment(\.skin) private var skin
     @Environment(FightStore.self) private var fights
     let keys: [String]
     let target: String
@@ -299,18 +295,18 @@ private struct AllTab: View {
         let rows = CombatLog.merge(logs, filter: targetOnly ? .target(target) : .all)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Chip(label: skin.wording.logAll, on: !targetOnly, color: skin.ink.primary) { targetOnly = false }
-                Chip(label: target, on: targetOnly, color: skin.ink.primary) { targetOnly = true }
+                Chip(label: Skin.wording.logAll, on: !targetOnly, color: Skin.blue) { targetOnly = false }
+                Chip(label: target, on: targetOnly, color: Skin.blue) { targetOnly = true }
                 Spacer()
-                Chip(label: "A−", on: false, color: skin.ink.muted) { size = max(B.logSizeMin, size - 1) }
-                Chip(label: "A+", on: false, color: skin.ink.muted) { size = min(B.logSizeMax, size + 1) }
+                Chip(label: "A−", on: false, color: Skin.dim) { size = max(B.logSizeMin, size - 1) }
+                Chip(label: "A+", on: false, color: Skin.dim) { size = min(B.logSizeMax, size + 1) }
             }
             ScrollViewReader { sv in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
                         ForEach(Array(rows.enumerated()), id: \.offset) { i, r in row(r, multi: keys.count > 1).id(i) }
                     }
-                    .font(skin.font(.label, size))
+                    .font(Skin.sans(size))
                 }
                 .onAppear { sv.scrollTo(rows.count - 1, anchor: .bottom) }
                 .onChange(of: rows.count) { _, n in withAnimation { sv.scrollTo(n - 1, anchor: .bottom) } }
@@ -321,13 +317,13 @@ private struct AllTab: View {
 
     private func row(_ r: CombatLog.Row, multi: Bool) -> some View {
         let (icon, tone) = CombatLog.look(r.entry.role)
-        let color = skin.log(tone)
+        let color = Skin.log(tone)
         let quiet = r.entry.role == "status" || r.entry.role == "turn"
-        let text = r.entry.role == "phase" ? CombatLog.phaseLine(r.entry, words: skin.wording) : r.entry.role == "turn" ? "turn over" + ((r.entry.text ?? "").isEmpty ? "" : " · \(r.entry.text ?? "")") : (r.entry.text ?? "")
+        let text = r.entry.role == "phase" ? CombatLog.phaseLine(r.entry, words: Skin.wording) : r.entry.role == "turn" ? "turn over" + ((r.entry.text ?? "").isEmpty ? "" : " · \(r.entry.text ?? "")") : (r.entry.text ?? "")
         return HStack(alignment: .top, spacing: 6) {
-            Text(r.time?.formatted(.dateTime.hour().minute().second()) ?? "").opacity(skin.dim(0.35))
+            Text(r.time?.formatted(.dateTime.hour().minute().second()) ?? "").opacity(0.35)
             Text(icon).foregroundColor(color).frame(width: 12)
-            if multi { Text(r.key).opacity(skin.dim(0.5)) }
+            if multi { Text(r.key).opacity(0.5) }
             Text(text).foregroundColor(color.opacity(quiet ? 0.7 : 1)).lineLimit(r.entry.role == "say" || r.entry.role == "user" ? 3 : 1)
         }
     }

@@ -7,7 +7,6 @@ private typealias T = Tuning.Check
 /// the result, so ticking off several rows in a row never waits on the juice. `onComplete` returning false (the
 /// daemon refused) un-checks it; the undo toast covers a wrong click.
 struct CompleteCheck: View {
-    @Environment(\.skin) private var skin
     let color: Color
     let onComplete: () async -> Bool
 
@@ -30,7 +29,7 @@ struct CompleteCheck: View {
                 .overlay(Circle().stroke(color.opacity(hover || done ? 0.9 : 0.45), lineWidth: 1.5))
                 .glow(color.opacity(done ? 1 : hover ? 0.6 : 0), done ? 12 : 6)
             CheckMark().trim(from: 0, to: done ? stroke : (hover ? 1 : 0))
-                .stroke(done ? skin.ink.shade : color.opacity(0.5), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                .stroke(done ? Skin.card : color.opacity(0.5), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 .frame(width: 11, height: 9)
         }
         .frame(width: T.size, height: T.size)
