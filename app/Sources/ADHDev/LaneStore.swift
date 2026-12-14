@@ -68,8 +68,8 @@ final class LaneStore {
         guard s.supports("callHierarchyProvider") else { tv.keys?.say("lanes: \(s.language.server.name) has no call hierarchy"); return }
         let p = TextLines.position(of: tv.caretOffset, starts: m.lineStarts)
         focused = true
-        syncHints()
         centreOn(s, path: m.openPath, at: LSP.Position(line: p.line, character: p.character))
+        syncHints()
     }
 
     private func syncHints() {
