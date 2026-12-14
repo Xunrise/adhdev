@@ -1,0 +1,28 @@
+[
+ {
+  "detail": "fn add_with(conn: &Connection, bin: &str, a: &Value, timeout: Duration) -> Result<Value>",
+  "kind": 12,
+  "name": "add_with",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 56
+   },
+   "start": {
+    "character": 0,
+    "line": 34
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 11,
+    "line": 35
+   },
+   "start": {
+    "character": 3,
+    "line": 35
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ }
+]

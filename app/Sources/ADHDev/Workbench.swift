@@ -198,6 +198,7 @@ final class WorkbenchModel {
     init() {
         extraMarks = [VeilEyes(model: self)]
         intel.model = self
+        lanes.model = self
         hub.onHintsStale = { [weak self] in self?.intel.refreshHints() }
         hub.onApplyEdit = { [weak self] server, edit in (self?.intel.apply(LSP.workspaceEdit(edit), server: server).files ?? 0) > 0 }
         wish.onChange = { [weak self] in self?.rebuildWish() }
@@ -222,6 +223,7 @@ final class WorkbenchModel {
     @ObservationIgnored let hub = LSPHub()
     /// What the language servers offer in the editor.
     let intel = CodeIntel()
+    let lanes = LaneStore()
     /// The text view showing the buffer: its keys, and edits that keep its caret and undo.
     @ObservationIgnored weak var editor: CodeTextView?
     @ObservationIgnored private var syntaxTokens: [Syntax.Highlight] = []

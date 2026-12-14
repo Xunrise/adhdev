@@ -1,0 +1,582 @@
+[
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 27,
+     "line": 36
+    },
+    "start": {
+     "character": 23,
+     "line": 36
+    }
+   }
+  ],
+  "to": {
+   "detail": "fn file(conn: &Connection, a: &Value) -> Result<(String, String)>",
+   "kind": 12,
+   "name": "file",
+   "range": {
+    "end": {
+     "character": 1,
+     "line": 28
+    },
+    "start": {
+     "character": 0,
+     "line": 25
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 7,
+     "line": 26
+    },
+    "start": {
+     "character": 3,
+     "line": 26
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 31,
+     "line": 37
+    },
+    "start": {
+     "character": 24,
+     "line": 37
+    }
+   },
+   {
+    "end": {
+     "character": 53,
+     "line": 37
+    },
+    "start": {
+     "character": 46,
+     "line": 37
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub(crate) fn int_arg(a: &Value, k: &str) -> Result<i64>",
+   "kind": 12,
+   "name": "int_arg",
+   "range": {
+    "end": {
+     "character": 1,
+     "line": 775
+    },
+    "start": {
+     "character": 0,
+     "line": 773
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 21,
+     "line": 773
+    },
+    "start": {
+     "character": 14,
+     "line": 773
+    }
+   },
+   "uri": "file:///repo/backend/src/tools.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 22,
+     "line": 38
+    },
+    "start": {
+     "character": 15,
+     "line": 38
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub(crate) fn str_arg(a: &Value, k: &str) -> Result<String>",
+   "kind": 12,
+   "name": "str_arg",
+   "range": {
+    "end": {
+     "character": 1,
+     "line": 771
+    },
+    "start": {
+     "character": 0,
+     "line": 769
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 21,
+     "line": 769
+    },
+    "start": {
+     "character": 14,
+     "line": 769
+    }
+   },
+   "uri": "file:///repo/backend/src/tools.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 65,
+     "line": 42
+    },
+    "start": {
+     "character": 56,
+     "line": 42
+    }
+   },
+   {
+    "end": {
+     "character": 50,
+     "line": 45
+    },
+    "start": {
+     "character": 41,
+     "line": 45
+    }
+   }
+  ],
+  "to": {
+   "detail": "fn to_string(&self) -> String",
+   "kind": 12,
+   "name": "to_string",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 2894
+    },
+    "start": {
+     "character": 4,
+     "line": 2891
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 16,
+     "line": 2892
+    },
+    "start": {
+     "character": 7,
+     "line": 2892
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/alloc/src/string.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 53,
+     "line": 42
+    },
+    "start": {
+     "character": 36,
+     "line": 42
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub const fn unwrap_or_default(self) -> T\nwhere\n    T: Default,",
+   "kind": 12,
+   "name": "unwrap_or_default",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 1100
+    },
+    "start": {
+     "character": 4,
+     "line": 1070
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 34,
+     "line": 1092
+    },
+    "start": {
+     "character": 17,
+     "line": 1092
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/option.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 33,
+     "line": 42
+    },
+    "start": {
+     "character": 29,
+     "line": 42
+    }
+   }
+  ],
+  "to": {
+   "detail": "fn next(&mut self) -> Option<&'a str>",
+   "kind": 12,
+   "name": "next",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 1170
+    },
+    "start": {
+     "character": 4,
+     "line": 1167
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 11,
+     "line": 1168
+    },
+    "start": {
+     "character": 7,
+     "line": 1168
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/str/iter.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 26,
+     "line": 42
+    },
+    "start": {
+     "character": 21,
+     "line": 42
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub fn lines(&self) -> Lines<'_>",
+   "kind": 12,
+   "name": "lines",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 1310
+    },
+    "start": {
+     "character": 4,
+     "line": 1250
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 16,
+     "line": 1308
+    },
+    "start": {
+     "character": 11,
+     "line": 1308
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/str/mod.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 42,
+     "line": 43
+    },
+    "start": {
+     "character": 33,
+     "line": 43
+    }
+   }
+  ],
+  "to": {
+   "detail": "fn summarise(bin: &str, text: &str, timeout: Duration) -> Result<String>",
+   "kind": 12,
+   "name": "summarise",
+   "range": {
+    "end": {
+     "character": 1,
+     "line": 67
+    },
+    "start": {
+     "character": 0,
+     "line": 58
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 12,
+     "line": 59
+    },
+    "start": {
+     "character": 3,
+     "line": 59
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 30,
+     "line": 45
+    },
+    "start": {
+     "character": 19,
+     "line": 45
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub const fn new() -> String",
+   "kind": 12,
+   "name": "new",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 438
+    },
+    "start": {
+     "character": 4,
+     "line": 415
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 20,
+     "line": 436
+    },
+    "start": {
+     "character": 17,
+     "line": 436
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/alloc/src/string.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 38,
+     "line": 45
+    },
+    "start": {
+     "character": 34,
+     "line": 45
+    }
+   }
+  ],
+  "to": {
+   "detail": "Some(T)",
+   "kind": 22,
+   "name": "Some",
+   "range": {
+    "end": {
+     "character": 57,
+     "line": 607
+    },
+    "start": {
+     "character": 4,
+     "line": 604
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 8,
+     "line": 607
+    },
+    "start": {
+     "character": 4,
+     "line": 607
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/option.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 16,
+     "line": 47
+    },
+    "start": {
+     "character": 9,
+     "line": 47
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub fn execute<P>(&self, sql: &str, params: P) -> Result<usize>\nwhere\n    P: Params,",
+   "kind": 12,
+   "name": "execute",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 625
+    },
+    "start": {
+     "character": 4,
+     "line": 571
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 18,
+     "line": 622
+    },
+    "start": {
+     "character": 11,
+     "line": 622
+    }
+   },
+   "uri": "file:///home/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.32.1/src/lib.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 23,
+     "line": 51
+    },
+    "start": {
+     "character": 20,
+     "line": 51
+    }
+   }
+  ],
+  "to": {
+   "detail": "fn get(conn: &Connection, id: i64) -> Result<Value>",
+   "kind": 12,
+   "name": "get",
+   "range": {
+    "end": {
+     "character": 1,
+     "line": 72
+    },
+    "start": {
+     "character": 0,
+     "line": 69
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 6,
+     "line": 69
+    },
+    "start": {
+     "character": 3,
+     "line": 69
+    }
+   },
+   "uri": "file:///repo/backend/src/pieces.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 52,
+     "line": 51
+    },
+    "start": {
+     "character": 35,
+     "line": 51
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub fn last_insert_rowid(&self) -> i64",
+   "kind": 12,
+   "name": "last_insert_rowid",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 665
+    },
+    "start": {
+     "character": 4,
+     "line": 658
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 28,
+     "line": 663
+    },
+    "start": {
+     "character": 11,
+     "line": 663
+    }
+   },
+   "uri": "file:///home/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.32.1/src/lib.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 6,
+     "line": 55
+    },
+    "start": {
+     "character": 4,
+     "line": 55
+    }
+   }
+  ],
+  "to": {
+   "detail": "Ok(T)",
+   "kind": 22,
+   "name": "Ok",
+   "range": {
+    "end": {
+     "character": 55,
+     "line": 560
+    },
+    "start": {
+     "character": 4,
+     "line": 557
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 6,
+     "line": 560
+    },
+    "start": {
+     "character": 4,
+     "line": 560
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/result.rs"
+  }
+ }
+]

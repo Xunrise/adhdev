@@ -1,0 +1,222 @@
+[
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 29,
+     "line": 134
+    },
+    "start": {
+     "character": 22,
+     "line": 134
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub fn prepare(&self, sql: &str) -> Result<Statement<'_>>",
+   "kind": 12,
+   "name": "prepare",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 771
+    },
+    "start": {
+     "character": 4,
+     "line": 750
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 18,
+     "line": 769
+    },
+    "start": {
+     "character": 11,
+     "line": 769
+    }
+   },
+   "uri": "file:///home/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.32.1/src/lib.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 16,
+     "line": 143
+    },
+    "start": {
+     "character": 9,
+     "line": 143
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub fn collect<B>(self) -> B\nwhere\n    B: FromIterator<Self::Item>,\n    Self: Sized,",
+   "kind": 12,
+   "name": "collect",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 2092
+    },
+    "start": {
+     "character": 4,
+     "line": 1962
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 14,
+     "line": 2078
+    },
+    "start": {
+     "character": 7,
+     "line": 2078
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 18,
+     "line": 142
+    },
+    "start": {
+     "character": 9,
+     "line": 142
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub fn query_map<T, P, F>(&mut self, params: P, f: F) -> Result<MappedRows<'_, F>>\nwhere\n    P: Params,\n    F: FnMut(&Row<'_>) -> Result<T>,",
+   "kind": 12,
+   "name": "query_map",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 282
+    },
+    "start": {
+     "character": 4,
+     "line": 230
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 20,
+     "line": 276
+    },
+    "start": {
+     "character": 11,
+     "line": 276
+    }
+   },
+   "uri": "file:///home/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.32.1/src/statement.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 41,
+     "line": 142
+    },
+    "start": {
+     "character": 39,
+     "line": 142
+    }
+   },
+   {
+    "end": {
+     "character": 6,
+     "line": 144
+    },
+    "start": {
+     "character": 4,
+     "line": 144
+    }
+   }
+  ],
+  "to": {
+   "detail": "Ok(T)",
+   "kind": 22,
+   "name": "Ok",
+   "range": {
+    "end": {
+     "character": 55,
+     "line": 560
+    },
+    "start": {
+     "character": 4,
+     "line": 557
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 6,
+     "line": 560
+    },
+    "start": {
+     "character": 4,
+     "line": 560
+    }
+   },
+   "uri": "file:///home/dev/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/result.rs"
+  }
+ },
+ {
+  "fromRanges": [
+   {
+    "end": {
+     "character": 61,
+     "line": 142
+    },
+    "start": {
+     "character": 58,
+     "line": 142
+    }
+   },
+   {
+    "end": {
+     "character": 76,
+     "line": 142
+    },
+    "start": {
+     "character": 73,
+     "line": 142
+    }
+   }
+  ],
+  "to": {
+   "detail": "pub fn get<I, T>(&self, idx: I) -> Result<T>\nwhere\n    I: RowIndex,\n    T: FromSql,",
+   "kind": 12,
+   "name": "get",
+   "range": {
+    "end": {
+     "character": 5,
+     "line": 301
+    },
+    "start": {
+     "character": 4,
+     "line": 267
+    }
+   },
+   "selectionRange": {
+    "end": {
+     "character": 14,
+     "line": 284
+    },
+    "start": {
+     "character": 11,
+     "line": 284
+    }
+   },
+   "uri": "file:///home/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.32.1/src/row.rs"
+  }
+ }
+]

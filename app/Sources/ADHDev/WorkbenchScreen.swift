@@ -56,6 +56,7 @@ struct WorkbenchScreen: View {
             ws.keys.bindWish(model.wish.active ? model.wish : nil)
             ws.keys.bindLanguages(model)
             ws.keys.bindIntel(model)
+            ws.keys.bindLanes(model)
             if let root = model.root { ws.remember(root: root, of: ticket) }
             tree.attach(model, ticket: model.ticket)
             tree.modeChanged(to: shownMode)
@@ -84,7 +85,10 @@ struct WorkbenchScreen: View {
             tree.opened(path)
             tree.visit(path: path, line: model.caretLine - 1, text: model.text)
         }
-        .onChange(of: model.caretLine) { _, line in tree.visit(path: model.openPath, line: line - 1, text: model.text) }
+        .onChange(of: model.caretLine) { _, line in
+            tree.visit(path: model.openPath, line: line - 1, text: model.text)
+            model.lanes.caretMoved()
+        }
         // Typing in a previewed file makes it the one you work in; saving changes its symbols.
         .onChange(of: model.dirty) { _, dirty in if dirty { tree.adoptPreview() } else { tree.refresh() } }
         .onChange(of: ws.switcher != nil) { _, open in
@@ -183,6 +187,7 @@ struct WorkbenchScreen: View {
                     ZStack(alignment: .topTrailing) {
                         Color.clear
                         WishNotesView(model: model, top: Self.headerH)
+                        LaneColumn(lanes: model.lanes, trailing: false).padding(.top, Self.headerH)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     VStack(spacing: 0) {
@@ -193,6 +198,7 @@ struct WorkbenchScreen: View {
                     ZStack(alignment: .topLeading) {
                         Color.clear
                         MinimapBar(model: model).frame(width: Skin.minimapW).padding(.top, Self.headerH)
+                        LaneColumn(lanes: model.lanes, trailing: true).padding(.leading, Skin.minimapW).padding(.top, Self.headerH)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

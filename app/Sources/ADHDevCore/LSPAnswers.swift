@@ -174,6 +174,65 @@ extension LSP {
         return out
     }
 
+    /// The innermost function or method (`SymbolKind` 6, 9, 12) of a document's raw `DocumentSymbol` tree that holds `line`:
+    /// its name and where its name starts. `symbols` flattens the ranges away, so this walks the tree itself.
+    public static func enclosingFunction(line: Int, in tree: Any?) -> (name: String, at: Position)? {
+        var best: (name: String, at: Position)?
+        func walk(_ list: [[String: Any]]) {
+            for d in list {
+                guard let r = span(d["range"]), r.start.line <= line, line <= r.end.line else { continue }
+                if [6, 9, 12].contains(d["kind"] as? Int ?? 0), let n = d["name"] as? String, let sel = span(d["selectionRange"]) { best = (n, sel.start) }
+                walk(d["children"] as? [[String: Any]] ?? [])
+            }
+        }
+        walk(tree as? [[String: Any]] ?? [])
+        return best
+    }
+
+    // MARK: Call hierarchy
+
+    /// A `CallHierarchyItem`: a function the call hierarchy names.
+    public struct CallItem: Equatable, Sendable {
+        public var name: String
+        public var uri: String
+        /// The whole function, and its name.
+        public var range: Span
+        public var selectionRange: Span
+        public var detail: String?
+        /// The item as the server sent it (it has a `data` the server needs back), JSON.
+        public var raw: Data
+        /// The item to send back to the server in `callHierarchy/incomingCalls` or `outgoingCalls`.
+        public var request: Any? { try? JSONSerialization.jsonObject(with: raw) }
+    }
+
+    /// A call: the function at the other end of it (the caller, or what is called) and where in the caller the calls are.
+    public struct Call: Equatable, Sendable {
+        public var item: CallItem
+        public var sites: [Span]
+    }
+
+    private static func callItem(_ any: Any?) -> CallItem? {
+        guard let d = any as? [String: Any], let name = d["name"] as? String, let uri = d["uri"] as? String,
+              let range = span(d["range"]), let sel = span(d["selectionRange"]),
+              let raw = try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]) else { return nil }
+        return CallItem(name: name, uri: uri, range: range, selectionRange: sel, detail: d["detail"] as? String, raw: raw)
+    }
+
+    /// `prepareCallHierarchy`: the items at a position.
+    public static func callItems(_ any: Any?) -> [CallItem] { (any as? [Any] ?? []).compactMap(callItem) }
+
+    /// `callHierarchy/incomingCalls`: who calls the item.
+    public static func incomingCalls(_ any: Any?) -> [Call] { calls(any, key: "from") }
+
+    /// `callHierarchy/outgoingCalls`: what the item calls (`sites` are in the item).
+    public static func outgoingCalls(_ any: Any?) -> [Call] { calls(any, key: "to") }
+
+    private static func calls(_ any: Any?, key: String) -> [Call] {
+        (any as? [[String: Any]] ?? []).compactMap { d in
+            callItem(d[key]).map { Call(item: $0, sites: (d["fromRanges"] as? [Any] ?? []).compactMap(span)) }
+        }
+    }
+
     public static func symbolTag(_ kind: Int) -> String {
         switch kind {
         case 2: "mod"

@@ -1,0 +1,158 @@
+[
+ {
+  "range": {
+   "end": {
+    "character": 12,
+    "line": 31
+   },
+   "start": {
+    "character": 4,
+    "line": 31
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 127
+   },
+   "start": {
+    "character": 16,
+    "line": 127
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 142
+   },
+   "start": {
+    "character": 16,
+    "line": 142
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 153
+   },
+   "start": {
+    "character": 16,
+    "line": 153
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 159
+   },
+   "start": {
+    "character": 16,
+    "line": 159
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 27,
+    "line": 167
+   },
+   "start": {
+    "character": 19,
+    "line": 167
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 169
+   },
+   "start": {
+    "character": 16,
+    "line": 169
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 56,
+    "line": 178
+   },
+   "start": {
+    "character": 48,
+    "line": 178
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 195
+   },
+   "start": {
+    "character": 16,
+    "line": 195
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 196
+   },
+   "start": {
+    "character": 16,
+    "line": 196
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 197
+   },
+   "start": {
+    "character": 16,
+    "line": 197
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ },
+ {
+  "range": {
+   "end": {
+    "character": 24,
+    "line": 198
+   },
+   "start": {
+    "character": 16,
+    "line": 198
+   }
+  },
+  "uri": "file:///repo/backend/src/pieces.rs"
+ }
+]

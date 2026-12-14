@@ -11,6 +11,7 @@ pub mod focus;
 pub mod http;
 pub mod install;
 pub mod items;
+pub mod lanes;
 pub mod notes;
 pub mod onboard;
 pub mod palaver;

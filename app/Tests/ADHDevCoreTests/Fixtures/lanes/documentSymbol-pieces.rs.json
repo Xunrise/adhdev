@@ -1,0 +1,597 @@
+[
+ {
+  "deprecated": false,
+  "detail": "Duration",
+  "kind": 14,
+  "name": "TIMEOUT",
+  "range": {
+   "end": {
+    "character": 50,
+    "line": 10
+   },
+   "start": {
+    "character": 0,
+    "line": 10
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 13,
+    "line": 10
+   },
+   "start": {
+    "character": 6,
+    "line": 10
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "&str",
+  "kind": 14,
+  "name": "PROMPT",
+  "range": {
+   "end": {
+    "character": 231,
+    "line": 11
+   },
+   "start": {
+    "character": 0,
+    "line": 11
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 12,
+    "line": 11
+   },
+   "start": {
+    "character": 6,
+    "line": 11
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "usize",
+  "kind": 14,
+  "name": "MAX_SUMMARY",
+  "range": {
+   "end": {
+    "character": 31,
+    "line": 13
+   },
+   "start": {
+    "character": 0,
+    "line": 12
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 17,
+    "line": 13
+   },
+   "start": {
+    "character": 6,
+    "line": 13
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "fn(mut p: Value) -> Value",
+  "kind": 12,
+  "name": "shape",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 23
+   },
+   "start": {
+    "character": 0,
+    "line": 15
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 8,
+    "line": 15
+   },
+   "start": {
+    "character": 3,
+    "line": 15
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "fn(conn: &Connection, a: &Value) -> Result<(String, String)>",
+  "kind": 12,
+  "name": "file",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 28
+   },
+   "start": {
+    "character": 0,
+    "line": 25
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 7,
+    "line": 26
+   },
+   "start": {
+    "character": 3,
+    "line": 26
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "fn(conn: &Connection, a: &Value) -> Result<Value>",
+  "kind": 12,
+  "name": "add",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 32
+   },
+   "start": {
+    "character": 0,
+    "line": 30
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 10,
+    "line": 30
+   },
+   "start": {
+    "character": 7,
+    "line": 30
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "fn(conn: &Connection, bin: &str, a: &Value, timeout: Duration) -> Result<Value>",
+  "kind": 12,
+  "name": "add_with",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 56
+   },
+   "start": {
+    "character": 0,
+    "line": 34
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 11,
+    "line": 35
+   },
+   "start": {
+    "character": 3,
+    "line": 35
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "fn(bin: &str, text: &str, timeout: Duration) -> Result<String>",
+  "kind": 12,
+  "name": "summarise",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 67
+   },
+   "start": {
+    "character": 0,
+    "line": 58
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 12,
+    "line": 59
+   },
+   "start": {
+    "character": 3,
+    "line": 59
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "fn(conn: &Connection, id: i64) -> Result<Value>",
+  "kind": 12,
+  "name": "get",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 72
+   },
+   "start": {
+    "character": 0,
+    "line": 69
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 6,
+    "line": 69
+   },
+   "start": {
+    "character": 3,
+    "line": 69
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "fn(conn: &Connection, a: &Value) -> Result<Value>",
+  "kind": 12,
+  "name": "list",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 78
+   },
+   "start": {
+    "character": 0,
+    "line": 74
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 11,
+    "line": 74
+   },
+   "start": {
+    "character": 7,
+    "line": 74
+   }
+  },
+  "tags": []
+ },
+ {
+  "deprecated": false,
+  "detail": "fn(conn: &Connection, a: &Value) -> Result<Value>",
+  "kind": 12,
+  "name": "delete",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 86
+   },
+   "start": {
+    "character": 0,
+    "line": 80
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 13,
+    "line": 80
+   },
+   "start": {
+    "character": 7,
+    "line": 80
+   }
+  },
+  "tags": []
+ },
+ {
+  "children": [
+   {
+    "deprecated": false,
+    "detail": "fn(d: &Dir, reply: &str) -> String",
+    "kind": 12,
+    "name": "fake",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 102
+     },
+     "start": {
+      "character": 4,
+      "line": 95
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 11,
+      "line": 96
+     },
+     "start": {
+      "character": 7,
+      "line": 96
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "fn(d: &Dir) -> (Connection, String, String)",
+    "kind": 12,
+    "name": "setup",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 114
+     },
+     "start": {
+      "character": 4,
+      "line": 104
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 12,
+      "line": 105
+     },
+     "start": {
+      "character": 7,
+      "line": 105
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "fn(ticket: &str, path: &str, start: i64, end: i64, text: &str) -> Value",
+    "kind": 12,
+    "name": "piece",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 118
+     },
+     "start": {
+      "character": 4,
+      "line": 116
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 12,
+      "line": 116
+     },
+     "start": {
+      "character": 7,
+      "line": 116
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "Duration",
+    "kind": 14,
+    "name": "T",
+    "range": {
+     "end": {
+      "character": 48,
+      "line": 120
+     },
+     "start": {
+      "character": 4,
+      "line": 120
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 11,
+      "line": 120
+     },
+     "start": {
+      "character": 10,
+      "line": 120
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "fn()",
+    "kind": 12,
+    "name": "add_stores_the_piece_with_the_summary_and_sends_the_lines_to_claude",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 135
+     },
+     "start": {
+      "character": 4,
+      "line": 122
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 74,
+      "line": 123
+     },
+     "start": {
+      "character": 7,
+      "line": 123
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "fn()",
+    "kind": 12,
+    "name": "no_task_pieces_belong_to_the_repo_and_are_listed_with_its_tickets",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 146
+     },
+     "start": {
+      "character": 4,
+      "line": 137
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 72,
+      "line": 138
+     },
+     "start": {
+      "character": 7,
+      "line": 138
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "fn()",
+    "kind": 12,
+    "name": "a_failing_claude_keeps_the_piece_with_an_empty_summary",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 160
+     },
+     "start": {
+      "character": 4,
+      "line": 148
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 61,
+      "line": 149
+     },
+     "start": {
+      "character": 7,
+      "line": 149
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "fn()",
+    "kind": 12,
+    "name": "a_long_summary_is_cut_to_one_line",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 171
+     },
+     "start": {
+      "character": 4,
+      "line": 162
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 40,
+      "line": 163
+     },
+     "start": {
+      "character": 7,
+      "line": 163
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "fn()",
+    "kind": 12,
+    "name": "list_is_per_repo_and_path_in_order_and_delete_removes",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 188
+     },
+     "start": {
+      "character": 4,
+      "line": 173
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 60,
+      "line": 174
+     },
+     "start": {
+      "character": 7,
+      "line": 174
+     }
+    },
+    "tags": []
+   },
+   {
+    "deprecated": false,
+    "detail": "fn()",
+    "kind": 12,
+    "name": "a_range_must_run_forwards_and_a_ticket_must_exist",
+    "range": {
+     "end": {
+      "character": 5,
+      "line": 199
+     },
+     "start": {
+      "character": 4,
+      "line": 190
+     }
+    },
+    "selectionRange": {
+     "end": {
+      "character": 56,
+      "line": 191
+     },
+     "start": {
+      "character": 7,
+      "line": 191
+     }
+    },
+    "tags": []
+   }
+  ],
+  "deprecated": false,
+  "kind": 2,
+  "name": "tests",
+  "range": {
+   "end": {
+    "character": 1,
+    "line": 200
+   },
+   "start": {
+    "character": 0,
+    "line": 88
+   }
+  },
+  "selectionRange": {
+   "end": {
+    "character": 9,
+    "line": 89
+   },
+   "start": {
+    "character": 4,
+    "line": 89
+   }
+  },
+  "tags": []
+ }
+]

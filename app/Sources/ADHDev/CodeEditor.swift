@@ -418,6 +418,7 @@ final class CodeTextView: NSTextView {
         defer { syncMode() }
         // An open list or completion takes the keys first.
         if keys?.vim.mode != .insert, rewriteKey(event) { return }
+        if !hasMarkedText(), model?.lanes.key(event) == true { return }
         if !hasMarkedText(), model?.intel.key(event, in: self) == true { return }
         guard let keys, !hasMarkedText(), keys.handle(event, in: self) else {
             super.keyDown(with: event)
