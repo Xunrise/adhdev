@@ -207,7 +207,7 @@ final class WorkbenchModel {
     @ObservationIgnored let hub = LSPHub()
     /// What the language servers offer in the editor.
     let intel = CodeIntel()
-    /// The text view showing the buffer, for its keys.
+    /// The text view showing the buffer: its keys, and edits that keep its caret and undo.
     @ObservationIgnored weak var editor: CodeTextView?
     @ObservationIgnored private var syntaxTokens: [Syntax.Highlight] = []
     @ObservationIgnored private var semanticTokens: [Syntax.Highlight] = []

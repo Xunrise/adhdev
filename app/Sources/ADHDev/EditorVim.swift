@@ -21,6 +21,20 @@ extension CodeTextView {
     /// Puts the caret at an offset and brings it into view (a jump to the next problem).
     func place(caret offset: Int) { moveCaret(to: min(max(0, offset), (string as NSString).length)) }
 
+    /// Replaces text through the undo stack as one change (an edit from the language server); the caret goes to
+    /// `caret`, or stays on the text it was on.
+    func apply(_ edits: [LSP.TextEdit], caret: Int? = nil) {
+        guard let splice = LSP.splice(edits, in: string) else { return }
+        let old = caretOffset
+        let r = NSRange(location: splice.range.lowerBound, length: splice.range.count)
+        guard shouldChangeText(in: r, replacementString: splice.text) else { return }
+        replaceCharacters(in: r, with: splice.text)
+        didChangeText()
+        setSelectedRange(NSRange(location: min(caret ?? LSP.map(old, through: [splice]), (string as NSString).length), length: 0))
+        followCaret()
+        redraw()
+    }
+
     /// Puts the caret on a 0-based line, as `:n` does, and brings it into view.
     func go(toLine line: Int) {
         let n = min(max(line, 0), lastLine)
@@ -147,7 +161,7 @@ extension CodeTextView {
             redraw()
         case .yankLines(let n): copy(lines: caretLine...min(caretLine + max(n, 1) - 1, lastLine))
         case .yankSelection: if let r = visualLines { copy(lines: r) }
-        case .ex, .leader, .pair: break
+        case .ex, .leader, .pair, .answer: break
         }
     }
 

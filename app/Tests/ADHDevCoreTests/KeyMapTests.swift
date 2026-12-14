@@ -37,6 +37,17 @@ struct KeyMapTests {
         #expect(keys[0].key == "p c r")
     }
 
+    @Test func aKeyWithAnActionAndLongerKeysIsBoundAGroupIsNot() {
+        var m = KeyMap()
+        m.bind("␣r", label: "review")
+        m.bind("␣rn", label: "rename")
+        m.group("␣t", label: "file type")
+        m.bind("␣tr", label: "Rust")
+        #expect(m.leader.first { $0.key == "r" }?.bound == true)
+        #expect(m.leader.first { $0.key == "t" }?.bound == false)
+        #expect(m.whichKey(after: ["r"]).map(\.label) == ["rename"])
+    }
+
     @Test func pairsAndUnbinding() {
         var m = KeyMap()
         m.bind("za", label: "unblur")

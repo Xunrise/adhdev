@@ -142,6 +142,8 @@ public enum Tuning {
 
     /// The editor's vim layer.
     public enum Vim {
+        /// A leader key that is bound and also starts longer keys (␣r and ␣rn) waits this long for the next key, then runs.
+        public static let leaderTimeout = 1.0
         /// Lines ⌃f and ⌃b keep from the page they leave.
         public static let pageOverlap = 2
     }

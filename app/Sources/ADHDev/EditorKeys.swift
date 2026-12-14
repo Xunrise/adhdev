@@ -25,6 +25,10 @@ final class EditorKeys {
     @ObservationIgnored private var actions: [KeyMap.Spec: Action] = [:]
     /// What `:q`, `:q!`, `:wq` and `:x` do after the write or revert: close the file. The spots story sets it.
     @ObservationIgnored var closeFile: (@MainActor () -> Void)?
+    /// What the open `ask` prompt does with its answer.
+    @ObservationIgnored private var answer: (@MainActor (String) -> Void)?
+    /// Bumped by every key, so a leader key's wait for the next one ends when one comes.
+    @ObservationIgnored private var keyCount = 0
     /// The keys of a list or card over the editor while it has them, in place of the editor's own.
     var popupHints: [(String, String)]?
 
@@ -64,6 +68,12 @@ final class EditorKeys {
 
     /// A notice on the hint bar, until the next key.
     func say(_ text: String) { vim.message = text }
+
+    /// A question on the hint bar's command line, prefilled (rename's `rename: name`); ↵ hands the answer to `then`.
+    func ask(_ label: String, prefill: String, then: @escaping @MainActor (String) -> Void) {
+        answer = then
+        vim.ask(label, text: prefill)
+    }
 
     /// An action that used the selection ends visual mode.
     func finishVisual() { vim.finishVisual() }
@@ -120,10 +130,22 @@ final class EditorKeys {
             action(tv)
             return true
         }
+        keyCount += 1
         let out = vim.handle(key)
         guard out.consumed else { return false }
         for c in out.commands { run(c, in: tv) }
+        if vim.leaderWaiting { runAfterWait(in: tv) }
         return true
+    }
+
+    /// A bound leader key that also starts longer ones (␣r, ␣rn) runs when no key follows it in time.
+    private func runAfterWait(in tv: CodeTextView) {
+        let count = keyCount
+        Task { [weak self, weak tv] in
+            try? await Task.sleep(for: .seconds(Tuning.Vim.leaderTimeout))
+            guard let self, let tv, keyCount == count else { return }
+            for c in vim.leaderTimedOut().commands { run(c, in: tv) }
+        }
     }
 
     private static func spec(of key: Vim.Key) -> KeyMap.Spec {
@@ -157,6 +179,10 @@ final class EditorKeys {
         case .leader(let path): actions[.leader(path)]?(tv)
         case .pair(let a, let b): actions[.pair(a, b)]?(tv)
         case .ex(let ex): tv.perform(ex, keys: self)
+        case .answer(let text):
+            let then = answer
+            answer = nil
+            then?(text)
         default: tv.perform(c, keys: self)
         }
     }

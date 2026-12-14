@@ -120,6 +120,7 @@ struct TuningTests {
         typealias T = Tuning.Intel
         #expect(T.messageLimit == 120)
         #expect(T.listW == 340)
+        #expect(Tuning.Vim.leaderTimeout == 1)
     }
 
     @Test func spots() {

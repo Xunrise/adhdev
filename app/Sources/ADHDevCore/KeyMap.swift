@@ -43,6 +43,8 @@ public struct KeyMap: Equatable, Sendable {
 
     struct Entry: Equatable, Sendable {
         var label: String
+        /// Named by `group`: a prefix, not a key with an action.
+        var isGroup = false
         var whichKey: WhichKey
         var normal: [Hint]
         var visual: [Hint]
@@ -64,7 +66,10 @@ public struct KeyMap: Equatable, Sendable {
     }
 
     /// Names a leader prefix that has bindings under it (`␣w`), for which-key.
-    public mutating func group(_ keys: String, label: String) { bind(keys, label: label) }
+    public mutating func group(_ keys: String, label: String) {
+        bind(keys, label: label)
+        if let spec = Spec(keys) { entries[spec]?.isGroup = true }
+    }
 
     public mutating func unbind(_ keys: String) {
         guard let spec = Spec(keys) else { return }
@@ -89,7 +94,7 @@ public struct KeyMap: Equatable, Sendable {
         return keys.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map { _, k in
             let here = all.filter { $0.0.count > depth && $0.0[depth] == k }
             let own = here.first { $0.0.count == depth + 1 }?.1
-            return Vim.LeaderEntry(k, own?.label ?? "", children: level(here, depth: depth + 1))
+            return Vim.LeaderEntry(k, own?.label ?? "", children: level(here, depth: depth + 1), bound: own.map { !$0.isGroup } ?? false)
         }
     }
 

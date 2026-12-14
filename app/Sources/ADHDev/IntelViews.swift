@@ -10,6 +10,8 @@ extension EditorKeys {
         bind("]d", "next problem", hint: .init("]d [d", "problems", order: 65)) { [weak intel] tv in intel?.jumpDiagnostic(forward: true, in: tv) }
         bind("[d", "previous problem") { [weak intel] tv in intel?.jumpDiagnostic(forward: false, in: tv) }
         bind("gr", "references", hint: .init("gr", "references", order: 95)) { [weak intel] tv in intel?.references(in: tv) }
+        // ␣r alone stays Review: it runs when no n follows.
+        bind("␣rn", "rename") { [weak intel] tv in intel?.rename(in: tv) }
     }
 }
 

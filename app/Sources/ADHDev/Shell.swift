@@ -234,7 +234,7 @@ struct HintBar: View {
                     Text(prompt).font(Skin.mono(12)).foregroundStyle(Skin.ink)
                     Rectangle().fill(Skin.blue).frame(width: 7, height: 14)
                 }
-                Text(prompt.hasPrefix(":") ? ":w  :wa  :q  :wq  :q!  :e!  or a line number" : "↵ search · Esc cancel").foregroundStyle(Skin.faint)
+                Text(prompt.hasPrefix(":") ? ":w  :wa  :q  :wq  :q!  :e!  or a line number" : prompt.hasPrefix("/") ? "↵ search · Esc cancel" : "↵ apply · Esc cancel").foregroundStyle(Skin.faint)
             } else if let message {
                 Text(message).font(Skin.mono(11.5)).foregroundStyle(message.hasPrefix("E") ? Skin.red : Skin.soft)
             } else {

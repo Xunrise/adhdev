@@ -49,6 +49,8 @@ public struct Vim: Equatable, Sendable {
         case leader([Character])
         /// A pair other stories registered in `pairs` (`za`, `zf`, `gr`).
         case pair(Character, Character)
+        /// What was typed at an `ask` prompt (rename's new name), on ↵.
+        case answer(String)
     }
 
     public struct Output: Equatable, Sendable {
@@ -58,10 +60,17 @@ public struct Vim: Equatable, Sendable {
     }
 
     public struct Prompt: Equatable, Sendable {
-        public enum Kind: Equatable, Sendable { case search, ex }
+        /// `ask`: a question a feature put on the command line, its label in front of the text.
+        public enum Kind: Equatable, Sendable { case search, ex, ask(String) }
         public var kind: Kind
         public var text = ""
-        public var line: String { (kind == .search ? "/" : ":") + text }
+        public var line: String {
+            switch kind {
+            case .search: "/" + text
+            case .ex: ":" + text
+            case .ask(let label): label + text
+            }
+        }
     }
 
     public struct Search: Equatable, Sendable {
@@ -73,10 +82,14 @@ public struct Vim: Equatable, Sendable {
         public var key: Character
         public var label: String
         public var children: [LeaderEntry]
-        public init(_ key: Character, _ label: String, children: [LeaderEntry] = []) {
+        /// Bound to an action of its own while also starting longer keys (␣r and ␣rn): it runs when the next key is not one
+        /// of its children, or when no key comes (`leaderTimedOut`).
+        public var bound: Bool
+        public init(_ key: Character, _ label: String, children: [LeaderEntry] = [], bound: Bool = false) {
             self.key = key
             self.label = label
             self.children = children
+            self.bound = bound
         }
     }
 
@@ -96,6 +109,26 @@ public struct Vim: Equatable, Sendable {
     public var pairs: Set<String> = []
 
     public init(leader: [LeaderEntry] = []) { self.leader = leader }
+
+    /// Puts a question on the command line (`rename: `), prefilled; ↵ answers it with `.answer`, Esc drops it.
+    public mutating func ask(_ label: String, text: String = "") {
+        leaderPath = nil
+        clearPending()
+        prompt = Prompt(kind: .ask(label), text: text)
+    }
+
+    /// The leader keys typed so far name a bound key that also starts longer ones: it waits for the next key.
+    public var leaderWaiting: Bool {
+        guard let path = leaderPath, let last = path.last, let e = leaderEntries(at: Array(path.dropLast()))?.first(where: { $0.key == last }) else { return false }
+        return e.bound
+    }
+
+    /// No key came after a bound leader key that starts longer ones: it runs.
+    public mutating func leaderTimedOut() -> Output {
+        guard leaderWaiting, let path = leaderPath else { return Output(commands: [], consumed: false) }
+        leaderPath = nil
+        return out(.leader(path))
+    }
 
     /// A binding that acted on the selection (zf, m) ends visual mode.
     public mutating func finishVisual() { if mode == .visualLine { mode = .normal } }
@@ -257,6 +290,7 @@ public struct Vim: Equatable, Sendable {
         case .search:
             lastSearch = Search(pattern: text, forward: true)
             return out(.search(text, forward: true))
+        case .ask: return out(.answer(text))
         case .ex:
             switch Self.parseEx(text) {
             case .line(let n): return out(.move(.line(n), count: 1))
@@ -268,8 +302,10 @@ public struct Vim: Equatable, Sendable {
 
     private mutating func leaderKey(_ key: Key) -> Output {
         guard case .char(let c) = key, let entry = leaderEntries(at: leaderPath ?? [])?.first(where: { $0.key == c }) else {
+            // A bound key waiting for more runs on any other key but Esc, which drops it.
+            let fire = leaderWaiting && key != .escape ? leaderPath : nil
             leaderPath = nil
-            return out()
+            return fire.map { out(.leader($0)) } ?? out()
         }
         let path = (leaderPath ?? []) + [c]
         if entry.children.isEmpty {

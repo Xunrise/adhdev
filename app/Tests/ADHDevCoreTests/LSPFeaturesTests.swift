@@ -3,9 +3,65 @@ import Testing
 @testable import ADHDevCore
 
 private func pos(_ l: Int, _ c: Int) -> LSP.Position { .init(line: l, character: c) }
+private func edit(_ l1: Int, _ c1: Int, _ l2: Int, _ c2: Int, _ t: String) -> LSP.TextEdit { .init(span: .init(start: pos(l1, c1), end: pos(l2, c2)), newText: t) }
 private func json(_ s: String) -> Any? { try? JSONSerialization.jsonObject(with: Data(s.utf8)) }
 
 struct LSPEditsTests {
+    /// `a😀b` is four UTF-16 units: the protocol's characters, not Swift's.
+    private let text = "let a😀b = 1;\nuse a😀b;\n"
+
+    @Test func appliesEditsLastFirstInUTF16() {
+        // Given first to last: applying them in that order would shift the second.
+        let edits = [edit(0, 4, 0, 8, "c"), edit(1, 4, 1, 8, "c")]
+        #expect(LSP.apply(edits, to: text) == "let c = 1;\nuse c;\n")
+        #expect(LSP.splices(edits, starts: TextLines.starts(text), length: text.utf16.count).map(\.range.lowerBound) == [18, 4])
+    }
+
+    @Test func editsAtOnePlaceKeepTheirOrder() {
+        #expect(LSP.apply([edit(0, 0, 0, 0, "A"), edit(0, 0, 0, 0, "B"), edit(1, 0, 1, 3, "mod")], to: text) == "ABlet a😀b = 1;\nmod a😀b;\n")
+    }
+
+    @Test func aRangePastTheTextIsClamped() {
+        #expect(LSP.apply([edit(9, 0, 9, 4, "!")], to: "ab") == "ab!")
+    }
+
+    @Test func oneSpliceDoesWhatTheEditsDo() throws {
+        let edits = [edit(1, 4, 1, 8, "renamed"), edit(0, 4, 0, 8, "renamed")]
+        let s = try #require(LSP.splice(edits, in: text))
+        #expect(s.range == 4..<22)
+        let ns = NSMutableString(string: text)
+        ns.replaceCharacters(in: NSRange(location: s.range.lowerBound, length: s.range.count), with: s.text)
+        #expect(ns as String == LSP.apply(edits, to: text))
+        #expect(LSP.splice([], in: text) == nil)
+    }
+
+    @Test func offsetsFollowTheEdits() {
+        let splices = LSP.splices([edit(0, 4, 0, 8, "c"), edit(1, 4, 1, 8, "c")], starts: TextLines.starts(text), length: text.utf16.count)
+        #expect(LSP.map(2, through: splices) == 2)          // before both
+        #expect(LSP.map(12, through: splices) == 9)         // after the first: 3 shorter
+        #expect(LSP.map(6, through: splices) == 5)          // inside a replaced name: its end
+        #expect(LSP.map(25, through: splices) == 19)        // after both
+        // An insertion at the offset leaves it before the new text.
+        #expect(LSP.map(4, through: [LSP.Splice(range: 4..<4, text: "xx")]) == 4)
+    }
+
+    @Test func decodesWorkspaceEdits() {
+        let changes = LSP.workspaceEdit(json(#"""
+        {"changes": {"file:///r/b.rs": [{"range": {"start": {"line": 1, "character": 0}, "end": {"line": 1, "character": 3}}, "newText": "x"}],
+                     "file:///r/a.rs": [{"range": {"start": {"line": 0, "character": 2}, "end": {"line": 0, "character": 2}}, "newText": "y"}]}}
+        """#))
+        #expect(changes.map(\.uri) == ["file:///r/a.rs", "file:///r/b.rs"])
+        #expect(changes[1].edits == [edit(1, 0, 1, 3, "x")])
+        let docs = LSP.workspaceEdit(json(#"""
+        {"documentChanges": [
+          {"textDocument": {"uri": "file:///r/a.rs", "version": 3}, "edits": [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}, "newText": "z"}]},
+          {"kind": "create", "uri": "file:///r/new.rs"},
+          {"textDocument": {"uri": "file:///r/a.rs", "version": 3}, "edits": [{"range": {"start": {"line": 2, "character": 0}, "end": {"line": 2, "character": 0}}, "newText": "w"}]}]}
+        """#))
+        #expect(docs.count == 1 && docs[0].edits.count == 2)
+        #expect(LSP.workspaceEdit(nil).isEmpty)
+    }
+
     @Test func decodesLocationsAndLinks() {
         let locs = LSP.locations(json(#"[{"uri": "file:///a", "range": {"start": {"line": 3, "character": 4}, "end": {"line": 3, "character": 9}}}]"#))
         #expect(locs == [LSP.Location(uri: "file:///a", span: .init(start: pos(3, 4), end: pos(3, 9)))])
@@ -15,6 +71,15 @@ struct LSPEditsTests {
         """#))
         #expect(links.first?.span.start == pos(2, 3))
         #expect(LSP.locations(json("null")).isEmpty)
+    }
+
+    @Test func wordsAroundTheCaret() {
+        #expect(LSP.wordStart(line: "    self.pri", column: 12) == 9)
+        #expect(LSP.wordStart(line: "foo(", column: 4) == 4)
+        #expect(LSP.wordStart(line: "let é_x", column: 7) == 4)
+        #expect(LSP.word(line: "let total_sum = 1", column: 6) == "total_sum")
+        #expect(LSP.word(line: "a + b", column: 1) == "a")
+        #expect(LSP.word(line: "a + b", column: 2) == "")
     }
 }
 

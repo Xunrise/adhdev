@@ -230,6 +230,30 @@ struct VimTests {
         #expect(run(&v, "j") == [.move(.down, count: 1)], "back to normal")
     }
 
+    /// ␣r is Review and ␣rn rename: ␣r waits for its next key, and runs when that is not n, or when none comes.
+    @Test func aBoundLeaderKeyWithChildrenWaitsThenRuns() {
+        let table = [Vim.LeaderEntry("r", "review", children: [.init("n", "rename")], bound: true), Vim.LeaderEntry("t", "type", children: [.init("r", "rust")])]
+        var v = Vim(leader: table)
+        #expect(run(&v, " r").isEmpty && v.leaderWaiting && v.pending == "␣r")
+        #expect(run(&v, "n") == [.leader(["r", "n"])])
+        _ = run(&v, " r")
+        #expect(v.leaderTimedOut().commands == [.leader(["r"])] && v.leaderPath == nil)
+        #expect(run(&v, " rj") == [.leader(["r"])], "another key runs it")
+        #expect(run(&v, " r<Esc>").isEmpty && v.leaderPath == nil, "Esc drops it")
+        // A group without an action of its own still just waits.
+        _ = run(&v, " t")
+        #expect(!v.leaderWaiting && v.leaderTimedOut().commands.isEmpty && v.leaderPath == ["t"])
+    }
+
+    @Test func askPutsAQuestionOnTheCommandLine() {
+        var v = Vim()
+        v.ask("rename x → ", text: "x")
+        #expect(v.status == "rename x → x")
+        #expect(run(&v, "<BS>yz<CR>") == [.answer("yz")] && v.prompt == nil)
+        v.ask("rename x → ", text: "x")
+        #expect(run(&v, "<Esc>").isEmpty && v.prompt == nil)
+    }
+
     @Test func spaceDoesNothingWithoutALeaderTable() {
         var v = Vim()
         _ = run(&v, " ")

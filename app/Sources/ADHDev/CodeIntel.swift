@@ -59,6 +59,14 @@ final class CodeIntel {
         ["textDocument": ["uri": s.uri(model?.openPath ?? "")], "position": Self.json(position(offset))]
     }
 
+    /// One line of the open buffer, without its newline.
+    private func lineText(_ line: Int) -> String {
+        guard let m = model, line >= 0, line < m.lineStarts.count else { return "" }
+        let ns = m.text as NSString
+        let end = line + 1 < m.lineStarts.count ? m.lineStarts[line + 1] - 1 : ns.length
+        return ns.substring(with: NSRange(location: m.lineStarts[line], length: max(0, end - m.lineStarts[line])))
+    }
+
     /// The hint bar shows the keys of what has them.
     private func syncHints() {
         keys?.popupHints = switch list?.kind {
@@ -159,6 +167,53 @@ final class CodeIntel {
             open(.references, "References · \(found.count) in \(files) file\(files == 1 ? "" : "s")", rows: rows,
                  targets: found.map { .place($0.path, $0.span.start.line, $0.span.start.character) })
         }
+    }
+
+    // MARK: Rename
+
+    /// `␣rn`: the hint bar asks for the new name, prefilled with the one under the caret; the server's edit goes into the
+    /// open buffer (unsaved) and into the other files on disk.
+    func rename(in tv: CodeTextView) {
+        guard let m = model, let s = server, s.supports("renameProvider"), let keys = tv.keys else { return }
+        let at = tv.caretOffset, path = m.openPath, p = position(at)
+        let word = LSP.word(line: lineText(p.line), column: p.character)
+        guard !word.isEmpty else { keys.say("E: no name under the caret"); return }
+        keys.ask("rename \(word) → ", prefill: word) { [weak self] name in
+            guard let self, name != word, path == model?.openPath else { return }
+            var params = self.at(s, at)
+            params["newName"] = name
+            Task {
+                let edit = LSP.workspaceEdit(await s.request("textDocument/rename", params))
+                guard !edit.isEmpty else { self.keys?.say("E: the server renamed nothing"); return }
+                let done = self.apply(edit, server: s)
+                self.keys?.say("renamed \(done.edits) in \(done.files) file\(done.files == 1 ? "" : "s")")
+            }
+        }
+    }
+
+    /// A `WorkspaceEdit`: the open buffer is edited in memory (one undoable change, left unsaved); other files of the repo
+    /// are rewritten on disk and the server is told. Files outside the repo are left alone.
+    @discardableResult
+    func apply(_ edit: [LSP.FileEdit], server s: LSPHub.Server) -> (edits: Int, files: Int) {
+        guard let m = model, let root = m.root else { return (0, 0) }
+        var edits = 0, files = 0, written: [String] = []
+        for f in edit {
+            guard let path = s.path(ofURI: f.uri) else { continue }
+            if path == m.openPath {
+                if let tv = m.editor, m.projection == nil { tv.apply(f.edits) } else { m.edited(LSP.apply(f.edits, to: m.text)) }
+            } else {
+                let url = root.appendingPathComponent(path)
+                guard let old = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                let new = LSP.apply(f.edits, to: old)
+                guard (try? new.write(to: url, atomically: true, encoding: .utf8)) != nil else { continue }
+                m.hub.changed(path, text: new)
+                written.append(f.uri)
+            }
+            edits += f.edits.count
+            files += 1
+        }
+        if !written.isEmpty { s.notify("workspace/didChangeWatchedFiles", ["changes": written.map { ["uri": $0, "type": 2] }]) }
+        return (edits, files)
     }
 
 }

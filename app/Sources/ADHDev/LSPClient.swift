@@ -80,6 +80,7 @@ final class LSPClient {
                     "synchronization": ["didSave": true],
                     "definition": [:] as [String: Any],
                     "references": [:] as [String: Any],
+                    "rename": ["prepareSupport": false],
                     "semanticTokens": [
                         "requests": ["full": true],
                         "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter",
@@ -90,7 +91,10 @@ final class LSPClient {
                         "formats": ["relative"],
                     ] as [String: Any],
                 ] as [String: Any],
-                "workspace": ["semanticTokens": ["refreshSupport": true]],
+                "workspace": [
+                    "semanticTokens": ["refreshSupport": true],
+                    "workspaceEdit": ["documentChanges": true],
+                ] as [String: Any],
             ],
         ])
         capabilities = (result as? [String: Any])?["capabilities"] as? [String: Any] ?? [:]
