@@ -363,6 +363,8 @@ public enum Tuning {
         public static let listRows = 30
         /// How long scrolling or editing rests before the visible lines' inlay hints are asked for again.
         public static let hintsDelay = 0.3
+        /// Up to this many lines a file's inlay hints are fetched whole, once per text; longer ones ask per viewport.
+        public static let fullHintsMaxLines = 5_000
         /// Inlay hints: text size, and the room around a label inside its chip.
         public static let hintFontSize = 11.0
         public static let hintPad = 3.0

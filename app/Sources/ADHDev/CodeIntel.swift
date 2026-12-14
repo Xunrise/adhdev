@@ -530,23 +530,39 @@ final class CodeIntel {
         if hintsOn { refreshHints(delay: 0) } else { hintTask?.cancel(); hints = [] }
     }
 
-    /// The hints of the lines in view (and half a screen round them), once scrolling or typing pauses.
+    /// The hints of the lines in view (and half a screen round them), once scrolling or typing pauses. A file up to
+    /// `fullHintsMaxLines` is asked for whole, once per text, and scrolling places the lines in view from `lspMemo`;
+    /// a longer one asks per viewport.
     func refreshHints(delay: Double = T.hintsDelay) {
         hintTask?.cancel()
         guard hintsOn, let m = model, let s = server, s.supports("inlayHintProvider") else { return }
         let rows = max(40, Int(m.viewport.height / Skin.codeLineH) + 1)
         let top = Int(m.viewport.offset / Skin.codeLineH)
         let first = max(0, top - rows / 2), last = min(m.lineCount - 1, top + rows + rows / 2)
-        let end = last + 1 < m.lineStarts.count ? m.lineStarts[last + 1] : m.text.utf16.count
-        let params: [String: Any] = ["textDocument": ["uri": s.uri(m.openPath)],
-                                     "range": ["start": Self.json(.init(line: first, character: 0)), "end": Self.json(position(end))]]
+        let length = m.text.utf16.count
+        let from = first < m.lineStarts.count ? m.lineStarts[first] : length
+        let to = last + 1 < m.lineStarts.count ? m.lineStarts[last + 1] : length
+        let whole = m.lineCount <= T.fullHintsMaxLines
+        let key = WorkbenchModel.hintsKey + m.openPath, buffer = m.text
+        func inView(_ all: [LSP.PlacedHint]) -> [LSP.PlacedHint] { whole ? all.filter { $0.offset >= from && $0.offset <= to } : all }
+        if whole, let all: [LSP.PlacedHint] = m.lspMemo.cached(key, buffer) {
+            let placed = inView(all)
+            if placed != hints { hints = placed }
+            return
+        }
+        let range: [String: Any] = whole ? ["start": Self.json(.init(line: 0, character: 0)), "end": Self.json(position(length))]
+            : ["start": Self.json(.init(line: first, character: 0)), "end": Self.json(position(to))]
+        let params: [String: Any] = ["textDocument": ["uri": s.uri(m.openPath)], "range": range]
         let gen = generation, path = m.openPath
         hintTask = Task {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             guard !Task.isCancelled else { return }
             let r = await s.request("textDocument/inlayHint", params)
+            // Kept even when scrolling cancelled the wait: the answer is right for this text.
+            let all = LSP.place(LSP.inlayHints(r), starts: m.lineStarts, length: m.text.utf16.count)
+            if whole, gen == generation, path == m.openPath, buffer == m.text, !all.isEmpty { m.lspMemo.store(key, buffer, all) }
             guard !Task.isCancelled, gen == generation, path == m.openPath, hintsOn else { return }
-            let placed = LSP.place(LSP.inlayHints(r), starts: m.lineStarts, length: m.text.utf16.count)
+            let placed = inView(all)
             if placed != hints { hints = placed }
         }
     }
