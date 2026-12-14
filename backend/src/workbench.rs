@@ -36,7 +36,16 @@ pub(crate) fn repo_of(conn: &Connection, ticket: &str) -> Result<String> {
     }
 }
 
+/// The directory a "ticket" argument works in: its repo's path, or for `repo:<absolute path>` (a folder the app's picker
+/// chose) that directory itself, when it exists.
 pub(crate) fn repo_root(conn: &Connection, ticket: &str) -> Result<PathBuf> {
+    if let Some(dir) = ticket.strip_prefix("repo:").filter(|d| d.starts_with('/')) {
+        let dir = PathBuf::from(dir);
+        if !dir.is_dir() {
+            bail!("{} is not a directory", dir.display());
+        }
+        return Ok(dir);
+    }
     let repo = repo_of(conn, ticket)?;
     let path = tickets::repo_path(conn, &repo)?.ok_or_else(|| anyhow!("repo {repo} has no path"))?;
     Ok(PathBuf::from(path))
@@ -240,6 +249,17 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
         let r = call(&c, "workbench.files", json!({"ticket": "repo:fx"})).unwrap();
         assert!(r["files"].as_array().unwrap().iter().any(|f| f == "Cargo.toml"), "{r}");
         assert!(call(&c, "workbench.files", json!({"ticket": "repo:nope"})).is_err());
+    }
+
+    #[test]
+    fn a_repo_key_can_be_an_absolute_folder() {
+        let (d, c, _k) = crate_with("");
+        let fx = d.path().join("fx");
+        assert!(Command::new("git").arg("init").arg("-q").current_dir(&fx).status().unwrap().success());
+        let r = call(&c, "workbench.files", json!({"ticket": format!("repo:{}", fx.display())})).unwrap();
+        assert!(r["files"].as_array().unwrap().iter().any(|f| f == "Cargo.toml"), "{r}");
+        let e = call(&c, "workbench.files", json!({"ticket": format!("repo:{}", d.path().join("gone").display())})).unwrap_err();
+        assert!(e.to_string().contains("not a directory"), "{e}");
     }
 
     #[test]
