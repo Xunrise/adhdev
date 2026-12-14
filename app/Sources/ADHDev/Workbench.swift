@@ -50,9 +50,11 @@ final class WorkbenchModel {
     private(set) var root: URL?
     private(set) var files: [String] = []
     private(set) var openPath = ""
-    private(set) var text = "" { didSet { testLines = TestFunctions.find(in: text); lineCount = TextLines.starts(text).count; rebuildWish() } }
+    private(set) var text = "" { didSet { lineStarts = TextLines.starts(text); testLines = TestFunctions.find(in: text); rebuildWish() } }
+    /// The UTF-16 offset each line of `text` starts at, kept with it: the caret line, the gutter and every jump read it.
+    private(set) var lineStarts = [0]
     /// Lines in the buffer (an empty last line after a final newline counts), for the minimap.
-    private(set) var lineCount = 1
+    var lineCount: Int { lineStarts.count }
     private(set) var saved = ""
     var dirty: Bool { text != saved }
     /// Shown in the header and the error strip: what went wrong loading or saving.
@@ -147,7 +149,6 @@ final class WorkbenchModel {
         linesTask?.cancel()
         guard !openPath.isEmpty else { return }
         let path = openPath, buffer = text, ticket = ticket
-        items = Syntax.items(buffer, path: path)
         linesTask = Task {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
@@ -206,10 +207,10 @@ final class WorkbenchModel {
     @ObservationIgnored private var semanticTokens: [Syntax.Highlight] = []
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
     @ObservationIgnored private var tokenTask: Task<Void, Never>?
+    @ObservationIgnored private var syntaxTask: Task<Void, Never>?
 
     // MARK: Derived
 
-    var lineStarts: [Int] { TextLines.starts(text) }
     var diagnostics: [LSPClient.Diagnostic] { diagnosticsByPath[openPath] ?? [] }
     var problems: [Problem] { diagnosticsByPath.sorted { $0.key < $1.key }.flatMap { p, ds in ds.map { Problem(path: p, diagnostic: $0) } } }
     /// 1-based lines of test functions in the open file, with their names.
@@ -295,6 +296,7 @@ final class WorkbenchModel {
         hoverTask?.cancel()
         tokenTask?.cancel()
         linesTask?.cancel()
+        syntaxTask?.cancel()
     }
 
     /// Back to where a ticket's mode was left: its file, caret and scroll.
@@ -346,9 +348,12 @@ final class WorkbenchModel {
         caret = selection?.location ?? 0
         pendingSelection = selection
         hover = nil
+        // Nothing of the last file's colours or items is laid over this one while its own are worked out.
         semanticTokens = []
-        syntaxTokens = Syntax.highlights(text, path: path, override: hub.override(for: path))
+        syntaxTokens = []
+        items = []
         mergeTokens()
+        refreshSyntax()
         changes = nil
         provenance = nil
         refreshLines(delay: 0)
@@ -394,9 +399,9 @@ final class WorkbenchModel {
     func edited(_ new: String) {
         guard new != text else { return }
         text = new
-        syntaxTokens = Syntax.highlights(text, path: openPath, override: hub.override(for: openPath))
+        // The old colours stay on the text view's characters, which moved with the edit, until the new ones are in.
         semanticTokens = []
-        mergeTokens()
+        refreshSyntax()
         hub.changed(openPath, text: text)
         refreshTokens()
         refreshLines()
@@ -491,9 +496,8 @@ final class WorkbenchModel {
     /// The file's language changed (the user's choice, Settings, an install): highlight, server and tokens follow.
     private func languageChanged() {
         guard !openPath.isEmpty else { return }
-        syntaxTokens = Syntax.highlights(text, path: openPath, override: hub.override(for: openPath))
         semanticTokens = []
-        mergeTokens()
+        refreshSyntax()
         hub.open(openPath, text: text)
         refreshTokens()
         caretMoved(to: caret)
@@ -518,6 +522,29 @@ final class WorkbenchModel {
             semanticTokens = SemanticTokens.decode(data, legend: server.client.tokenLegend, text: text)
             mergeTokens()
         }
+    }
+
+    /// tree-sitter's colours and the minimap's items for the buffer as it is now. A text seen before is answered at once
+    /// from `Syntax`'s memo; a new one is parsed off the main thread and fills in when done (an answer for a buffer that
+    /// has moved on is dropped).
+    private func refreshSyntax() {
+        syntaxTask?.cancel()
+        let path = openPath, buffer = text, override = hub.override(for: path)
+        if let h = Syntax.cachedHighlights(buffer, path: path, override: override), let i = Syntax.cachedItems(buffer, path: path) {
+            applySyntax(h, i)
+            return
+        }
+        syntaxTask = Task {
+            let (h, i) = await Task.detached(priority: .userInitiated) { (Syntax.highlights(buffer, path: path, override: override), Syntax.items(buffer, path: path)) }.value
+            guard !Task.isCancelled, path == openPath, buffer == text else { return }
+            applySyntax(h, i)
+        }
+    }
+
+    private func applySyntax(_ highlights: [Syntax.Highlight], _ items: [CodeItem]) {
+        syntaxTokens = highlights
+        self.items = items
+        mergeTokens()
     }
 
     private func mergeTokens() {

@@ -33,6 +33,13 @@ extension Syntax {
     /// The top-level items of a Rust or Java file, from the syntax tree. Empty for other languages or unparsable text.
     /// With `nested`, the functions inside impls, traits, modules and classes follow their container, one level down.
     public static func items(_ text: String, path: String, nested: Bool = false) -> [CodeItem] {
+        memo.value("items\(nested)|" + path, text) { parseItems(text, path: path, nested: nested) }
+    }
+
+    /// `items` when this text of `path` was asked about already; nil when answering would mean parsing it.
+    public static func cachedItems(_ text: String, path: String) -> [CodeItem]? { memo.cached("itemsfalse|" + path, text) }
+
+    private static func parseItems(_ text: String, path: String, nested: Bool) -> [CodeItem] {
         guard let config = config(for: path), let root = parse(text, config)?.rootNode else { return [] }
         let ns = text as NSString
         func endRow(_ n: Node) -> Int {

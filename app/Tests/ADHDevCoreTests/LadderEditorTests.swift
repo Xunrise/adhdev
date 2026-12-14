@@ -169,6 +169,19 @@ struct SyntaxTests {
         #expect(Syntax.snap([node(1, 2)], text: "x", path: "notes.md") == nil)
     }
 
+    @Test func answersAreKeptPerPathUntilTheTextChanges() {
+        // A path of its own, so no other test has asked about it.
+        let path = "memo-\(UUID().uuidString).rs", text = "fn a() {}\n"
+        #expect(Syntax.cachedHighlights(text, path: path) == nil)
+        #expect(Syntax.cachedItems(text, path: path) == nil)
+        let highlights = Syntax.highlights(text, path: path), items = Syntax.items(text, path: path)
+        #expect(!highlights.isEmpty)
+        #expect(Syntax.cachedHighlights(text, path: path) == highlights)
+        #expect(Syntax.cachedItems(text, path: path) == items)
+        #expect(Syntax.cachedHighlights("fn b() {}\n", path: path) == nil)
+        #expect(Syntax.outline("fn b() {}\n", path: path).map(\.name) == ["b"])
+    }
+
     @Test func snapWidensARangeThatCutsAMethodInHalf() throws {
         // 29..40 ends mid-way through `pay` and starts inside the constructor (27..31).
         let out = try #require(Syntax.snap([node(29, 40)], text: try java(), path: "PaymentService.java"))
