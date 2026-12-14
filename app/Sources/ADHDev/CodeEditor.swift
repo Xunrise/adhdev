@@ -453,6 +453,7 @@ final class CodeTextView: NSTextView {
     override func keyDown(with event: NSEvent) {
         defer { syncMode() }
         // An open list or completion takes the keys first.
+        if model?.projection == nil, !hasMarkedText(), model?.lanes.key(event) == true { return }
         if model?.projection == nil, !hasMarkedText(), model?.intel.key(event, in: self) == true { return }
         guard let keys, model?.projection == nil, !hasMarkedText(), keys.handle(event, in: self) else {
             super.keyDown(with: event)
