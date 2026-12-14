@@ -12,13 +12,16 @@ public struct PseudoLayout: Equatable, Sendable {
         public let style: Style
         /// The tree id (`s0.i1.t2`: section, item, step) of the step or item the mark stands for.
         public let id: String?
+        /// How many rows the text may wrap onto when it is wider than the editor: the lines of the run it stands over.
+        public let rows: Int
 
-        public init(line: Int, col: Int, text: String, style: Style, id: String?) {
+        public init(line: Int, col: Int, text: String, style: Style, id: String?, rows: Int = 1) {
             self.line = line
             self.col = col
             self.text = text
             self.style = style
             self.id = id
+            self.rows = rows
         }
     }
 
@@ -81,7 +84,7 @@ public struct PseudoLayout: Equatable, Sendable {
 
         for v in firm where v.from <= v.to && v.to < n {
             let first = firstText(v.lines)
-            run(v.lines, [Mark(line: v.from, col: indent(lines[first]), text: v.summary, style: .step, id: nil)])
+            run(v.lines, [Mark(line: v.from, col: indent(lines[first]), text: v.summary, style: .step, id: nil, rows: v.lines.count)])
         }
         guard zoom != .code, let tree else { return out }
 
@@ -92,9 +95,9 @@ public struct PseudoLayout: Equatable, Sendable {
             return (s...e).first { !blank(lines[$0]) && !decoration(lines[$0]) } ?? s
         }
         /// The item's outline, or the status that stands in for it.
-        func outline(_ iid: String, line: Int, col: Int, text: String, comment: Bool) -> Mark {
-            if let note = status[iid] { return Mark(line: line, col: col, text: "// " + note, style: .note, id: iid) }
-            return Mark(line: line, col: col, text: (comment ? "// " : "") + text, style: .outline, id: iid)
+        func outline(_ iid: String, line: Int, col: Int, text: String, comment: Bool, rows: Int = 1) -> Mark {
+            if let note = status[iid] { return Mark(line: line, col: col, text: "// " + note, style: .note, id: iid, rows: rows) }
+            return Mark(line: line, col: col, text: (comment ? "// " : "") + text, style: .outline, id: iid, rows: rows)
         }
 
         for (si, s) in tree.nodes.enumerated() {
@@ -129,7 +132,7 @@ public struct PseudoLayout: Equatable, Sendable {
                 if zoom == .sections {
                     let r = (g + 1)...last
                     guard free(r) else { continue }
-                    run(r, [outline(iid, line: g + 1, col: indent(lines[firstText(r)]), text: it.summary, comment: false)])
+                    run(r, [outline(iid, line: g + 1, col: indent(lines[firstText(r)]), text: it.summary, comment: false, rows: r.count)])
                 } else if it.children.count < 2 {
                     afterSig()
                 } else {
@@ -140,7 +143,7 @@ public struct PseudoLayout: Equatable, Sendable {
                         let d = st.depth ?? 0
                         let tid = "\(iid).t\(ti)"
                         let text = (d > 0 ? "└ " : "") + (edited[tid] ?? st.summary)
-                        run(a...b, [Mark(line: a, col: indent(lines[firstText(a...b)]) + 4 * d, text: text, style: .step, id: tid)])
+                        run(a...b, [Mark(line: a, col: indent(lines[firstText(a...b)]) + 4 * d, text: text, style: .step, id: tid, rows: b - a + 1)])
                     }
                 }
             }

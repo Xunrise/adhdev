@@ -49,6 +49,16 @@ struct PseudoLayoutTests {
             "7:4 return x",
             "10:14 // calls one",  // fewer than two steps: the code stays sharp
         ])
+        #expect(l.marks.filter { $0.style == .outline }.map(\.rows) == [1, 1])
+        #expect(l.marks.first { $0.text == "x = a + 1" }?.rows == 1)
+    }
+
+    @Test func aLongStepMayWrapOntoTheLinesOfItsRun() {
+        let wide = PseudoTree(summary: "", nodes: [PseudoNode(start: 3, end: 9, summary: "", children: [
+            PseudoNode(start: 3, end: 9, summary: "adds", children: [step(4, 6, "x"), step(8, 8, "y")], head: "fn add(a)"),
+        ])])
+        let l = PseudoLayout.build(lines: src, tree: wide, zoom: .steps)
+        #expect(l.marks.filter { $0.style == .step }.map(\.rows) == [3, 1])
     }
 
     @Test func sectionsBlurEachBodyUnderTheOutline() {
