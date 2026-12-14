@@ -98,6 +98,11 @@ struct TuningTests {
         #expect([T.cardBarWidth, T.cardFontSize, T.cardInset, T.eyeSize, T.eyeLeft] == [3, 12.5, 6, 11, 5])
     }
 
+    @Test func shell() {
+        typealias T = Tuning.Shell
+        #expect(T.switcherLimit == 6)
+    }
+
     @Test func tree() {
         typealias T = Tuning.Tree
         #expect([T.reviewWidth, T.rowHeight, T.indent, T.stepWidth] == [196, 22, 12, 12])
