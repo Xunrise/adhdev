@@ -5,7 +5,7 @@ use crate::workbench::repo_root;
 use anyhow::{anyhow, bail, Result};
 use rusqlite::Connection;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Component, Path};
 use std::process::{Command, Stdio};
@@ -47,15 +47,29 @@ pub fn journal_ref(root: &Path, rel: &str) -> Option<String> {
         .map(|(_, r)| r)
 }
 
-/// Did this commit's author mail or message trailers name Claude?
-fn claude_commit(root: &Path, sha: &str, mail: &str) -> bool {
-    mail.contains(CLAUDE_MAIL)
-        || git(root, &["show", "-s", "--format=%B", sha], "").is_some_and(|m| {
-            m.lines().any(|l| {
-                let l = l.to_ascii_lowercase();
-                l.starts_with("co-authored-by:") && l.contains("claude")
-            })
-        })
+/// The commits among `mails` (sha → author mail) that Claude wrote: authored as `claude@wishlang`, or with a
+/// `Co-Authored-By` trailer naming Claude. One `git show` reads every message, not one per commit.
+fn claude_commits(root: &Path, mails: &HashMap<String, String>) -> HashSet<String> {
+    let mut out: HashSet<String> =
+        mails.iter().filter(|(_, m)| m.contains(CLAUDE_MAIL)).map(|(s, _)| s.clone()).collect();
+    let rest: Vec<&str> = mails.keys().filter(|s| !out.contains(*s)).map(String::as_str).collect();
+    if rest.is_empty() {
+        return out;
+    }
+    let mut args = vec!["show", "-s", "--format=%H%n%B%x00"];
+    args.extend(rest);
+    let Some(log) = git(root, &args, "") else { return out };
+    for entry in log.split('\0') {
+        let Some((sha, body)) = entry.trim_start_matches('\n').split_once('\n') else { continue };
+        let trailer = body.lines().any(|l| {
+            let l = l.to_ascii_lowercase();
+            l.starts_with("co-authored-by:") && l.contains("claude")
+        });
+        if trailer {
+            out.insert(sha.to_string());
+        }
+    }
+    out
 }
 
 /// One entry per editor line of `text` (a trailing newline starts an empty last line): whether Claude wrote it
@@ -63,26 +77,29 @@ fn claude_commit(root: &Path, sha: &str, mail: &str) -> bool {
 pub fn blame(root: &Path, rel: &str, text: &str) -> Vec<(bool, Option<String>)> {
     let n = text.split('\n').count();
     let rev = journal_ref(root, rel).unwrap_or_else(|| "HEAD".into());
-    let mut lines = Vec::with_capacity(n);
+    let mut shas: Vec<Option<String>> = Vec::with_capacity(n);
+    // every committed sha, with its author mail (porcelain gives it on a commit's first line only)
+    let mut mails: HashMap<String, String> = HashMap::new();
     if let Some(out) = git(root, &["blame", "--porcelain", "--contents", "-", &rev, "--", rel], text) {
         let mut sha = String::new();
-        let mut claude: HashMap<String, bool> = HashMap::new();
-        let mut mails: HashMap<String, String> = HashMap::new();
         for l in out.lines() {
             if l.starts_with('\t') {
-                let committed = !sha.bytes().all(|b| b == b'0');
-                let c = committed
-                    && *claude
-                        .entry(sha.clone())
-                        .or_insert_with(|| claude_commit(root, &sha, mails.get(&sha).map_or("", String::as_str)));
-                lines.push((c, committed.then(|| sha.clone())));
+                shas.push((!sha.bytes().all(|b| b == b'0')).then(|| sha.clone()));
             } else if let Some(mail) = l.strip_prefix("author-mail ") {
-                mails.insert(sha.clone(), mail.to_string());
+                if !sha.bytes().all(|b| b == b'0') {
+                    mails.insert(sha.clone(), mail.to_string());
+                }
             } else if l.len() > 40 && l.as_bytes()[40] == b' ' && l[..40].bytes().all(|b| b.is_ascii_hexdigit()) {
                 sha = l[..40].to_string();
+                if !sha.bytes().all(|b| b == b'0') {
+                    mails.entry(sha.clone()).or_default();
+                }
             }
         }
     }
+    let claude = claude_commits(root, &mails);
+    let mut lines: Vec<(bool, Option<String>)> =
+        shas.into_iter().map(|s| (s.as_ref().is_some_and(|s| claude.contains(s)), s)).collect();
     lines.resize(n, (false, None));
     lines
 }
