@@ -24,7 +24,7 @@ struct ProjectScreen: View {
     var body: some View {
         Group {
             if let a = acc, let p = proj { content(a, p) } else {
-                Text("Nothing here").font(Skin.sans(12, .heavy)).textCase(.uppercase).opacity(0.35).frame(maxWidth: .infinity).padding(.top, 80)
+                planEmpty("Nothing here").frame(maxWidth: .infinity).padding(.top, 60)
             }
         }
         .overlay {
@@ -65,14 +65,10 @@ struct ProjectScreen: View {
         let shown = ProjectTable.filter(ProjectTable.items(p, tab: tab), query: query)
         return VStack(alignment: .leading, spacing: 14) {
             if !flat {
-                Button { nav.go(.client(a.name)) } label: { Text("\(a.title) › \(p.name)").font(Skin.sans(11, .heavy)).foregroundColor(color) }
+                Button { nav.go(.client(a.name)) } label: { Text("\(a.title) › \(p.name)").font(Skin.caption).foregroundStyle(color) }
                     .buttonStyle(.plain)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                if flat { Circle().fill(color).frame(width: 12, height: 12).glow(color, 6) }
-                Text(flat ? a.title : p.name).font(Skin.mono(24, .black)).lineLimit(1)
-                Text("\(ProjectTable.count(p, tab: .open)) open · \(ProjectTable.count(p, tab: .waiting)) blockers").font(Skin.sans(12)).opacity(0.55)
-                Spacer()
+            PlanHeader(flat ? a.title : p.name, sub: "\(ProjectTable.count(p, tab: .open)) open · \(ProjectTable.count(p, tab: .waiting)) blockers") {
                 NavButton(label: Skin.wording.manageButton) { open(a, p) }
             }
             slim(a, p, mode: mode)
@@ -80,7 +76,7 @@ struct ProjectScreen: View {
                 ForEach(ProjectTab.allCases, id: \.self) { t in
                     Chip(label: "\(t.rawValue) · \(ProjectTable.count(p, tab: t))", on: tab == t, color: color) { tab = t; selected = nil; selection = [] }
                 }
-                ListFilter(query: $query).frame(maxWidth: 380).padding(.top, -14)
+                ListFilter(query: $query).frame(maxWidth: 380)
                 Spacer()
             }
             list(a, p, shown, color: color, mode: mode)
@@ -89,8 +85,7 @@ struct ProjectScreen: View {
                 }
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selection.isEmpty)
         }
-        .padding(20)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .planPage()
     }
 
     private func slim(_ a: Account, _ p: Project, mode: String) -> some View {
@@ -114,8 +109,7 @@ struct ProjectScreen: View {
     private func list(_ a: Account, _ p: Project, _ items: [Item], color: Color, mode: String) -> some View {
         ScrollView {
             if items.isEmpty {
-                Text(query.isEmpty ? "Nothing here" : "No match").font(Skin.sans(12, .heavy)).textCase(.uppercase).opacity(0.35)
-                    .frame(maxWidth: .infinity).padding(.top, 60)
+                planEmpty(query.isEmpty ? "Nothing here" : "No match").frame(maxWidth: .infinity).padding(.top, 40)
             }
             LazyVStack(spacing: 6) {
                 ForEach(items) { it in
@@ -125,7 +119,7 @@ struct ProjectScreen: View {
                     .keySelected(selected == it.ref).id(it.ref)
                 }
             }
-            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.board?.rev)
+            .animation(.easeOut(duration: 0.2), value: store.board?.rev)
             Color.clear.frame(height: selection.isEmpty ? 0 : 56) // room to scroll the last row clear of the floating bar
         }
         .keyList(items.map(\.ref), selected: $selected) { nav.go(.task($0)) }
@@ -146,7 +140,7 @@ struct ProjectScreen: View {
             }
         }
         return SelectionBarShell(floating: true) {
-            Text("\(selection.count) selected").font(Skin.sans(12, .heavy))
+            Text("\(selection.count) selected").font(Skin.sans(12, .semibold)).foregroundStyle(Skin.ink)
             NavButton(label: "Complete", enabled: !live.isEmpty) { Task { await store.complete(many: live); selection = [] } }
             NavButton(label: "Due +1d", enabled: !editable.isEmpty, cased: false) { setDue { QuickDue.shifted($0.due, by: 1, today: today) } }
             NavButton(label: "Due +1w", enabled: !editable.isEmpty, cased: false) { setDue { QuickDue.shifted($0.due, by: 7, today: today) } }
@@ -179,22 +173,22 @@ private struct ProjectRow: View {
         let it = item
         let waiting = it.status == .waiting
         HStack(spacing: 12) {
-            Image(systemName: checked ? "checkmark.square.fill" : "square").foregroundColor(checked ? Skin.blue : color.opacity(0.7))
+            Image(systemName: checked ? "checkmark.square.fill" : "square").foregroundColor(checked ? Skin.blue : Skin.faint)
                 .contentShape(Rectangle()).onTapGesture(perform: toggle)
             VStack(alignment: .leading, spacing: 3) {
-                Text(it.title).font(Skin.sans(13, .medium)).strikethrough(it.isDone).opacity(it.isDone ? 0.4 : 1).underline(hover, color: color.opacity(0.6))
+                Text(it.title).font(Skin.sans(13, .semibold)).foregroundStyle(it.isDone ? Skin.faint : Skin.ink).strikethrough(it.isDone).underline(hover, color: color)
                 HStack(spacing: 8) {
-                    Text(it.source).opacity(0.4)
-                    if let t = it.ticket, ProjectTable.isExternal(it) { Text("→ \(t)").foregroundColor(Skin.green) }
-                    if waiting { Label("blocker", systemImage: "hand.raised.fill").foregroundColor(Skin.amber) }
-                }.font(Skin.sans(10))
+                    Text(it.source).foregroundStyle(Skin.faint)
+                    if let t = it.ticket, ProjectTable.isExternal(it) { Text("→ \(t)").foregroundStyle(Skin.green) }
+                    if waiting { Text("blocker").foregroundStyle(Skin.amber) }
+                }.font(Skin.micro)
             }
             .contentShape(Rectangle())
             .onTapGesture { Sound.press(); Sound.relief(); nav.go(.task(it.ref)) }
             Spacer()
             if it.isDone {
                 Button("↺ undo") { Task { await store.undo(it.ref) } }.buttonStyle(.plain)
-                    .font(Skin.sans(10, .semibold)).foregroundColor(Skin.ink.opacity(0.7)).opacity(hover ? 1 : 0)
+                    .font(Skin.micro).foregroundStyle(Skin.soft).opacity(hover ? 1 : 0)
                     .frame(width: Tuning.Check.slot)
             } else {
                 DueChip(due: it.due, overdue: it.overdue, enabled: ProjectTable.canEditDue(it, mode: mode)) { d in
@@ -203,16 +197,16 @@ private struct ProjectRow: View {
                 .frame(width: 104, alignment: .trailing)
                 if waiting {
                     Button("Unblocked") { Task { await store.unblock(it.ref) } }.buttonStyle(.plain)
-                        .font(Skin.sans(10, .heavy)).foregroundColor(Skin.amber).frame(width: Tuning.Check.slot)
+                        .font(Skin.micro).foregroundStyle(Skin.amber).frame(width: Tuning.Check.slot)
                 } else {
                     CompleteCheck(color: color) { await store.complete(it.ref) }
                 }
             }
         }
-        .padding(.vertical, 8).padding(.horizontal, 10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(checked ? Skin.blue.opacity(0.08) : Skin.ink.opacity(hover ? 0.05 : 0.025)))
+        .padding(.vertical, 8).padding(.horizontal, 12)
+        .planCard(selected: checked)
+        .overlay(RoundedRectangle(cornerRadius: Skin.radiusLg).stroke(hover && !checked ? Skin.lineStrong : .clear, lineWidth: 1))
         .onHover { hover = $0 }
-        .juicyHover(color, lift: 1.008)
-        .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.9).combined(with: .opacity)))
+        .transition(.opacity)
     }
 }

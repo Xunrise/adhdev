@@ -22,11 +22,9 @@ private struct RingArt<Center: View>: View {
                 .stroke(AngularGradient(colors: [color.opacity(0.4), color, Skin.ink], center: .center, startAngle: .degrees(0), endAngle: .degrees(360 * max(0.01, frac))),
                         style: StrokeStyle(lineWidth: size * 0.06, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .glow(color, 8 + 6 * (0.5 + 0.5 * sin(t * 2)))
             if spark {
                 let a = Angle.degrees(360 * frac - 90).radians
                 Circle().fill(Skin.ink).frame(width: size * 0.05, height: size * 0.05)
-                    .glow(color, 10).glow(Skin.ink, 4)
                     .offset(x: cos(a) * size / 2, y: sin(a) * size / 2)
             }
             center
@@ -53,8 +51,8 @@ private struct RunningRing: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || phase != .active)) { tl in
             RingArt(frac: frac, color: color, size: size, t: tl.date.timeIntervalSinceReferenceDate, beat: FocusTimer.tickSecond(rem) != nil) {
                 VStack(spacing: 2) {
-                    Text(block.isBreak ? Skin.wording.breakWord : "Focus").font(Skin.sans(size * 0.06, .heavy)).textCase(.uppercase).foregroundColor(color)
-                    Text(Formatting.mmss(rem)).font(Skin.mono(size * 0.2, .black))
+                    Text(block.isBreak ? Skin.wording.breakWord : "Focus").font(Skin.sans(size * 0.06, .semibold)).textCase(.uppercase).foregroundColor(color)
+                    Text(Formatting.mmss(rem)).font(Skin.mono(size * 0.2, .bold))
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: Int(rem))
                     if let title { Text(title).font(Skin.sans(size * 0.045)).lineLimit(1).opacity(0.6).frame(maxWidth: size * 0.7) }
@@ -79,8 +77,8 @@ private struct IdleRing: View {
         let color: Color = offer != nil ? Skin.blue : Skin.green
         RingArt(frac: 1, color: color.opacity(0.5), size: size, t: 0, spark: false) {
             VStack(spacing: 2) {
-                Text(offer != nil ? "Well done" : "Ready").font(Skin.sans(size * 0.06, .heavy)).textCase(.uppercase).foregroundColor(color)
-                Text(Formatting.mmss(Double((offer ?? minutes) * 60))).font(Skin.mono(size * 0.2, .black))
+                Text(offer != nil ? "Well done" : "Ready").font(Skin.sans(size * 0.06, .semibold)).textCase(.uppercase).foregroundColor(color)
+                Text(Formatting.mmss(Double((offer ?? minutes) * 60))).font(Skin.mono(size * 0.2, .bold))
             }
         }
     }
@@ -141,7 +139,7 @@ struct StartFocusButton: View {
     var body: some View {
         let active = store.focus?.active
         if let a = active, !a.isBreak {
-            Text(a.ref == ref ? "◉ Focusing" : "◉ Focus running").font(Skin.sans(11, .heavy)).textCase(.uppercase)
+            Text(a.ref == ref ? "◉ Focusing" : "◉ Focus running").font(Skin.sans(11, .semibold)).textCase(.uppercase)
                 .foregroundColor(Skin.green).opacity(a.ref == ref ? 1 : 0.4)
         } else {
             NavButton(label: "▶ Start focus · \(store.focusLength)m") { Task { await store.startFocus(ref: ref) } }
@@ -151,25 +149,26 @@ struct StartFocusButton: View {
 
 // MARK: - Top-bar dock
 
-/// A small ring in the top bar; click opens the full widget.
+/// A small ring in the Plan strip; click opens the full widget.
 struct FocusDock: View {
     @Environment(BoardStore.self) private var store
     @State private var open = false
 
     var body: some View {
         let active = store.focus?.active
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if let a = active, let r = a.ref, let it = store.entries[r]?.item {
-                Text(it.title).font(Skin.sans(12, .semibold)).lineLimit(1).frame(maxWidth: 220, alignment: .trailing)
+                Text(it.title).font(Skin.caption).foregroundStyle(Skin.soft).lineLimit(1).frame(maxWidth: 220, alignment: .trailing)
             } else if active == nil, store.breakOffer != nil {
-                Text(Skin.wording.breakTime).font(Skin.sans(12, .semibold)).foregroundColor(Skin.blue)
+                Text(Skin.wording.breakTime).font(Skin.caption).foregroundStyle(Skin.blue)
             }
-            JuicyButton(color: Skin.green, lift: 1.08, radius: 26, action: { open = true }) {
+            Button { open = true } label: {
                 Group {
                     if let a = active { DockRing(block: a) } else { DockIdle(offering: store.breakOffer != nil) }
                 }
-                .frame(width: 52, height: 52).contentShape(Circle())
+                .frame(width: 30, height: 30).contentShape(Circle())
             }
+            .buttonStyle(.plain)
             .popover(isPresented: $open) { FocusWidget(size: 200).padding(20).frame(width: 300) }
         }
     }
@@ -183,10 +182,10 @@ private struct DockRing: View {
         let rem = FocusTimer.remaining(block, now: clock.now)
         let color = Skin.timer(FocusTimer.tone(isBreak: block.isBreak, remaining: rem))
         ZStack {
-            Circle().stroke(Skin.ink.opacity(0.1), lineWidth: 4)
+            Circle().stroke(Skin.line, lineWidth: 2.5)
             Circle().trim(from: 0, to: FocusTimer.fraction(block, now: clock.now))
-                .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)).glow(color, 6)
-            Text(Formatting.mmss(rem)).font(Skin.sans(11, .bold))
+                .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+            Text(Formatting.mmss(rem)).font(Skin.mono(8.5, .semibold))
         }
     }
 }
@@ -195,8 +194,8 @@ private struct DockIdle: View {
     let offering: Bool
     var body: some View {
         ZStack {
-            Circle().stroke(Skin.ink.opacity(0.1), lineWidth: 4)
-            Text(offering ? "☕" : "▶").font(Skin.sans(13, .bold))
+            Circle().stroke(Skin.line, lineWidth: 2.5)
+            Image(systemName: offering ? "cup.and.saucer.fill" : "play.fill").font(Skin.sans(9)).foregroundStyle(Skin.soft)
         }
     }
 }
@@ -279,7 +278,7 @@ private struct Heatmap: View {
                     ForEach(Array(hours), id: \.self) { h in
                         let m = grid[r][h], k = Double(m) / top
                         RoundedRectangle(cornerRadius: 2).fill(m == 0 ? Skin.ink.opacity(0.05) : Skin.green.opacity(0.25 + 0.75 * k))
-                            .frame(width: 16, height: 16).glow(Skin.green.opacity(k > 0.6 ? 0.8 : 0), 4)
+                            .frame(width: 16, height: 16)
                             .help("\(Self.names[r]) \(h):00 · \(m) min")
                     }
                 }
